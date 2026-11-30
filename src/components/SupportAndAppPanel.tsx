@@ -6,6 +6,7 @@ import {
   Cookie,
   Download,
   ExternalLink,
+  FileText,
   KeyRound,
   RefreshCw,
   Smartphone,
@@ -43,6 +44,7 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
     lastResult,
     checkForAppUpdate,
     applyAppUpdate,
+    openWhatsNew,
   } = useAppUpdate();
 
   const isSupporter = Boolean(profile.isAdFree || profile.cookieSupporter);
@@ -301,6 +303,15 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
                 </span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={openWhatsNew}
+              className="liquid-glass-subtle inline-flex min-h-[42px] items-center gap-2 rounded-xl px-3.5 text-xs font-medium text-[#D4D4D8] hover:text-white hover:bg-white/[0.08] transition-colors whitespace-nowrap"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>What&apos;s New</span>
+            </button>
           </div>
         </div>
       </section>

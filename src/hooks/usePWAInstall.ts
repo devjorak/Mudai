@@ -1,28 +1,77 @@
 import {useCallback, useEffect, useState} from 'react';
-import {APP_VERSION, OTA_WEB_BUILD_ID} from '../services/supportService';
+import {
+  APP_VERSION,
+  CURRENT_RELEASE_CHANGES,
+  CURRENT_RELEASE_TITLE,
+  OTA_WEB_BUILD_ID,
+} from '../services/supportService';
 
-interface OtaManifestPayload {
-  appVersion?: string;
-  webBuildId?: string;
-  nativeVersionCode?: number;
+export interface OtaManifestPayload {
+  appVersion: string;
+  webBuildId: string;
+  nativeVersionCode: number;
+  updateType: 'hotfix' | 'release' | 'feature';
+  releaseTitle: string;
+  publishedAt: string;
   apkDownloadUrl?: string;
-  releaseNotes?: string;
+  releaseNotes: string;
+  changes: string[];
+  forceReload?: boolean;
 }
 
-async function fetchRemoteOtaUpdate(): Promise<boolean> {
-  if (typeof window === 'undefined' || !navigator.onLine) return false;
+const LAST_SEEN_BUILD_KEY = 'mudai_last_seen_build_v1';
+
+const FALLBACK_CURRENT_MANIFEST: OtaManifestPayload = {
+  appVersion: APP_VERSION,
+  webBuildId: OTA_WEB_BUILD_ID,
+  nativeVersionCode: 1,
+  updateType: 'release',
+  releaseTitle: CURRENT_RELEASE_TITLE,
+  publishedAt: '2026-11-30',
+  releaseNotes:
+    'Clean Mihon-style extension repositories with live extension push updates and detailed hotfix changelogs.',
+  changes: CURRENT_RELEASE_CHANGES,
+};
+
+function normalizeManifest(raw: Record<string, unknown>): OtaManifestPayload {
+  const rawType = String(raw.updateType || 'release').toLowerCase();
+  const updateType: OtaManifestPayload['updateType'] =
+    rawType === 'hotfix' ? 'hotfix' : rawType === 'feature' ? 'feature' : 'release';
+  const rawChanges = Array.isArray(raw.changes)
+    ? raw.changes.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+    : [];
+  return {
+    appVersion: String(raw.appVersion || APP_VERSION),
+    webBuildId: String(raw.webBuildId || OTA_WEB_BUILD_ID),
+    nativeVersionCode: Number(raw.nativeVersionCode || 1),
+    updateType,
+    releaseTitle: String(raw.releaseTitle || `Mudai v${raw.appVersion || APP_VERSION}`),
+    publishedAt: String(raw.publishedAt || ''),
+    apkDownloadUrl: typeof raw.apkDownloadUrl === 'string' ? raw.apkDownloadUrl : undefined,
+    releaseNotes: String(raw.releaseNotes || 'A new Mudai update is ready to install.'),
+    changes: rawChanges.length > 0 ? rawChanges : CURRENT_RELEASE_CHANGES,
+    forceReload: Boolean(raw.forceReload),
+  };
+}
+
+async function fetchRemoteOtaManifest(): Promise<{
+  hasUpdate: boolean;
+  manifest: OtaManifestPayload | null;
+}> {
+  if (typeof window === 'undefined' || !navigator.onLine) {
+    return {hasUpdate: false, manifest: null};
+  }
   try {
     const res = await fetch(`./ota-manifest.json?t=${Date.now()}`, {
       cache: 'no-store',
     });
-    if (!res.ok) return false;
-    const manifest = (await res.json()) as OtaManifestPayload;
-    if (manifest.webBuildId && manifest.webBuildId !== OTA_WEB_BUILD_ID) {
-      return true;
-    }
-    return false;
+    if (!res.ok) return {hasUpdate: false, manifest: null};
+    const raw = (await res.json()) as Record<string, unknown>;
+    const manifest = normalizeManifest(raw);
+    const hasUpdate = Boolean(manifest.webBuildId && manifest.webBuildId !== OTA_WEB_BUILD_ID);
+    return {hasUpdate, manifest};
   } catch {
-    return false;
+    return {hasUpdate: false, manifest: null};
   }
 }
 
@@ -108,12 +157,14 @@ export function useOnlineStatus() {
   return isOnline;
 }
 
-// Singleton Service Worker + OTA Manifest online push-update controller
+// Singleton Service Worker + OTA Manifest online push-update & hotfix changelog controller
 interface SwUpdateSnapshot {
   needRefresh: boolean;
   offlineReady: boolean;
   checking: boolean;
   lastResult: 'idle' | 'up_to_date' | 'update_found' | 'offline';
+  updateManifest: OtaManifestPayload;
+  whatsNewOpen: boolean;
 }
 
 let swSnapshot: SwUpdateSnapshot = {
@@ -121,6 +172,8 @@ let swSnapshot: SwUpdateSnapshot = {
   offlineReady: false,
   checking: false,
   lastResult: 'idle',
+  updateManifest: FALLBACK_CURRENT_MANIFEST,
+  whatsNewOpen: false,
 };
 
 let swInitialized = false;
@@ -157,13 +210,16 @@ function attachRegistrationListeners(registration: ServiceWorkerRegistration) {
     });
   });
 
-  // Periodic background check for online push updates every 15 minutes
+  // Periodic background check for online push updates & hotfixes every 15 minutes
   window.setInterval(() => {
     if (navigator.onLine) {
       void registration.update().catch(() => {});
-      void fetchRemoteOtaUpdate().then((hasOta) => {
-        if (hasOta) {
-          updateSwSnapshot({needRefresh: true, checking: false, lastResult: 'update_found'});
+      void fetchRemoteOtaManifest().then(({hasUpdate, manifest}) => {
+        if (manifest) {
+          updateSwSnapshot({
+            updateManifest: manifest,
+            ...(hasUpdate ? {needRefresh: true, checking: false, lastResult: 'update_found'} : {}),
+          });
         }
       });
     }
@@ -174,10 +230,27 @@ function ensureSwRegistered() {
   if (swInitialized || typeof window === 'undefined') return;
   swInitialized = true;
 
-  // Check OTA manifest on initial boot (works in Android WebView & Desktop PWA)
-  void fetchRemoteOtaUpdate().then((hasOta) => {
-    if (hasOta) {
-      updateSwSnapshot({needRefresh: true, checking: false, lastResult: 'update_found'});
+  // Detect if user just booted into a newly applied hotfix/push update so we can show "What Changed"
+  try {
+    const prevBuild = localStorage.getItem(LAST_SEEN_BUILD_KEY);
+    if (!prevBuild) {
+      // Brand new install — record current build silently without nagging
+      localStorage.setItem(LAST_SEEN_BUILD_KEY, OTA_WEB_BUILD_ID);
+    } else if (prevBuild !== OTA_WEB_BUILD_ID) {
+      localStorage.setItem(LAST_SEEN_BUILD_KEY, OTA_WEB_BUILD_ID);
+      updateSwSnapshot({whatsNewOpen: true});
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  // Fetch OTA manifest on initial boot (works in Android WebView & Desktop PWA)
+  void fetchRemoteOtaManifest().then(({hasUpdate, manifest}) => {
+    if (manifest) {
+      updateSwSnapshot({
+        updateManifest: manifest,
+        ...(hasUpdate ? {needRefresh: true, checking: false, lastResult: 'update_found'} : {}),
+      });
     }
   });
 
@@ -223,8 +296,11 @@ export function useAppUpdate() {
     }
     updateSwSnapshot({checking: true});
     try {
-      const hasOtaManifestUpdate = await fetchRemoteOtaUpdate();
-      if (hasOtaManifestUpdate) {
+      const {hasUpdate, manifest} = await fetchRemoteOtaManifest();
+      if (manifest) {
+        updateSwSnapshot({updateManifest: manifest});
+      }
+      if (hasUpdate) {
         updateSwSnapshot({needRefresh: true, checking: false, lastResult: 'update_found'});
         return 'update_found';
       }
@@ -239,7 +315,7 @@ export function useAppUpdate() {
           return 'update_found';
         }
       }
-      await new Promise((r) => setTimeout(r, 320));
+      await new Promise((r) => setTimeout(r, 300));
       if (swSnapshot.needRefresh) {
         updateSwSnapshot({checking: false, lastResult: 'update_found'});
         return 'update_found';
@@ -254,7 +330,6 @@ export function useAppUpdate() {
 
   const applyAppUpdate = useCallback(async () => {
     try {
-      // If running inside Android Studio WebView shell, clear native WebView cache before reload
       const nativeBridge = (window as unknown as {MudaiNative?: {clearCacheAndReload?: () => void}})
         .MudaiNative;
       if (nativeBridge?.clearCacheAndReload) {
@@ -279,14 +354,26 @@ export function useAppUpdate() {
     updateSwSnapshot({needRefresh: false});
   }, []);
 
+  const openWhatsNew = useCallback(() => {
+    updateSwSnapshot({whatsNewOpen: true});
+  }, []);
+
+  const dismissWhatsNew = useCallback(() => {
+    updateSwSnapshot({whatsNewOpen: false});
+  }, []);
+
   return {
     appVersion: APP_VERSION,
     needRefresh: snap.needRefresh,
     offlineReady: snap.offlineReady,
     checkingUpdate: snap.checking,
     lastResult: snap.lastResult,
+    updateManifest: snap.updateManifest,
+    whatsNewOpen: snap.whatsNewOpen,
     checkForAppUpdate,
     applyAppUpdate,
     dismissUpdate,
+    openWhatsNew,
+    dismissWhatsNew,
   };
 }

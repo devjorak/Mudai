@@ -5,6 +5,7 @@ import {
   Compass,
   HardDrive,
   Heart,
+  Layers,
   Play,
   Search,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ interface LibraryViewProps {
   onSelectSeries: (series: Series) => void;
   onQuickResume: (item: LibraryItem) => void;
   onNavigateDiscover: () => void;
+  onNavigateSources?: () => void;
   onNavigateDownloads?: () => void;
 }
 
@@ -45,9 +47,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onSelectSeries,
   onQuickResume,
   onNavigateDiscover,
+  onNavigateSources,
   onNavigateDownloads,
 }) => {
-  const {library, offlineChapters, settings} = useApp();
+  const {library, extensions, offlineChapters, settings} = useApp();
   const [activeFilter, setActiveFilter] = useState<LibraryFilter>('all');
   const [sortBy, setSortBy] = useState<SortKey>('recent');
   const [searchQuery, setSearchQuery] = useState('');
@@ -297,23 +300,37 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         {filteredItems.length === 0 ? (
           <div className="liquid-glass rounded-3xl px-6 py-14 text-center">
             <p className="text-base font-semibold text-[#F5F7FA]">
-              {allItems.length === 0 ? 'Your library is clean' : 'No titles in this shelf'}
+              {allItems.length === 0 ? 'Your library is empty' : 'No titles in this shelf'}
             </p>
             <p className="mx-auto mt-1.5 max-w-md text-sm text-[#94A3B8]">
               {activeFilter === 'downloaded'
                 ? 'Download any chapter from a series page to read offline here.'
-                : 'Browse Asura Scans, Comix, MangaDex, or your own extension stores to add real titles and track your reading hours.'}
+                : extensions.length === 0
+                  ? 'Add an extension repository in Sources, install extensions, then add titles to your library.'
+                  : 'Browse your installed sources in Discover to add titles and track your reading progress.'}
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-              <motion.button
-                type="button"
-                whileTap={{scale: 0.97}}
-                onClick={onNavigateDiscover}
-                className="liquid-glass-accent inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white"
-              >
-                <Compass className="h-4 w-4" />
-                <span>Open Discover</span>
-              </motion.button>
+              {extensions.length === 0 && onNavigateSources ? (
+                <motion.button
+                  type="button"
+                  whileTap={{scale: 0.97}}
+                  onClick={onNavigateSources}
+                  className="liquid-glass-accent inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white"
+                >
+                  <Layers className="h-4 w-4" />
+                  <span>Open Sources</span>
+                </motion.button>
+              ) : (
+                <motion.button
+                  type="button"
+                  whileTap={{scale: 0.97}}
+                  onClick={onNavigateDiscover}
+                  className="liquid-glass-accent inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white"
+                >
+                  <Compass className="h-4 w-4" />
+                  <span>Open Discover</span>
+                </motion.button>
+              )}
               {onNavigateDownloads && Object.keys(offlineChapters).length > 0 && (
                 <button
                   type="button"

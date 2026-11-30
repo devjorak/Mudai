@@ -1,6 +1,7 @@
 import React, {useMemo, useRef, useState} from 'react';
 import {AnimatePresence, motion} from 'motion/react';
 import {
+  ArrowUpCircle,
   Check,
   ChevronDown,
   Code2,
@@ -23,11 +24,8 @@ import {
   X,
 } from 'lucide-react';
 import {useApp} from '../context/AppContext';
-import {
-  CUSTOM_EXTENSION_SCHEMA_EXAMPLE,
-  DEFAULT_EXTENSION_STORES,
-  STORE_PACKAGES_CATALOG,
-} from '../services/sourceRegistry';
+import {triggerFeedback} from '../services/feedbackService';
+import {CUSTOM_EXTENSION_SCHEMA_EXAMPLE} from '../services/sourceRegistry';
 import type {Series, SeriesFormat, StoreCatalogPackage} from '../types/reader';
 
 interface SourcesViewProps {
@@ -39,15 +37,6 @@ type SourcesSubTab = 'stores' | 'installed' | 'scanlators';
 type AddModalTab = 'store' | 'custom_json';
 type StoreCategoryFilter = 'all' | 'manhwa' | 'manga' | 'available' | 'installed';
 
-const COMMON_SCANLATOR_PRESETS = [
-  'Asura Scans',
-  'Reaper Scans',
-  'Flame Comics',
-  'Luminous Scans',
-  'Zero Scans',
-  'No Group',
-];
-
 const SPRING_SNAPPY = {type: 'spring' as const, stiffness: 440, damping: 34, mass: 0.75};
 const EASE_FLOW = [0.16, 1, 0.3, 1] as const;
 
@@ -55,6 +44,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
   const {
     extensions,
     extensionStores,
+    storePackagesByStoreId,
+    extensionUpdates,
+    syncingStores,
     settings,
     toggleBlockScanlator,
     togglePreferScanlator,
@@ -63,6 +55,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
     toggleExtensionPinned,
     installStorePackage,
     uninstallExtension,
+    syncAllExtensionStores,
+    updateExtension,
+    updateAllExtensions,
     addExtensionStore,
     removeExtensionStore,
     addCustomExtension,
@@ -73,9 +68,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
 
   const [subTab, setSubTab] = useState<SourcesSubTab>('stores');
   const [expandedStoreId, setExpandedStoreId] = useState<string | null>(
-    () => extensionStores[0]?.id ?? 'store_keiyoushi',
+    () => extensionStores[0]?.id ?? null,
   );
-  const [refreshing, setRefreshing] = useState(false);
+  const [updatingAll, setUpdatingAll] = useState(false);
 
   // Global & per-store extension search + category filtering
   const [globalPkgSearch, setGlobalPkgSearch] = useState('');
@@ -127,37 +122,44 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
   const preferredScanlators = settings.preferredScanlators || [];
   const scanlatorFilterCount = blockedScanlators.length + preferredScanlators.length;
 
+  const updateByExtId = useMemo(
+    () => new Map(extensionUpdates.map((u) => [u.extension.id, u])),
+    [extensionUpdates],
+  );
+
   const getStorePackages = (storeId: string): StoreCatalogPackage[] => {
-    const matched = STORE_PACKAGES_CATALOG.filter((p) => p.storeId === storeId);
-    if (matched.length > 0) return matched;
-    // Custom added repos expose popular Keiyoushi-compatible manhwa & manga extensions
-    return STORE_PACKAGES_CATALOG.filter((p) => p.category !== 'offline');
+    return storePackagesByStoreId[storeId] || [];
   };
 
-  // Cross-store quick search results
+  // Cross-store quick search results across user-added stores only
   const globalSearchMatches = useMemo(() => {
     const q = globalPkgSearch.trim().toLowerCase();
-    if (!q) return [];
-    const activeStoreIds = new Set(extensionStores.map((s) => s.id));
-    const storeNameMap = new Map(extensionStores.map((s) => [s.id, s.name]));
-    return STORE_PACKAGES_CATALOG.filter((pkg) => {
-      if (!activeStoreIds.has(pkg.storeId) && extensionStores.length > 0) return false;
-      return (
-        pkg.name.toLowerCase().includes(q) ||
-        pkg.description.toLowerCase().includes(q) ||
-        pkg.formats.toLowerCase().includes(q) ||
-        pkg.tags.some((t) => t.toLowerCase().includes(q))
-      );
-    }).map((pkg) => ({
-      pkg,
-      storeName: storeNameMap.get(pkg.storeId) || 'Extension Store',
-    }));
-  }, [globalPkgSearch, extensionStores]);
+    if (!q || extensionStores.length === 0) return [];
+    const seen = new Set<string>();
+    const results: Array<{pkg: StoreCatalogPackage; storeName: string}> = [];
+
+    for (const store of extensionStores) {
+      const pkgs = storePackagesByStoreId[store.id] || [];
+      for (const pkg of pkgs) {
+        if (seen.has(pkg.id)) continue;
+        const hit =
+          pkg.name.toLowerCase().includes(q) ||
+          pkg.description.toLowerCase().includes(q) ||
+          pkg.formats.toLowerCase().includes(q) ||
+          pkg.tags.some((t) => t.toLowerCase().includes(q));
+        if (hit) {
+          seen.add(pkg.id);
+          results.push({pkg, storeName: store.name});
+        }
+      }
+    }
+    return results;
+  }, [globalPkgSearch, extensionStores, storePackagesByStoreId]);
 
   const handleInstallPackage = async (pkg: StoreCatalogPackage) => {
     setInstallingIds((prev) => ({...prev, [pkg.id]: true}));
     try {
-      await new Promise((res) => window.setTimeout(res, 220));
+      await new Promise((res) => window.setTimeout(res, 180));
       await installStorePackage(pkg);
     } finally {
       setInstallingIds((prev) => {
@@ -168,15 +170,33 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
     }
   };
 
+  const handleUpdateSingle = async (sourceId: string) => {
+    triggerFeedback('pop');
+    setInstallingIds((prev) => ({...prev, [sourceId]: true}));
+    try {
+      await new Promise((res) => window.setTimeout(res, 180));
+      await updateExtension(sourceId);
+    } finally {
+      setInstallingIds((prev) => {
+        const next = {...prev};
+        delete next[sourceId];
+        return next;
+      });
+    }
+  };
+
+  const handleUpdateAll = async () => {
+    triggerFeedback('pop');
+    setUpdatingAll(true);
+    try {
+      await updateAllExtensions();
+    } finally {
+      setUpdatingAll(false);
+    }
+  };
+
   const handleRefreshStores = () => {
-    setRefreshing(true);
-    window.setTimeout(() => {
-      setRefreshing(false);
-      notify(
-        `Synced ${extensionStores.length} stores · ${STORE_PACKAGES_CATALOG.length} extensions available.`,
-        'success',
-      );
-    }, 520);
+    void syncAllExtensionStores(false);
   };
 
   const handleCopyUrl = async (url: string, label: string) => {
@@ -318,13 +338,101 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
         <motion.button
           type="button"
           whileTap={{scale: 0.94}}
+          disabled={syncingStores}
           onClick={handleRefreshStores}
-          aria-label="Refresh extension stores"
-          className="liquid-glass-subtle flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-[#F5F7FA] hover:border-white/20 transition-colors"
+          aria-label="Sync repositories and check extension updates"
+          title="Check extension updates"
+          className="liquid-glass-subtle flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-2 rounded-xl px-3 text-xs font-medium text-[#F5F7FA] hover:border-white/20 disabled:opacity-60 transition-colors"
         >
-          <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin text-white' : ''}`} />
+          <RefreshCw className={`h-4 w-4 ${syncingStores ? 'animate-spin text-white' : ''}`} />
+          <span className="hidden sm:inline">{syncingStores ? 'Syncing...' : 'Check Updates'}</span>
         </motion.button>
       </div>
+
+      {/* Live Extension Push Updates Banner (Mihon / Tachiyomi style, better) */}
+      <AnimatePresence initial={false}>
+        {extensionUpdates.length > 0 && (subTab === 'stores' || subTab === 'installed') && (
+          <motion.section
+            key="extension-updates-card"
+            initial={{opacity: 0, y: -8, scale: 0.99}}
+            animate={{opacity: 1, y: 0, scale: 1}}
+            exit={{opacity: 0, y: -6, scale: 0.99}}
+            transition={{duration: 0.22, ease: EASE_FLOW}}
+            aria-label="Available extension updates"
+            className="liquid-glass overflow-hidden rounded-3xl border border-white/18"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/18 bg-white/10 text-white">
+                  <ArrowUpCircle className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#F5F7FA]">
+                    Extension Updates Available{' '}
+                    <span className="font-mono text-xs text-[#D4D4D8] tabular-nums">
+                      ({extensionUpdates.length})
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-[#94A3B8]">
+                    Pushed from your connected extension repositories
+                  </p>
+                </div>
+              </div>
+
+              <motion.button
+                type="button"
+                whileTap={{scale: 0.96}}
+                disabled={updatingAll}
+                onClick={() => void handleUpdateAll()}
+                className="liquid-glass-accent inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap"
+              >
+                <ArrowUpCircle className="h-3.5 w-3.5" />
+                <span>{updatingAll ? 'Updating...' : 'Update All'}</span>
+              </motion.button>
+            </div>
+
+            <div className="divide-y divide-white/[0.07] px-5">
+              {extensionUpdates.map((item) => {
+                const isUpdating = Boolean(installingIds[item.extension.id]);
+                return (
+                  <div
+                    key={`ext_upd_${item.extension.id}`}
+                    className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="text-sm font-semibold text-[#F5F7FA]">
+                          {item.extension.name}
+                        </span>
+                        <span className="font-mono text-[11px] text-[#E4E4E7] tabular-nums">
+                          v{item.currentVersion} → v{item.latestVersion}
+                        </span>
+                        <span className="text-[11px] text-[#71717A]">· {item.storeName}</span>
+                      </div>
+                      {item.changelog && (
+                        <p className="mt-0.5 text-xs text-[#94A3B8] line-clamp-2">
+                          {item.changelog}
+                        </p>
+                      )}
+                    </div>
+
+                    <motion.button
+                      type="button"
+                      whileTap={{scale: 0.95}}
+                      disabled={isUpdating || updatingAll}
+                      onClick={() => void handleUpdateSingle(item.extension.id)}
+                      className="liquid-glass-subtle inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50 whitespace-nowrap shrink-0"
+                    >
+                      <ArrowUpCircle className="h-3.5 w-3.5" />
+                      <span>{isUpdating ? 'Updating...' : 'Update'}</span>
+                    </motion.button>
+                  </div>
+                );
+              })}
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
 
       {/* Connected Animated Sub-Views */}
       <AnimatePresence mode="wait" initial={false}>
@@ -337,31 +445,33 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
             transition={{duration: 0.2, ease: EASE_FLOW}}
             className="space-y-5"
           >
-            {/* Global Extension Finder across all connected stores */}
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
-              <input
-                type="text"
-                value={globalPkgSearch}
-                onChange={(e) => setGlobalPkgSearch(e.target.value)}
-                placeholder="Look for extensions across stores (e.g. Reaper, Flame, MangaSee, Bato)..."
-                className="liquid-glass-subtle min-h-[48px] w-full rounded-2xl pl-11 pr-10 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none transition-colors"
-              />
-              {globalPkgSearch && (
-                <button
-                  type="button"
-                  onClick={() => setGlobalPkgSearch('')}
-                  aria-label="Clear extension search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#94A3B8] hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
+            {/* Global Extension Finder across added stores */}
+            {extensionStores.length > 0 && (
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+                <input
+                  type="text"
+                  value={globalPkgSearch}
+                  onChange={(e) => setGlobalPkgSearch(e.target.value)}
+                  placeholder="Search extensions across your added repositories..."
+                  className="liquid-glass-subtle min-h-[48px] w-full rounded-2xl pl-11 pr-10 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none transition-colors"
+                />
+                {globalPkgSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setGlobalPkgSearch('')}
+                    aria-label="Clear extension search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#94A3B8] hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Instant Global Search Results */}
             <AnimatePresence>
-              {globalPkgSearch.trim() && (
+              {globalPkgSearch.trim() && extensionStores.length > 0 && (
                 <motion.section
                   initial={{opacity: 0, y: 6}}
                   animate={{opacity: 1, y: 0}}
@@ -383,13 +493,14 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                   {globalSearchMatches.length === 0 ? (
                     <div className="px-5 py-8 text-center">
                       <p className="text-sm text-[#94A3B8]">
-                        No extensions matched that query. You can add another repository with + Add.
+                        No extensions matched that query. Add another repository with + Add.
                       </p>
                     </div>
                   ) : (
                     <div className="divide-y divide-white/8 px-5">
                       {globalSearchMatches.map(({pkg, storeName}) => {
                         const isInstalled = installedIds.has(pkg.id);
+                        const pendingUpdate = updateByExtId.get(pkg.id);
                         const isInstalling = Boolean(installingIds[pkg.id]);
 
                         return (
@@ -421,7 +532,22 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                                 </button>
                               )}
 
-                              {isInstalled ? (
+                              {pendingUpdate ? (
+                                <motion.button
+                                  type="button"
+                                  whileTap={{scale: 0.96}}
+                                  disabled={isInstalling}
+                                  onClick={() => void handleUpdateSingle(pkg.id)}
+                                  className="liquid-glass-accent inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white transition-opacity disabled:opacity-60 whitespace-nowrap"
+                                >
+                                  <ArrowUpCircle className="h-3.5 w-3.5" />
+                                  <span>
+                                    {isInstalling
+                                      ? 'Updating...'
+                                      : `Update v${pendingUpdate.latestVersion}`}
+                                  </span>
+                                </motion.button>
+                              ) : isInstalled ? (
                                 <button
                                   type="button"
                                   onClick={() => void uninstallExtension(pkg.id)}
@@ -455,11 +581,36 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
             {/* Extension Store Repo Cards */}
             <section aria-label="Extension store repositories" className="space-y-3.5">
               {extensionStores.length === 0 ? (
-                <div className="liquid-glass rounded-3xl px-6 py-14 text-center">
-                  <p className="text-base font-semibold text-[#F5F7FA]">No extension stores added</p>
-                  <p className="mt-1.5 text-sm text-[#94A3B8]">
-                    Tap + Add below to connect Keiyoushi, Cursed Yūzōnō, or any verified HTTPS extension store repository.
-                  </p>
+                <div className="liquid-glass rounded-3xl px-6 py-14 text-center space-y-4">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/12 bg-white/[0.06] text-[#E4E4E7]">
+                    <Tag className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-1.5 max-w-md mx-auto">
+                    <p className="text-base font-semibold text-[#F5F7FA]">
+                      No extension repositories added
+                    </p>
+                    <p className="text-sm text-[#94A3B8] leading-relaxed">
+                      Mudai starts clean with no pre-installed sources. Add a Mihon or Tachiyomi-compatible repository URL (
+                      <span className="font-mono text-xs text-[#CBD5E1]">index.min.json</span> or{' '}
+                      <span className="font-mono text-xs text-[#CBD5E1]">index.pb</span>) to install extensions and receive automatic updates.
+                    </p>
+                  </div>
+                  <div className="pt-1">
+                    <motion.button
+                      type="button"
+                      whileTap={{scale: 0.96}}
+                      onClick={() => {
+                        setStoreError(null);
+                        setJsonError(null);
+                        setAddModalTab('store');
+                        setAddModalOpen(true);
+                      }}
+                      className="liquid-glass-accent inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>Add Repository</span>
+                    </motion.button>
+                  </div>
                 </div>
               ) : (
                 extensionStores.map((store) => {
@@ -689,6 +840,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                                   const isInstalled = installedIds.has(pkg.id);
                                   const installedObj = extensions.find((e) => e.id === pkg.id);
                                   const isActive = isInstalled && Boolean(installedObj?.enabled);
+                                  const pendingUpdate = updateByExtId.get(pkg.id);
                                   const isInstalling = Boolean(installingIds[pkg.id]);
 
                                   return (
@@ -702,8 +854,10 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                                             {pkg.name}
                                           </span>
                                           <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
-                                            v{pkg.version} · {pkg.language.toUpperCase()} ·{' '}
-                                            {pkg.formats}
+                                            {pendingUpdate
+                                              ? `v${pendingUpdate.currentVersion} → v${pendingUpdate.latestVersion}`
+                                              : `v${pkg.version}`}{' '}
+                                            · {pkg.language.toUpperCase()} · {pkg.formats}
                                           </span>
                                         </div>
                                         <p className="mt-0.5 text-xs text-[#94A3B8] leading-relaxed">
@@ -728,7 +882,22 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                                           </motion.button>
                                         )}
 
-                                        {isActive ? (
+                                        {pendingUpdate ? (
+                                          <motion.button
+                                            type="button"
+                                            whileTap={{scale: 0.96}}
+                                            disabled={isInstalling}
+                                            onClick={() => void handleUpdateSingle(pkg.id)}
+                                            className="liquid-glass-accent inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white transition-opacity disabled:opacity-60 whitespace-nowrap"
+                                          >
+                                            <ArrowUpCircle className="h-3.5 w-3.5" />
+                                            <span>
+                                              {isInstalling
+                                                ? 'Updating...'
+                                                : `Update v${pendingUpdate.latestVersion}`}
+                                            </span>
+                                          </motion.button>
+                                        ) : isActive ? (
                                           <div className="flex items-center gap-1.5">
                                             <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/22 bg-white/10 px-3.5 text-xs font-semibold text-white whitespace-nowrap">
                                               <Check className="h-3.5 w-3.5" />
@@ -779,9 +948,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
             <div className="liquid-glass-subtle flex items-start gap-3 rounded-2xl px-4 py-3.5">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#E4E4E7]" />
               <p className="text-xs leading-relaxed text-[#94A3B8]">
-                Install any extension from Keiyoushi or Cursed Yūzōnō to browse its catalog directly in Discover. External store repos require verified HTTPS endpoints (
-                <span className="font-mono text-[#CBD5E1]">index.pb</span> or{' '}
-                <span className="font-mono text-[#CBD5E1]">index.min.json</span>).
+                Connect any Mihon or Tachiyomi-compatible HTTPS repository (
+                <span className="font-mono text-[#CBD5E1]">index.min.json</span> or{' '}
+                <span className="font-mono text-[#CBD5E1]">index.pb</span>). Mudai checks connected stores automatically and pushes extension updates right here.
               </p>
             </div>
           </motion.div>
@@ -800,19 +969,22 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
               <div className="liquid-glass rounded-3xl px-6 py-12 text-center">
                 <p className="text-base font-semibold text-[#F5F7FA]">No extensions installed</p>
                 <p className="mt-1.5 text-sm text-[#94A3B8]">
-                  Switch to the Stores tab to install Asura Scans, Reaper Scans, Comix, MangaDex, and more.
+                  Add a repository in the Stores tab and install the extensions you want to read from.
                 </p>
                 <button
                   type="button"
                   onClick={() => setSubTab('stores')}
                   className="liquid-glass-accent mt-5 min-h-[44px] rounded-xl px-5 text-xs font-semibold text-white"
                 >
-                  Browse Extension Stores
+                  Open Stores
                 </button>
               </div>
             ) : (
               <div className="liquid-glass divide-y divide-white/8 rounded-3xl px-4 sm:px-5">
-                {sortedExtensions.map((ext) => (
+                {sortedExtensions.map((ext) => {
+                  const pendingUpdate = updateByExtId.get(ext.id);
+                  const isUpdating = Boolean(installingIds[ext.id]);
+                  return (
                   <div
                     key={ext.id}
                     className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
@@ -824,7 +996,11 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                         </h3>
                         <span className="font-mono text-[11px] uppercase text-[#64748B] tabular-nums">
                           {ext.language}
-                          {ext.version ? ` · v${ext.version}` : ''}
+                          {pendingUpdate
+                            ? ` · v${pendingUpdate.currentVersion} → v${pendingUpdate.latestVersion}`
+                            : ext.version
+                              ? ` · v${ext.version}`
+                              : ''}
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-[#94A3B8] leading-relaxed">
@@ -838,6 +1014,19 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      {pendingUpdate && (
+                        <motion.button
+                          type="button"
+                          whileTap={{scale: 0.96}}
+                          disabled={isUpdating}
+                          onClick={() => void handleUpdateSingle(ext.id)}
+                          className="liquid-glass-accent inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white disabled:opacity-60 whitespace-nowrap"
+                        >
+                          <ArrowUpCircle className="h-3.5 w-3.5" />
+                          <span>{isUpdating ? 'Updating...' : 'Update'}</span>
+                        </motion.button>
+                      )}
+
                       {ext.enabled && onBrowseSource && (
                         <button
                           type="button"
@@ -896,7 +1085,8 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
@@ -1063,7 +1253,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                   type="text"
                   value={scanlatorInput}
                   onChange={(e) => setScanlatorInput(e.target.value)}
-                  placeholder="Enter scanlator group name (e.g. Asura Scans, No Group)..."
+                  placeholder="Enter group name (e.g. No Group)..."
                   className="min-h-[44px] flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
                 />
                 <div className="flex items-center gap-2">
@@ -1091,76 +1281,6 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                     <EyeOff className="h-3.5 w-3.5" />
                     <span>Filter Out</span>
                   </button>
-                </div>
-              </div>
-
-              {/* Quick Common Scanlator Presets */}
-              <div className="space-y-2 border-t border-white/8 pt-4">
-                <p className="text-xs font-medium text-[#A1A1AA]">Quick scanlator toggles</p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {COMMON_SCANLATOR_PRESETS.map((group) => {
-                    const isPreferred = preferredScanlators.some(
-                      (s) => s.toLowerCase() === group.toLowerCase(),
-                    );
-                    const isBlocked = blockedScanlators.some(
-                      (s) => s.toLowerCase() === group.toLowerCase(),
-                    );
-                    return (
-                      <div
-                        key={group}
-                        className="flex items-center justify-between gap-2 rounded-2xl border border-white/8 bg-white/[0.03] px-3.5 py-2.5"
-                      >
-                        <div className="min-w-0">
-                          <p
-                            className={`truncate text-xs font-semibold ${
-                              isBlocked
-                                ? 'text-[#71717A] line-through'
-                                : isPreferred
-                                  ? 'text-white'
-                                  : 'text-[#E4E4E7]'
-                            }`}
-                          >
-                            {group}
-                          </p>
-                          <p className="text-[11px] text-[#71717A]">
-                            {isPreferred
-                              ? 'Prioritized'
-                              : isBlocked
-                                ? 'Filtered out'
-                                : 'Default'}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => void togglePreferScanlator(group)}
-                            title={isPreferred ? 'Remove priority' : 'Prioritize scanlator'}
-                            aria-label={`Prioritize ${group}`}
-                            className={`flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl transition-colors ${
-                              isPreferred
-                                ? 'liquid-glass-accent text-white'
-                                : 'bg-white/[0.05] text-[#A1A1AA] hover:text-white'
-                            }`}
-                          >
-                            <Star className={`h-3.5 w-3.5 ${isPreferred ? 'fill-current' : ''}`} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void toggleBlockScanlator(group)}
-                            title={isBlocked ? 'Restore scanlator' : 'Filter out scanlator'}
-                            aria-label={`Filter out ${group}`}
-                            className={`flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl transition-colors ${
-                              isBlocked
-                                ? 'bg-white/16 text-white'
-                                : 'bg-white/[0.05] text-[#A1A1AA] hover:text-white'
-                            }`}
-                          >
-                            <EyeOff className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
                 </div>
               </div>
             </section>
@@ -1300,37 +1420,20 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
 
               {addModalTab === 'store' ? (
                 <form onSubmit={(e) => void handleAddStoreSubmit(e)} className="space-y-4">
-                  <div>
-                    <p className="text-xs text-[#94A3B8] mb-2">Quick verified presets</p>
-                    <div className="flex flex-wrap gap-2">
-                      {DEFAULT_EXTENSION_STORES.map((preset) => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => {
-                            setStoreNameInput(preset.name);
-                            setStoreUrlInput(preset.repoUrl);
-                            setStoreSiteInput(preset.websiteUrl);
-                            setStoreError(null);
-                          }}
-                          className="min-h-[36px] rounded-xl border border-white/10 bg-white/[0.05] px-3 text-xs font-medium text-[#D4D4D8] hover:border-white/30 hover:text-white transition-colors"
-                        >
-                          {preset.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  <p className="text-xs leading-relaxed text-[#94A3B8]">
+                    Paste any Mihon or Tachiyomi-compatible extension repository URL. Mudai verifies the endpoint and syncs available extensions and updates automatically.
+                  </p>
 
                   <div>
                     <label className="block text-xs font-medium text-[#A1A1AA] mb-1.5">
-                      Repository URL (strict HTTPS index.pb or index.min.json)
+                      Repository URL (HTTPS index.min.json or index.pb)
                     </label>
                     <input
                       type="url"
                       required
                       value={storeUrlInput}
                       onChange={(e) => setStoreUrlInput(e.target.value)}
-                      placeholder="https://github.com/.../raw/repo/index.pb"
+                      placeholder="https://raw.githubusercontent.com/.../index.min.json"
                       className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/[0.04] px-3.5 font-mono text-xs text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
                     />
                   </div>
@@ -1344,7 +1447,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                         type="text"
                         value={storeNameInput}
                         onChange={(e) => setStoreNameInput(e.target.value)}
-                        placeholder="e.g. Keiyoushi"
+                        placeholder="e.g. Community Repo"
                         className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/[0.04] px-3.5 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
                       />
                     </div>

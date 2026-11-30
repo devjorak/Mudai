@@ -6,6 +6,7 @@ import {
   ChevronUp,
   HardDrive,
   Languages,
+  Layers,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -25,6 +26,7 @@ import type {Series, SeriesFormat} from '../types/reader';
 interface DiscoverViewProps {
   onSelectSeries: (series: Series) => void;
   onOpenDownloads?: () => void;
+  onOpenSources?: () => void;
   initialSourceId?: string;
 }
 
@@ -35,6 +37,7 @@ const SPRING_GLOW = {type: 'spring' as const, stiffness: 420, damping: 32, mass:
 export const DiscoverView: React.FC<DiscoverViewProps> = ({
   onSelectSeries,
   onOpenDownloads,
+  onOpenSources,
   initialSourceId,
 }) => {
   const {extensions, library, settings, updateSettings, addOrUpdateLibrary} = useApp();
@@ -117,13 +120,24 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   };
 
   const runSearch = useCallback(async () => {
+    if (enabledExtensions.length === 0) {
+      setResults([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError(null);
-    const filters = {query, author, genres: selectedGenres, format, sourceId};
+    const activeSource =
+      sourceId !== 'all' && !enabledExtensions.some((e) => e.id === sourceId)
+        ? 'all'
+        : sourceId;
+    const filters = {query, author, genres: selectedGenres, format, sourceId: activeSource};
 
     try {
-      if (sourceId === 'all') {
-        const targets = enabledExtensions.length ? enabledExtensions : extensions.slice(0, 1);
+      if (activeSource === 'all') {
+        const targets = enabledExtensions;
         const settled = await Promise.allSettled(
           targets.map((ext) => resolveAdapter(ext.id, extensions).search(filters)),
         );
@@ -147,7 +161,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           setError('Could not reach enabled sources. Check your connection or open Offline Downloads.');
         }
       } else {
-        const adapter = resolveAdapter(sourceId, extensions);
+        const adapter = resolveAdapter(activeSource, extensions);
         const list = await adapter.search(filters);
         setResults(list);
       }
@@ -520,7 +534,42 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       </div>
 
       {/* Results Grid */}
-      {loading ? (
+      {enabledExtensions.length === 0 ? (
+        <div className="liquid-glass rounded-3xl px-6 py-14 text-center space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/12 bg-white/[0.06] text-[#E4E4E7]">
+            <Layers className="h-5 w-5" />
+          </div>
+          <div className="space-y-1.5 max-w-md mx-auto">
+            <p className="text-base font-semibold text-[#F5F7FA]">No sources installed yet</p>
+            <p className="text-sm text-[#94A3B8] leading-relaxed">
+              Add an extension repository in Sources and install the extensions you want to browse manhwa and manga here.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            {onOpenSources && (
+              <motion.button
+                type="button"
+                whileTap={{scale: 0.96}}
+                onClick={onOpenSources}
+                className="liquid-glass-accent inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white"
+              >
+                <Layers className="h-4 w-4" />
+                <span>Open Sources</span>
+              </motion.button>
+            )}
+            {onOpenDownloads && (
+              <button
+                type="button"
+                onClick={onOpenDownloads}
+                className="liquid-glass-subtle inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-medium text-[#F5F7FA] hover:text-white transition-colors"
+              >
+                <HardDrive className="h-4 w-4 text-[#D4D4D8]" />
+                <span>Offline Downloads</span>
+              </button>
+            )}
+          </div>
+        </div>
+      ) : loading ? (
         <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
           {Array.from({length: 10}).map((_, i) => (
             <div key={i} className="space-y-2.5">

@@ -6,14 +6,7 @@ export type ReadingMode = 'long_strip' | 'long_strip_gap' | 'rtl' | 'ltr';
 
 export type ZoomFit = 'fit_width' | 'fit_height' | 'original';
 
-export type SourceType =
-  | 'builtin'
-  | 'mangadex'
-  | 'asura'
-  | 'comix'
-  | 'store_pkg'
-  | 'custom_json'
-  | 'local';
+export type SourceType = 'store_pkg' | 'custom_json' | 'local';
 
 export type AppTab =
   | 'library'
@@ -113,6 +106,7 @@ export interface ExtensionStoreRepo {
   communityUrl: string;
   description: string;
   addedAt: number;
+  lastSyncedAt?: number;
 }
 
 export interface StoreCatalogPackage {
@@ -128,6 +122,17 @@ export interface StoreCatalogPackage {
   category: 'manhwa' | 'manga' | 'multi' | 'offline';
   tags: string[];
   hasScanlators?: boolean;
+  changelog?: string;
+  updatedAt?: number;
+}
+
+export interface ExtensionUpdateItem {
+  extension: SourceExtension;
+  latestPackage: StoreCatalogPackage;
+  currentVersion: string;
+  latestVersion: string;
+  storeName: string;
+  changelog?: string;
 }
 
 export interface UserProfileData {

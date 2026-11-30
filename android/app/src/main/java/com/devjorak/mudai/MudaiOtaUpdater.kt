@@ -14,13 +14,14 @@ import kotlin.concurrent.thread
 /**
  * Online Push Update (OTA) Engine for Mudai Android.
  *
- * Layer 1 (Instant Web UI Push Updates):
+ * Layer 1 (Instant Web UI & Hotfix Push Updates):
  *   Polls ota-manifest.json on launch/resume. When `webBuildId` changes on your server,
- *   the WebView cache is automatically cleared and refreshed — zero APK reinstall needed.
+ *   shows a clear "What Changed" dialog with your hotfix notes and refreshes the WebView cache
+ *   live — zero APK reinstall needed.
  *
  * Layer 2 (Native APK Push Updates):
- *   When `nativeVersionCode` > BuildConfig.VERSION_CODE, prompts the user cleanly to
- *   download the latest standalone APK from GitHub Releases.
+ *   When `nativeVersionCode` > BuildConfig.VERSION_CODE, shows the release changelog and
+ *   prompts the user cleanly to download the latest standalone APK from GitHub Releases.
  */
 object MudaiOtaUpdater {
     private const val PREFS_NAME = "mudai_ota_prefs"
@@ -31,8 +32,11 @@ object MudaiOtaUpdater {
         val appVersion: String,
         val webBuildId: String,
         val nativeVersionCode: Int,
+        val updateType: String,
+        val releaseTitle: String,
         val apkDownloadUrl: String,
         val releaseNotes: String,
+        val changes: List<String>,
         val forceReload: Boolean
     )
 
@@ -61,12 +65,27 @@ object MudaiOtaUpdater {
                 conn.disconnect()
 
                 val json = JSONObject(body)
+                val changesList = mutableListOf<String>()
+                val changesArray = json.optJSONArray("changes")
+                if (changesArray != null) {
+                    for (i in 0 until changesArray.length()) {
+                        val item = changesArray.optString(i).trim()
+                        if (item.isNotEmpty()) changesList.add(item)
+                    }
+                }
+
                 val manifest = OtaManifest(
                     appVersion = json.optString("appVersion", BuildConfig.VERSION_NAME),
                     webBuildId = json.optString("webBuildId", ""),
                     nativeVersionCode = json.optInt("nativeVersionCode", BuildConfig.VERSION_CODE),
+                    updateType = json.optString("updateType", "release"),
+                    releaseTitle = json.optString(
+                        "releaseTitle",
+                        "Mudai ${json.optString("appVersion", BuildConfig.VERSION_NAME)} Update"
+                    ),
                     apkDownloadUrl = json.optString("apkDownloadUrl", BuildConfig.APK_DOWNLOAD_URL),
                     releaseNotes = json.optString("releaseNotes", "A new version of Mudai is ready."),
+                    changes = changesList,
                     forceReload = json.optBoolean("forceReload", false)
                 )
 
@@ -85,14 +104,16 @@ object MudaiOtaUpdater {
                     return@thread
                 }
 
-                // 2. Check Instant Web Push Update (OTA)
+                // 2. Check Instant Web / Hotfix Push Update (OTA)
                 if (manifest.webBuildId.isNotBlank()) {
                     if (savedWebBuild == null) {
                         prefs.edit().putString(KEY_LAST_WEB_BUILD, manifest.webBuildId).apply()
                     } else if (savedWebBuild != manifest.webBuildId || manifest.forceReload) {
-                        prefs.edit().putString(KEY_LAST_WEB_BUILD, manifest.webBuildId).apply()
                         mainHandler.post {
-                            onWebPushUpdateAvailable(manifest)
+                            showWebHotfixDialog(context, manifest) {
+                                prefs.edit().putString(KEY_LAST_WEB_BUILD, manifest.webBuildId).apply()
+                                onWebPushUpdateAvailable(manifest)
+                            }
                         }
                     }
                 }
@@ -102,11 +123,47 @@ object MudaiOtaUpdater {
         }
     }
 
+    private fun formatChangelogMessage(manifest: OtaManifest): String {
+        val sb = StringBuilder()
+        if (manifest.releaseNotes.isNotBlank()) {
+            sb.append(manifest.releaseNotes)
+        }
+        if (manifest.changes.isNotEmpty()) {
+            if (sb.isNotEmpty()) sb.append("\n\n")
+            sb.append("What changed:\n")
+            for (item in manifest.changes) {
+                sb.append("• ").append(item).append("\n")
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    private fun showWebHotfixDialog(
+        context: Context,
+        manifest: OtaManifest,
+        onApply: () -> Unit
+    ) {
+        val kind = if (manifest.updateType.equals("hotfix", ignoreCase = true)) "Hotfix" else "Update"
+        AlertDialog.Builder(context)
+            .setTitle("${manifest.releaseTitle} ($kind)")
+            .setMessage(formatChangelogMessage(manifest))
+            .setCancelable(!manifest.forceReload)
+            .setPositiveButton("Apply $kind") { _, _ ->
+                onApply()
+            }
+            .apply {
+                if (!manifest.forceReload) {
+                    setNegativeButton("Later", null)
+                }
+            }
+            .show()
+    }
+
     private fun showNativeUpdateDialog(context: Context, manifest: OtaManifest) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         AlertDialog.Builder(context)
-            .setTitle("Mudai ${manifest.appVersion} Available")
-            .setMessage(manifest.releaseNotes)
+            .setTitle("${manifest.releaseTitle} Available")
+            .setMessage(formatChangelogMessage(manifest))
             .setPositiveButton("Download APK") { _, _ ->
                 try {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(manifest.apkDownloadUrl))

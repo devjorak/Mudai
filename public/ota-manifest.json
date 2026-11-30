@@ -1,8 +1,17 @@
 {
-  "appVersion": "1.0",
-  "webBuildId": "2026.11.30.1",
+  "appVersion": "1.0.0",
+  "webBuildId": "2026.11.30.2",
   "nativeVersionCode": 1,
+  "updateType": "release",
+  "releaseTitle": "Mudai v1.0.0 — Production Release",
+  "publishedAt": "2026-11-30",
   "apkDownloadUrl": "https://github.com/devjorak/mudai/releases/latest/download/mudai-latest.apk",
-  "releaseNotes": "Initial Mudai v1.0 release with dark mode, offline chapters, cloud sync, and instant online push updates.",
+  "releaseNotes": "Clean Mihon-style extension repositories with live extension push updates and detailed hotfix changelogs.",
+  "changes": [
+    "Clean Mihon-style launch with zero pre-installed sources — add any compatible extension repo yourself",
+    "Live extension store sync with version tracking, Update Available badges, and one-tap Update All",
+    "Hotfix and online push updates now show a clear What Changed changelog before updating",
+    "Upgraded Reader Chat with Liquid Glass animations, send limits, and placement beside Profile"
+  ],
   "forceReload": false
 }

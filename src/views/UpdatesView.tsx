@@ -1,12 +1,24 @@
 import React, {useMemo, useState} from 'react';
-import {Bell, BellOff, BellRing, CheckCheck, Play, RefreshCw} from 'lucide-react';
+import {
+  ArrowUpCircle,
+  Bell,
+  BellOff,
+  BellRing,
+  CheckCheck,
+  FileText,
+  Layers,
+  Play,
+  RefreshCw,
+} from 'lucide-react';
 import {CoverImage} from '../components/CoverImage';
 import {useApp} from '../context/AppContext';
+import {useAppUpdate} from '../hooks/usePWAInstall';
 import {getDisplayTitle} from '../services/sourceRegistry';
 import type {ReleaseNotification, Series} from '../types/reader';
 
 interface UpdatesViewProps {
   onOpenRelease: (release: ReleaseNotification) => void;
+  onOpenSources?: () => void;
 }
 
 function relativeTime(iso: string): string {
@@ -18,20 +30,26 @@ function relativeTime(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
 }
 
-export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease}) => {
+export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease, onOpenSources}) => {
   const {
     updates,
     library,
+    extensionStores,
+    extensionUpdates,
     settings,
     notificationPermission,
     enablePushNotifications,
     checkForUpdates,
+    syncAllExtensionStores,
+    updateAllExtensions,
     markUpdateSeen,
     markAllUpdatesSeen,
     toggleSeriesAlerts,
   } = useApp();
+  const {needRefresh, updateManifest, openWhatsNew, applyAppUpdate} = useAppUpdate();
 
   const [checking, setChecking] = useState(false);
+  const [updatingExts, setUpdatingExts] = useState(false);
 
   const unreadCount = useMemo(() => updates.filter((u) => !u.seen).length, [updates]);
   const trackedTitles = useMemo(() => Object.values(library), [library]);
@@ -39,14 +57,105 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease}) => {
   const handleCheck = async () => {
     setChecking(true);
     try {
-      await checkForUpdates();
+      await Promise.all([
+        checkForUpdates(),
+        extensionStores.length > 0 ? syncAllExtensionStores(true) : Promise.resolve(),
+      ]);
     } finally {
       setChecking(false);
     }
   };
 
+  const handleUpdateAllExts = async () => {
+    setUpdatingExts(true);
+    try {
+      await updateAllExtensions();
+    } finally {
+      setUpdatingExts(false);
+    }
+  };
+
   return (
     <div className="space-y-8">
+      {/* App Hotfix / OTA Push Update Notice */}
+      {needRefresh && (
+        <section className="liquid-glass rounded-3xl border border-white/18 p-5 sm:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+                {updateManifest.updateType === 'hotfix' ? 'Hotfix Push Update' : 'App Update Ready'} · v{updateManifest.appVersion}
+              </p>
+              <h2 className="mt-1 text-base font-semibold text-[#F5F7FA]">
+                {updateManifest.releaseTitle}
+              </h2>
+              <p className="mt-1 text-xs text-[#94A3B8] leading-relaxed">
+                {updateManifest.releaseNotes}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={openWhatsNew}
+                className="liquid-glass-subtle inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-[#E4E4E7] hover:text-white transition-colors whitespace-nowrap"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                <span>What Changed</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void applyAppUpdate()}
+                className="liquid-glass-accent inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white whitespace-nowrap"
+              >
+                <ArrowUpCircle className="h-3.5 w-3.5" />
+                <span>Install Now</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Extension Push Updates Summary Banner */}
+      {extensionUpdates.length > 0 && (
+        <section className="liquid-glass rounded-3xl border border-white/16 p-5 sm:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold text-[#F5F7FA]">
+                {extensionUpdates.length} Extension{' '}
+                {extensionUpdates.length === 1 ? 'Update' : 'Updates'} Available
+              </h2>
+              <p className="mt-1 text-xs text-[#94A3B8]">
+                {extensionUpdates
+                  .slice(0, 3)
+                  .map((u) => `${u.extension.name} (v${u.latestVersion})`)
+                  .join(' · ')}
+                {extensionUpdates.length > 3 ? ` · +${extensionUpdates.length - 3} more` : ''}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onOpenSources && (
+                <button
+                  type="button"
+                  onClick={onOpenSources}
+                  className="liquid-glass-subtle inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-[#E4E4E7] hover:text-white transition-colors whitespace-nowrap"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>Sources</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={updatingExts}
+                onClick={() => void handleUpdateAllExts()}
+                className="liquid-glass-accent inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap"
+              >
+                <ArrowUpCircle className="h-3.5 w-3.5" />
+                <span>{updatingExts ? 'Updating...' : 'Update All'}</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Push Notification Controls */}
       <section className="liquid-glass rounded-3xl p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

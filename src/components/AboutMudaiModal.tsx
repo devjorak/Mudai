@@ -4,6 +4,7 @@ import {
   Cookie,
   Download,
   ExternalLink,
+  FileText,
   KeyRound,
   Mail,
   RefreshCw,
@@ -34,7 +35,8 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
   onOpenShop,
 }) => {
   const {profile, notify} = useApp();
-  const {checkingUpdate, needRefresh, checkForAppUpdate, applyAppUpdate} = useAppUpdate();
+  const {checkingUpdate, needRefresh, checkForAppUpdate, applyAppUpdate, openWhatsNew} =
+    useAppUpdate();
   const isSupporter = Boolean(profile.isAdFree || profile.cookieSupporter);
   const koFiUrl = getCookieCheckoutUrl();
   const macMotion = useMemo(() => createMacAppMotion(0.88), [open]);
@@ -196,26 +198,40 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
                 <span>Download Android APK</span>
               </a>
 
-              {needRefresh ? (
+              <div className="grid grid-cols-2 gap-2">
+                {needRefresh ? (
+                  <button
+                    type="button"
+                    onClick={() => void applyAppUpdate()}
+                    className="min-h-[40px] rounded-xl bg-white px-3 text-xs font-semibold text-black hover:bg-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Apply Update</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={checkingUpdate}
+                    onClick={() => void handleCheckUpdate()}
+                    className="liquid-glass-subtle min-h-[40px] rounded-xl px-3 text-xs font-medium text-[#A1A1AA] hover:text-white disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Smartphone className="h-3.5 w-3.5" />
+                    <span>{checkingUpdate ? 'Checking...' : 'Check Updates'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => void applyAppUpdate()}
-                  className="w-full min-h-[40px] rounded-xl bg-white px-4 text-xs font-semibold text-black hover:bg-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors"
+                  onClick={() => {
+                    onClose();
+                    openWhatsNew();
+                  }}
+                  className="liquid-glass-subtle min-h-[40px] rounded-xl px-3 text-xs font-medium text-[#E4E4E7] hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>Apply New Update</span>
+                  <FileText className="h-3.5 w-3.5 text-[#A1A1AA]" />
+                  <span>What&apos;s New</span>
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={checkingUpdate}
-                  onClick={() => void handleCheckUpdate()}
-                  className="liquid-glass-subtle w-full min-h-[40px] rounded-xl px-4 text-xs font-medium text-[#A1A1AA] hover:text-white disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Smartphone className="h-3.5 w-3.5" />
-                  <span>{checkingUpdate ? 'Checking for updates...' : 'Check for App Updates'}</span>
-                </button>
-              )}
+              </div>
             </motion.div>
           </motion.div>
         </motion.div>

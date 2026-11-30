@@ -44,9 +44,10 @@ import {
 import {
   DEFAULT_EXTENSIONS,
   DEFAULT_EXTENSION_STORES,
-  STORE_PACKAGES_CATALOG,
+  compareSemver,
   fetchCustomExtensionManifest,
   resolveAdapter,
+  syncExtensionStoreRepo,
   validateExtensionStoreUrl,
 } from '../services/sourceRegistry';
 import {
@@ -65,6 +66,7 @@ import {redeemPromoCodeTransaction} from '../services/promoCodeService';
 import type {
   Chapter,
   ExtensionStoreRepo,
+  ExtensionUpdateItem,
   FriendEntry,
   LibraryItem,
   OfflineChapterMeta,
@@ -81,8 +83,9 @@ import type {
 const STORAGE_KEYS = {
   library: 'mudai_library_v3',
   logs: 'mudai_logs_v3',
-  extensions: 'mudai_extensions_v3',
-  stores: 'mudai_stores_v3',
+  extensions: 'mudai_extensions_v5',
+  stores: 'mudai_stores_v5',
+  storeCatalog: 'mudai_store_catalog_v2',
   settings: 'mudai_settings_v3',
   profile: 'mudai_profile_v3',
   updates: 'mudai_updates_v3',
@@ -214,6 +217,9 @@ interface AppContextValue {
   readingLogs: ReadingLog[];
   extensions: SourceExtension[];
   extensionStores: ExtensionStoreRepo[];
+  storePackagesByStoreId: Record<string, StoreCatalogPackage[]>;
+  extensionUpdates: ExtensionUpdateItem[];
+  syncingStores: boolean;
   settings: ReaderSettings;
   updates: ReleaseNotification[];
   offlineChapters: Record<string, OfflineChapterMeta>;
@@ -251,6 +257,11 @@ interface AppContextValue {
   toggleExtensionPinned: (sourceId: string) => Promise<void>;
   installStorePackage: (pkg: StoreCatalogPackage) => Promise<void>;
   uninstallExtension: (sourceId: string) => Promise<void>;
+  syncAllExtensionStores: (
+    silent?: boolean,
+  ) => Promise<{storesSynced: number; updatesFound: number}>;
+  updateExtension: (sourceId: string) => Promise<void>;
+  updateAllExtensions: () => Promise<number>;
   addExtensionStore: (params: {
     name?: string;
     repoUrl: string;
@@ -320,6 +331,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const [extensionStores, setExtensionStores] = useState<ExtensionStoreRepo[]>(() =>
     loadJson(STORAGE_KEYS.stores, DEFAULT_EXTENSION_STORES),
   );
+  const [storePackagesByStoreId, setStorePackagesByStoreId] = useState<
+    Record<string, StoreCatalogPackage[]>
+  >(() => loadJson(STORAGE_KEYS.storeCatalog, {}));
+  const [syncingStores, setSyncingStores] = useState(false);
   const [settings, setSettings] = useState<ReaderSettings>(() => ({
     ...DEFAULT_SETTINGS,
     ...loadJson(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
@@ -349,11 +364,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   extensionsRef.current = extensions;
   const storesRef = useRef(extensionStores);
   storesRef.current = extensionStores;
+  const storePackagesRef = useRef(storePackagesByStoreId);
+  storePackagesRef.current = storePackagesByStoreId;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const userRootReadyRef = useRef<string | null>(null);
+  const didBootStoreSyncRef = useRef(false);
 
   const notify = useCallback((message: string, tone: ToastItem['tone'] = 'neutral') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -403,6 +421,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       // Ignore
     }
   }, [extensionStores]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.storeCatalog, JSON.stringify(storePackagesByStoreId));
+    } catch {
+      // Ignore
+    }
+  }, [storePackagesByStoreId]);
 
   useEffect(() => {
     try {
@@ -795,7 +821,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                   }
                   const cloudItem: LibraryItem = {
                     seriesId: key,
-                    sourceId: srcId || 'asura',
+                    sourceId: srcId || 'local',
                     title: String(d.title || 'Untitled'),
                     englishTitle:
                       typeof d.englishTitle === 'string' && d.englishTitle
@@ -925,33 +951,28 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                 snap.forEach((docSnap) => {
                   const d = docSnap.data();
                   const id = String(d.sourceId || docSnap.id);
-                  if (id === 'curated' || d.type === 'builtin') {
+                  const rawType = String(d.type || '');
+                  if (id === 'curated' || rawType === 'builtin') {
                     void deleteDoc(docSnap.ref).catch(() => {});
                     return;
                   }
-                  const existingDefault = cloudMap.get(id);
-                  const pkgMeta = STORE_PACKAGES_CATALOG.find((p) => p.id === id);
+                  const normalizedType: SourceExtension['type'] =
+                    rawType === 'local'
+                      ? 'local'
+                      : rawType === 'store_pkg'
+                        ? 'store_pkg'
+                        : 'custom_json';
                   cloudMap.set(id, {
                     id,
-                    name: String(d.name || existingDefault?.name || pkgMeta?.name || 'Custom Source'),
-                    type: d.type || existingDefault?.type || pkgMeta?.type || 'custom_json',
-                    endpointUrl: String(d.endpointUrl || existingDefault?.endpointUrl || pkgMeta?.endpointUrl || ''),
+                    name: String(d.name || 'Custom Source'),
+                    type: normalizedType,
+                    endpointUrl: String(d.endpointUrl || ''),
                     language: String(d.language || 'en'),
-                    storeId:
-                      (typeof d.storeId === 'string' && d.storeId) ||
-                      existingDefault?.storeId ||
-                      pkgMeta?.storeId,
-                    version:
-                      (typeof d.version === 'string' && d.version) ||
-                      existingDefault?.version ||
-                      pkgMeta?.version,
-                    description:
-                      existingDefault?.description ||
-                      pkgMeta?.description ||
-                      'Synced custom catalog extension.',
+                    storeId: typeof d.storeId === 'string' && d.storeId ? d.storeId : undefined,
+                    version: typeof d.version === 'string' && d.version ? d.version : undefined,
+                    description: 'Synced user catalog extension.',
                     enabled: Boolean(d.enabled),
                     pinned: Boolean(d.pinned),
-                    seriesCount: existingDefault?.seriesCount,
                     addedAt: d.createdAt?.toMillis?.() ?? Date.now(),
                   });
                 });
@@ -992,7 +1013,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                     addedAt: d.createdAt?.toMillis?.() ?? Date.now(),
                   });
                 });
-                if (list.length > 0) setExtensionStores(list);
+                setExtensionStores(list);
               }
             },
             (err) => {
@@ -1827,11 +1848,55 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     [user, syncExtensionToCloud],
   );
 
+  const extensionUpdates = useMemo<ExtensionUpdateItem[]>(() => {
+    const storeNameMap = new Map(extensionStores.map((s) => [s.id, s.name]));
+    const items: ExtensionUpdateItem[] = [];
+
+    for (const ext of extensions) {
+      if (ext.type === 'custom_json' || ext.type === 'local') continue;
+      let bestPkg: StoreCatalogPackage | null = null;
+      let bestStoreName = '';
+
+      for (const store of extensionStores) {
+        const pkgs = storePackagesByStoreId[store.id] || [];
+        const match = pkgs.find((p) => p.id === ext.id);
+        if (!match) continue;
+        if (!bestPkg || compareSemver(match.version, bestPkg.version) > 0) {
+          bestPkg = match;
+          bestStoreName = storeNameMap.get(store.id) || store.name;
+        }
+      }
+
+      if (bestPkg && compareSemver(bestPkg.version, ext.version || '0.0.0') > 0) {
+        items.push({
+          extension: ext,
+          latestPackage: bestPkg,
+          storeName: bestStoreName,
+          currentVersion: ext.version || '1.0.0',
+          latestVersion: bestPkg.version,
+          changelog: bestPkg.changelog,
+        });
+      }
+    }
+    return items;
+  }, [extensions, extensionStores, storePackagesByStoreId]);
+
   const installStorePackage = useCallback(
     async (pkg: StoreCatalogPackage) => {
       const exists = extensionsRef.current.find((e) => e.id === pkg.id);
+      const isUpgrade = Boolean(
+        exists && compareSemver(pkg.version, exists.version || '0.0.0') > 0,
+      );
       const nextExt: SourceExtension = exists
-        ? {...exists, enabled: true}
+        ? {
+            ...exists,
+            name: pkg.name || exists.name,
+            endpointUrl: pkg.endpointUrl || exists.endpointUrl,
+            storeId: pkg.storeId || exists.storeId,
+            version: pkg.version,
+            description: pkg.description || exists.description,
+            enabled: true,
+          }
         : {
             id: pkg.id,
             name: pkg.name,
@@ -1850,7 +1915,12 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         return [...filtered, nextExt];
       });
       if (user) await syncExtensionToCloud(user.uid, nextExt);
-      notify(`Installed ${pkg.name} (v${pkg.version}).`, 'success');
+      notify(
+        isUpgrade
+          ? `Updated ${pkg.name} to v${pkg.version}.`
+          : `Installed ${pkg.name} (v${pkg.version}).`,
+        'success',
+      );
     },
     [user, syncExtensionToCloud, notify],
   );
@@ -1874,6 +1944,147 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     [user, ensureUserRoot, notify],
   );
 
+  const syncAllExtensionStores = useCallback(
+    async (silent = false): Promise<{storesSynced: number; updatesFound: number}> => {
+      const currentStores = storesRef.current;
+      if (currentStores.length === 0) {
+        if (!silent) {
+          notify('Add an extension repository first to sync extensions.');
+        }
+        return {storesSynced: 0, updatesFound: 0};
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (!silent) notify('Offline — reconnect to check extension updates.', 'error');
+        return {storesSynced: 0, updatesFound: 0};
+      }
+
+      setSyncingStores(true);
+      try {
+        const settled = await Promise.allSettled(
+          currentStores.map(async (store) => {
+            const result = await syncExtensionStoreRepo(store);
+            return {storeId: store.id, ...result};
+          }),
+        );
+
+        const nextCatalog: Record<string, StoreCatalogPackage[]> = {...storePackagesRef.current};
+        const syncedTimestamps: Record<string, number> = {};
+        let storesSynced = 0;
+
+        for (const outcome of settled) {
+          if (outcome.status === 'fulfilled') {
+            storesSynced += 1;
+            nextCatalog[outcome.value.storeId] = outcome.value.packages;
+            syncedTimestamps[outcome.value.storeId] = outcome.value.fetchedAt;
+          }
+        }
+
+        if (storesSynced > 0) {
+          setStorePackagesByStoreId(nextCatalog);
+          setExtensionStores((prev) =>
+            prev.map((s) =>
+              syncedTimestamps[s.id] ? {...s, lastSyncedAt: syncedTimestamps[s.id]} : s,
+            ),
+          );
+        }
+
+        // Count installed extensions that have a newer version available across synced stores
+        let updatesFound = 0;
+        for (const ext of extensionsRef.current) {
+          if (ext.type === 'custom_json' || ext.type === 'local') continue;
+          let bestVersion = ext.version || '0.0.0';
+          for (const store of currentStores) {
+            const match = (nextCatalog[store.id] || []).find((p) => p.id === ext.id);
+            if (match && compareSemver(match.version, bestVersion) > 0) {
+              bestVersion = match.version;
+            }
+          }
+          if (compareSemver(bestVersion, ext.version || '0.0.0') > 0) {
+            updatesFound += 1;
+          }
+        }
+
+        if (!silent) {
+          if (storesSynced === 0) {
+            notify('Could not reach extension repositories right now.', 'error');
+          } else if (updatesFound > 0) {
+            notify(
+              `Synced ${storesSynced} ${storesSynced === 1 ? 'repo' : 'repos'} · ${updatesFound} extension ${updatesFound === 1 ? 'update' : 'updates'} available.`,
+              'success',
+            );
+          } else {
+            notify(
+              `Synced ${storesSynced} ${storesSynced === 1 ? 'repo' : 'repos'} · All extensions are up to date.`,
+              'success',
+            );
+          }
+        } else if (updatesFound > 0) {
+          notify(
+            `${updatesFound} extension ${updatesFound === 1 ? 'update' : 'updates'} ready in Sources.`,
+            'success',
+          );
+        }
+
+        return {storesSynced, updatesFound};
+      } finally {
+        setSyncingStores(false);
+      }
+    },
+    [notify],
+  );
+
+  const updateExtension = useCallback(
+    async (sourceId: string) => {
+      const target = extensionUpdates.find((u) => u.extension.id === sourceId);
+      if (!target) return;
+      await installStorePackage(target.latestPackage);
+    },
+    [extensionUpdates, installStorePackage],
+  );
+
+  const updateAllExtensions = useCallback(async (): Promise<number> => {
+    if (extensionUpdates.length === 0) return 0;
+    const count = extensionUpdates.length;
+    const patchMap = new Map(extensionUpdates.map((u) => [u.extension.id, u.latestPackage]));
+
+    const updatedList: SourceExtension[] = [];
+    setExtensions((prev) =>
+      prev.map((ext) => {
+        const pkg = patchMap.get(ext.id);
+        if (!pkg) return ext;
+        const upgraded: SourceExtension = {
+          ...ext,
+          name: pkg.name || ext.name,
+          endpointUrl: pkg.endpointUrl || ext.endpointUrl,
+          storeId: pkg.storeId || ext.storeId,
+          version: pkg.version,
+          description: pkg.description || ext.description,
+        };
+        updatedList.push(upgraded);
+        return upgraded;
+      }),
+    );
+
+    if (user && updatedList.length > 0) {
+      await Promise.all(updatedList.map((ext) => syncExtensionToCloud(user.uid, ext)));
+    }
+    notify(`Updated ${count} ${count === 1 ? 'extension' : 'extensions'} to latest versions.`, 'success');
+    return count;
+  }, [extensionUpdates, user, syncExtensionToCloud, notify]);
+
+  // Automatic silent extension store push-update check on boot (when user has added stores)
+  useEffect(() => {
+    if (didBootStoreSyncRef.current) return;
+    if (extensionStores.length === 0) return;
+    didBootStoreSyncRef.current = true;
+    const timer = window.setTimeout(() => {
+      if (navigator.onLine) {
+        void syncAllExtensionStores(true);
+      }
+    }, 1600);
+    return () => window.clearTimeout(timer);
+  }, [extensionStores.length, syncAllExtensionStores]);
+
   const addExtensionStore = useCallback(
     async (params: {
       name?: string;
@@ -1894,13 +2105,30 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         communityUrl: params.communityUrl?.trim() || `https://${verified.host}`,
         description:
           verified.kind === 'protobuf_repo'
-            ? 'Verified Mihon/Tachiyomi protobuf extension store.'
-            : 'Verified JSON extension catalog store.',
+            ? 'Verified Mihon/Tachiyomi extension repository.'
+            : 'Verified JSON extension repository.',
         addedAt: Date.now(),
       };
+
+      // Immediately fetch live extensions from the repository manifest
+      let syncedCount = 0;
+      try {
+        const synced = await syncExtensionStoreRepo(store);
+        store.lastSyncedAt = synced.fetchedAt;
+        syncedCount = synced.packages.length;
+        setStorePackagesByStoreId((prev) => ({...prev, [store.id]: synced.packages}));
+      } catch {
+        setStorePackagesByStoreId((prev) => ({...prev, [store.id]: []}));
+      }
+
       setExtensionStores((prev) => [...prev, store]);
       if (user) await syncStoreToCloud(user.uid, store);
-      notify(`Added "${store.name}" extension store.`, 'success');
+      notify(
+        syncedCount > 0
+          ? `Added "${store.name}" · ${syncedCount} extensions ready.`
+          : `Added "${store.name}" repository.`,
+        'success',
+      );
       return store;
     },
     [user, syncStoreToCloud, notify],
@@ -1909,6 +2137,11 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const removeExtensionStore = useCallback(
     async (storeId: string) => {
       setExtensionStores((prev) => prev.filter((s) => s.id !== storeId));
+      setStorePackagesByStoreId((prev) => {
+        const next = {...prev};
+        delete next[storeId];
+        return next;
+      });
       if (user) {
         const id = sanitizeFirestoreId(storeId);
         const docPath = `users/${user.uid}/extensionStores/${id}`;
@@ -2224,6 +2457,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       readingLogs,
       extensions,
       extensionStores,
+      storePackagesByStoreId,
+      extensionUpdates,
+      syncingStores,
       settings,
       updates,
       offlineChapters,
@@ -2247,6 +2483,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       toggleExtensionPinned,
       installStorePackage,
       uninstallExtension,
+      syncAllExtensionStores,
+      updateExtension,
+      updateAllExtensions,
       addExtensionStore,
       removeExtensionStore,
       addCustomExtension,
@@ -2293,6 +2532,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       readingLogs,
       extensions,
       extensionStores,
+      storePackagesByStoreId,
+      extensionUpdates,
+      syncingStores,
       settings,
       updates,
       offlineChapters,
@@ -2316,6 +2558,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       toggleExtensionPinned,
       installStorePackage,
       uninstallExtension,
+      syncAllExtensionStores,
+      updateExtension,
+      updateAllExtensions,
       addExtensionStore,
       removeExtensionStore,
       addCustomExtension,
