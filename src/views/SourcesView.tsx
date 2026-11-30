@@ -349,7 +349,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
         </motion.button>
       </div>
 
-      {/* Live Extension Push Updates Banner (Mihon / Tachiyomi style, better) */}
+      {/* Live Extension Push Updates Banner */}
       <AnimatePresence initial={false}>
         {extensionUpdates.length > 0 && (subTab === 'stores' || subTab === 'installed') && (
           <motion.section
@@ -590,9 +590,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                       No extension repositories added
                     </p>
                     <p className="text-sm text-[#94A3B8] leading-relaxed">
-                      Mudai starts clean with no pre-installed sources. Add a Mihon or Tachiyomi-compatible repository URL (
+                      Mudai starts clean with no pre-installed sources. Add an HTTPS extension repository URL (
                       <span className="font-mono text-xs text-[#CBD5E1]">index.min.json</span> or{' '}
-                      <span className="font-mono text-xs text-[#CBD5E1]">index.pb</span>) to install extensions and receive automatic updates.
+                      <span className="font-mono text-xs text-[#CBD5E1]">index.pb</span>) or connect a Custom JSON source to install extensions and receive automatic updates.
                     </p>
                   </div>
                   <div className="pt-1">
@@ -948,9 +948,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
             <div className="liquid-glass-subtle flex items-start gap-3 rounded-2xl px-4 py-3.5">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#E4E4E7]" />
               <p className="text-xs leading-relaxed text-[#94A3B8]">
-                Connect any Mihon or Tachiyomi-compatible HTTPS repository (
+                Connect any HTTPS extension repository (
                 <span className="font-mono text-[#CBD5E1]">index.min.json</span> or{' '}
-                <span className="font-mono text-[#CBD5E1]">index.pb</span>). Mudai checks connected stores automatically and pushes extension updates right here.
+                <span className="font-mono text-[#CBD5E1]">index.pb</span>). Mudai checks connected repositories automatically and pushes extension updates right here.
               </p>
             </div>
           </motion.div>
@@ -1421,7 +1421,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
               {addModalTab === 'store' ? (
                 <form onSubmit={(e) => void handleAddStoreSubmit(e)} className="space-y-4">
                   <p className="text-xs leading-relaxed text-[#94A3B8]">
-                    Paste any Mihon or Tachiyomi-compatible extension repository URL. Mudai verifies the endpoint and syncs available extensions and updates automatically.
+                    Paste any HTTPS extension repository URL. Mudai verifies the endpoint and syncs available extensions and updates automatically.
                   </p>
 
                   <div>

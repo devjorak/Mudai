@@ -73,21 +73,52 @@ async function validatePublicUrl(rawUrl: string): Promise<URL> {
   return parsed;
 }
 
-async function fetchWithTimeout(url: string, timeoutMs = 10000): Promise<globalThis.Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, {
-      signal: controller.signal,
-      redirect: 'error',
-      headers: {
-        'User-Agent': 'MudaiReader/1.0',
-        Accept: 'application/json',
-      },
-    });
-  } finally {
-    clearTimeout(timer);
+/**
+ * SSRF-safe fetch that follows up to 5 HTTP redirects while re-validating every hop
+ * against private IP / localhost rules.
+ */
+async function fetchWithSafeRedirects(
+  rawUrl: string,
+  options: {timeoutMs?: number; accept?: string; requireHttps?: boolean} = {},
+): Promise<globalThis.Response> {
+  const {timeoutMs = 10000, accept = 'application/json, text/plain, */*', requireHttps = false} = options;
+  let currentUrl = rawUrl;
+
+  for (let hop = 0; hop <= 5; hop++) {
+    const safeUrl = await validatePublicUrl(currentUrl);
+    if (requireHttps && safeUrl.protocol !== 'https:') {
+      throw new Error('Only HTTPS URLs are permitted.');
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: globalThis.Response;
+    try {
+      response = await fetch(safeUrl.toString(), {
+        signal: controller.signal,
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'MudaiReader/1.0',
+          Accept: accept,
+        },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) {
+        return response;
+      }
+      currentUrl = new URL(location, safeUrl).toString();
+      continue;
+    }
+
+    return response;
   }
+
+  throw new Error('Too many redirects while fetching remote URL.');
 }
 
 async function startServer() {
@@ -106,39 +137,28 @@ async function startServer() {
       return;
     }
     try {
-      const safeUrl = await validatePublicUrl(rawUrl);
-      if (safeUrl.protocol !== 'https:') {
-        res.status(403).json({error: 'Only HTTPS image URLs are allowed.'});
+      const upstream = await fetchWithSafeRedirects(rawUrl, {
+        timeoutMs: 15000,
+        accept: 'image/*,*/*;q=0.8',
+        requireHttps: true,
+      });
+      if (!upstream.ok) {
+        res.status(upstream.status).end();
         return;
       }
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15000);
-      try {
-        const upstream = await fetch(safeUrl.toString(), {
-          signal: controller.signal,
-          redirect: 'error',
-          headers: {'User-Agent': 'MudaiReader/1.0'},
-        });
-        if (!upstream.ok) {
-          res.status(upstream.status).end();
-          return;
-        }
-        const contentType = upstream.headers.get('content-type') || '';
-        if (!contentType.startsWith('image/')) {
-          res.status(415).json({error: 'Upstream resource is not an image.'});
-          return;
-        }
-        const arrayBuffer = await upstream.arrayBuffer();
-        if (arrayBuffer.byteLength > 15 * 1024 * 1024) {
-          res.status(413).json({error: 'Image exceeds maximum size.'});
-          return;
-        }
-        res.setHeader('Content-Type', contentType);
-        res.setHeader('Cache-Control', 'public, max-age=86400');
-        res.send(Buffer.from(arrayBuffer));
-      } finally {
-        clearTimeout(timer);
+      const contentType = upstream.headers.get('content-type') || '';
+      if (!contentType.startsWith('image/')) {
+        res.status(415).json({error: 'Upstream resource is not an image.'});
+        return;
       }
+      const arrayBuffer = await upstream.arrayBuffer();
+      if (arrayBuffer.byteLength > 15 * 1024 * 1024) {
+        res.status(413).json({error: 'Image exceeds maximum size.'});
+        return;
+      }
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(Buffer.from(arrayBuffer));
     } catch {
       res.status(502).end();
     }
@@ -152,20 +172,19 @@ async function startServer() {
       return;
     }
     try {
-      const safeUrl = await validatePublicUrl(rawUrl);
-      const upstream = await fetchWithTimeout(safeUrl.toString(), 8000);
+      const upstream = await fetchWithSafeRedirects(rawUrl, {timeoutMs: 10000});
       if (!upstream.ok) {
-        res.status(upstream.status).json({error: `Extension returned HTTP ${upstream.status}.`});
+        res.status(upstream.status).json({error: `Source returned HTTP ${upstream.status}.`});
         return;
       }
       const text = await upstream.text();
-      if (text.length > 2 * 1024 * 1024) {
-        res.status(413).json({error: 'Extension catalog payload exceeds 2MB limit.'});
+      if (text.length > 4 * 1024 * 1024) {
+        res.status(413).json({error: 'Extension catalog payload exceeds 4MB limit.'});
         return;
       }
       const parsed = JSON.parse(text) as {name?: unknown; language?: unknown; series?: unknown};
       if (!Array.isArray(parsed.series)) {
-        res.status(422).json({error: 'Extension JSON must include a "series" array.'});
+        res.status(422).json({error: 'Catalog JSON must include a "series" array.'});
         return;
       }
       res.json(parsed);
@@ -185,17 +204,18 @@ async function startServer() {
     try {
       const safeUrl = await validatePublicUrl(rawUrl);
       if (safeUrl.protocol !== 'https:') {
-        res.status(400).json({error: 'Strict mode requires HTTPS extension repository URLs.'});
+        res.status(400).json({error: 'Extension repository URLs must use HTTPS.'});
         return;
       }
       const lowerPath = safeUrl.pathname.toLowerCase();
       const isRepoIndex =
         lowerPath.endsWith('index.pb') ||
         lowerPath.endsWith('index.min.json') ||
-        lowerPath.endsWith('.json');
+        lowerPath.endsWith('.json') ||
+        lowerPath.endsWith('/');
       if (!isRepoIndex) {
         res.status(422).json({
-          error: 'Strict repo URL must point to an index.pb, index.min.json, or JSON catalog manifest.',
+          error: 'Repository URL must point to an index.min.json, index.json, index.pb, or JSON manifest.',
         });
         return;
       }
@@ -207,12 +227,12 @@ async function startServer() {
       });
     } catch (err) {
       res.status(400).json({
-        error: err instanceof Error ? err.message : 'Repository URL failed strict security validation.',
+        error: err instanceof Error ? err.message : 'Repository URL failed security validation.',
       });
     }
   });
 
-  // Live sync any user-supplied extension repository manifest (standard index.min.json or Mudai JSON store)
+  // Live sync any user-supplied extension repository manifest (standard JSON repo or catalog)
   app.post('/api/extensions/sync-repo', async (req: Request, res: Response) => {
     const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
     if (!rawUrl || rawUrl.length > 500) {
@@ -226,37 +246,51 @@ async function startServer() {
         return;
       }
 
-      // If user supplied an index.pb URL, check its sibling index.min.json for live package versions
       const candidateUrls: string[] = [];
       const rawStr = safeUrl.toString();
-      if (safeUrl.pathname.toLowerCase().endsWith('index.pb')) {
+      const lowerPath = safeUrl.pathname.toLowerCase();
+      if (lowerPath.endsWith('index.pb')) {
         candidateUrls.push(rawStr.replace(/index\.pb$/i, 'index.min.json'));
+        candidateUrls.push(rawStr.replace(/index\.pb$/i, 'index.json'));
+      } else if (lowerPath.endsWith('/')) {
+        candidateUrls.push(`${rawStr}index.min.json`);
+        candidateUrls.push(`${rawStr}index.json`);
       } else {
         candidateUrls.push(rawStr);
       }
 
       let rawJson: unknown = null;
+      let resolvedEndpoint = rawStr;
+      let lastStatusError = '';
+
       for (const candidate of candidateUrls) {
         try {
-          const checked = await validatePublicUrl(candidate);
-          const upstream = await fetchWithTimeout(checked.toString(), 9000);
-          if (!upstream.ok) continue;
+          const upstream = await fetchWithSafeRedirects(candidate, {
+            timeoutMs: 10000,
+            requireHttps: true,
+          });
+          if (!upstream.ok) {
+            lastStatusError = `Repository returned HTTP ${upstream.status}.`;
+            continue;
+          }
           const text = await upstream.text();
-          if (text.length > 4 * 1024 * 1024) continue;
+          if (text.length > 6 * 1024 * 1024) {
+            lastStatusError = 'Repository manifest exceeds size limit.';
+            continue;
+          }
           rawJson = JSON.parse(text);
+          resolvedEndpoint = candidate;
           break;
-        } catch {
-          // Try next candidate or return empty cleanly
+        } catch (err) {
+          lastStatusError = err instanceof Error ? err.message : 'Unable to parse repository JSON.';
         }
       }
 
       if (!rawJson) {
-        res.json({
-          ok: true,
-          fetchedAt: Date.now(),
-          parsedFromRemote: false,
-          repoName: '',
-          packages: [],
+        res.status(422).json({
+          error:
+            lastStatusError ||
+            'Could not read a valid JSON index from this URL. Make sure it points to an index.min.json or JSON manifest.',
         });
         return;
       }
@@ -275,22 +309,24 @@ async function startServer() {
       const parsedPackages: ParsedRepoPkg[] = [];
       let repoName = '';
 
-      // Format A: Standard Mihon / Tachiyomi-compatible index.min.json (top-level array)
+      // Format A: Standard top-level array repository manifest (index.min.json)
       if (Array.isArray(rawJson)) {
+        const prioritized: ParsedRepoPkg[] = [];
+        const secondary: ParsedRepoPkg[] = [];
+
         for (const item of rawJson) {
           if (!item || typeof item !== 'object') continue;
           const obj = item as Record<string, unknown>;
-          const lang = String(obj.lang || 'en').toLowerCase();
-          if (lang !== 'en' && lang !== 'all') continue;
           const isNsfw = Number(obj.nsfw || 0) === 1;
           if (isNsfw) continue;
 
+          const lang = String(obj.lang || obj.language || 'en').toLowerCase();
           const version = String(obj.version || '1.0.0').trim();
           const pkgId = String(obj.pkg || '').trim();
           const changelog =
             typeof obj.changelog === 'string' ? obj.changelog.trim().slice(0, 220) : undefined;
           const rawName = String(obj.name || '')
-            .replace(/^(?:Tachiyomi|Mihon):\s*/i, '')
+            .replace(/^[A-Za-z0-9_-]{3,20}:\s+/i, '')
             .trim();
           const sources = Array.isArray(obj.sources) ? obj.sources : [];
           const firstSource =
@@ -298,7 +334,9 @@ async function startServer() {
               ? (sources[0] as Record<string, unknown>)
               : null;
           const sourceName = String(firstSource?.name || rawName || '').trim();
-          const baseUrl = String(firstSource?.baseUrl || '').trim();
+          const baseUrl = String(
+            firstSource?.baseUrl || obj.endpointUrl || obj.url || '',
+          ).trim();
           if (!sourceName) continue;
 
           const slug = sourceName
@@ -308,44 +346,73 @@ async function startServer() {
             .slice(0, 48);
           if (!slug) continue;
 
-          parsedPackages.push({
+          const entry: ParsedRepoPkg = {
             id: slug,
-            pkg: pkgId,
+            pkg: pkgId || undefined,
             name: sourceName,
             language: lang === 'all' ? 'en' : lang,
             version,
-            endpointUrl: baseUrl || rawStr,
+            endpointUrl: baseUrl || resolvedEndpoint,
             changelog,
-          });
-          if (parsedPackages.length >= 120) break;
+          };
+
+          if (lang === 'en' || lang === 'all') {
+            prioritized.push(entry);
+          } else {
+            secondary.push(entry);
+          }
+        }
+
+        parsedPackages.push(...prioritized, ...secondary);
+        if (parsedPackages.length > 250) {
+          parsedPackages.length = 250;
         }
       } else if (typeof rawJson === 'object' && rawJson !== null) {
-        // Format B: Generic Mudai extension repository manifest ({ name, packages: [...] })
         const obj = rawJson as Record<string, unknown>;
         if (typeof obj.name === 'string') repoName = obj.name.trim().slice(0, 100);
-        const list = Array.isArray(obj.packages)
-          ? obj.packages
-          : Array.isArray(obj.extensions)
-            ? obj.extensions
-            : [];
-        for (const entry of list) {
-          if (!entry || typeof entry !== 'object') continue;
-          const p = entry as Record<string, unknown>;
-          const name = String(p.name || '').trim();
-          if (!name) continue;
-          const id = String(p.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '_')).slice(0, 48);
+
+        // Format B: Direct JSON catalog ({ name, series: [...] }) added as a store
+        if (Array.isArray(obj.series)) {
+          const catalogName = repoName || safeUrl.hostname;
+          const slug = catalogName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '')
+            .slice(0, 48);
           parsedPackages.push({
-            id,
-            name,
-            language: String(p.language || p.lang || 'en').toLowerCase(),
-            version: String(p.version || '1.0.0').trim(),
-            endpointUrl: String(p.endpointUrl || p.baseUrl || p.url || rawStr).trim(),
-            description:
-              typeof p.description === 'string' ? p.description.trim().slice(0, 200) : undefined,
-            changelog:
-              typeof p.changelog === 'string' ? p.changelog.trim().slice(0, 220) : undefined,
+            id: slug || `catalog_${Date.now()}`,
+            name: catalogName,
+            language: String(obj.language || 'en').toLowerCase(),
+            version: String(obj.version || '1.0.0').trim(),
+            endpointUrl: resolvedEndpoint,
+            description: `JSON catalog (${obj.series.length} titles).`,
           });
-          if (parsedPackages.length >= 120) break;
+        } else {
+          // Format C: Mudai extension repository manifest ({ name, packages: [...] })
+          const list = Array.isArray(obj.packages)
+            ? obj.packages
+            : Array.isArray(obj.extensions)
+              ? obj.extensions
+              : [];
+          for (const entry of list) {
+            if (!entry || typeof entry !== 'object') continue;
+            const p = entry as Record<string, unknown>;
+            const name = String(p.name || '').trim();
+            if (!name) continue;
+            const id = String(p.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '_')).slice(0, 48);
+            parsedPackages.push({
+              id,
+              name,
+              language: String(p.language || p.lang || 'en').toLowerCase(),
+              version: String(p.version || '1.0.0').trim(),
+              endpointUrl: String(p.endpointUrl || p.baseUrl || p.url || resolvedEndpoint).trim(),
+              description:
+                typeof p.description === 'string' ? p.description.trim().slice(0, 200) : undefined,
+              changelog:
+                typeof p.changelog === 'string' ? p.changelog.trim().slice(0, 220) : undefined,
+            });
+            if (parsedPackages.length >= 250) break;
+          }
         }
       }
 

@@ -2105,28 +2105,24 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         communityUrl: params.communityUrl?.trim() || `https://${verified.host}`,
         description:
           verified.kind === 'protobuf_repo'
-            ? 'Verified Mihon/Tachiyomi extension repository.'
+            ? 'Verified external extension repository.'
             : 'Verified JSON extension repository.',
         addedAt: Date.now(),
       };
 
       // Immediately fetch live extensions from the repository manifest
       let syncedCount = 0;
-      try {
-        const synced = await syncExtensionStoreRepo(store);
-        store.lastSyncedAt = synced.fetchedAt;
-        syncedCount = synced.packages.length;
-        setStorePackagesByStoreId((prev) => ({...prev, [store.id]: synced.packages}));
-      } catch {
-        setStorePackagesByStoreId((prev) => ({...prev, [store.id]: []}));
-      }
+      const synced = await syncExtensionStoreRepo(store);
+      store.lastSyncedAt = synced.fetchedAt;
+      syncedCount = synced.packages.length;
+      setStorePackagesByStoreId((prev) => ({...prev, [store.id]: synced.packages}));
 
       setExtensionStores((prev) => [...prev, store]);
       if (user) await syncStoreToCloud(user.uid, store);
       notify(
         syncedCount > 0
-          ? `Added "${store.name}" · ${syncedCount} extensions ready.`
-          : `Added "${store.name}" repository.`,
+          ? `Added "${store.name}" · ${syncedCount} ${syncedCount === 1 ? 'extension' : 'extensions'} ready.`
+          : `Added "${store.name}" repository (no extensions listed yet).`,
         'success',
       );
       return store;
