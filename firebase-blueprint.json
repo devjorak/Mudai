@@ -1,0 +1,469 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile, unique @username (3-15 chars), VIP ad-free status, cookie balance, 7-day username cooldown, and synced reader preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "username": {
+          "type": "string",
+          "maxLength": 15,
+          "pattern": "^$|^[a-z0-9_]{3,15}$"
+        },
+        "isAdFree": {
+          "type": "boolean"
+        },
+        "cookieSupporter": {
+          "type": "boolean"
+        },
+        "cookies": {
+          "type": "integer"
+        },
+        "lastUsernameChange": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "unlockedChapters": {
+          "type": "array"
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "birthday": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "hideProfile": {
+          "type": "boolean"
+        },
+        "hideStats": {
+          "type": "boolean"
+        },
+        "hideReadList": {
+          "type": "boolean"
+        },
+        "defaultReadingMode": {
+          "type": "string",
+          "enum": ["long_strip", "long_strip_gap", "rtl", "ltr"]
+        },
+        "defaultZoomFit": {
+          "type": "string",
+          "enum": ["fit_width", "fit_height", "original"]
+        },
+        "dataSaver": {
+          "type": "boolean"
+        },
+        "notificationsEnabled": {
+          "type": "boolean"
+        },
+        "preferEnglishTitles": {
+          "type": "boolean"
+        },
+        "blockedScanlators": {
+          "type": "array"
+        },
+        "preferredScanlators": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "username",
+        "isAdFree",
+        "cookies",
+        "avatarUrl",
+        "bio",
+        "birthday",
+        "hideProfile",
+        "hideStats",
+        "hideReadList",
+        "defaultReadingMode",
+        "defaultZoomFit",
+        "dataSaver",
+        "notificationsEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Unique lowercase @username handle reservation (3-15 chars) mapping lowercase username document ID to owner UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 15,
+          "pattern": "^[a-z0-9_]{3,15}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "handle", "createdAt", "updatedAt"]
+    },
+    "GlobalChatMessage": {
+      "title": "GlobalChatMessage",
+      "description": "Public reader chat message in global_chat (max 200 chars, queried with limit(20) for Spark free tier).",
+      "type": "object",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 15,
+          "pattern": "^[a-z0-9_]{3,15}$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "isAdFree": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["senderId", "username", "text", "isAdFree", "createdAt"]
+    },
+    "DmThread": {
+      "title": "DmThread",
+      "description": "1-on-1 Direct Message thread metadata keyed by sortedUid1_sortedUid2.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 260
+        },
+        "participants": {
+          "type": "array"
+        },
+        "participant1": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "participant2": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "participant1Name": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 15
+        },
+        "participant2Name": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 15
+        },
+        "lastMessage": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "lastSenderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomId",
+        "participants",
+        "participant1",
+        "participant2",
+        "participant1Name",
+        "participant2Name",
+        "lastMessage",
+        "lastSenderId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DmMessage": {
+      "title": "DmMessage",
+      "description": "Private 1-on-1 message inside dms/{sortedUid1_uid2}/messages (max 200 chars, queried with limit(20) for Spark free tier).",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 260
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 15,
+          "pattern": "^[a-z0-9_]{3,15}$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roomId", "senderId", "recipientId", "username", "text", "createdAt"]
+    },
+    "LibraryEntry": {
+      "title": "LibraryEntry",
+      "description": "Synced manga or manhwa bookmark, shelf assignment, MAL-style score, and favorite toggle.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seriesId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "englishTitle": { "type": "string", "maxLength": 200 },
+        "originalTitle": { "type": "string", "maxLength": 200 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "coverUrl": { "type": "string", "maxLength": 600 },
+        "format": { "type": "string", "enum": ["manhwa", "manga"] },
+        "genres": { "type": "array" },
+        "shelf": { "type": "string", "enum": ["reading", "plan_to_read", "completed", "on_hold"] },
+        "rating": { "type": "integer" },
+        "isFavorite": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "lastChapterId": { "type": "string", "maxLength": 128 },
+        "lastChapterNumber": { "type": "string", "maxLength": 32 },
+        "lastPage": { "type": "integer" },
+        "totalPages": { "type": "integer" },
+        "totalChapters": { "type": "integer" },
+        "readChapterIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "seriesId", "sourceId", "title", "author", "coverUrl", "format", "genres",
+        "shelf", "rating", "isFavorite", "notificationsEnabled", "lastChapterId",
+        "lastChapterNumber", "lastPage", "totalPages", "totalChapters", "readChapterIds",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "ReadingLog": {
+      "title": "ReadingLog",
+      "description": "Reading activity summary per series.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "seriesId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seriesTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "format": { "type": "string", "enum": ["manhwa", "manga"] },
+        "primaryGenre": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "chaptersRead": { "type": "integer" },
+        "pagesRead": { "type": "integer" },
+        "secondsSpent": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "dateKey", "seriesId", "seriesTitle", "format", "primaryGenre",
+        "chaptersRead", "pagesRead", "secondsSpent", "createdAt", "updatedAt"
+      ]
+    },
+    "SourceExtension": {
+      "title": "SourceExtension",
+      "description": "Synced installed source extension toggle or custom catalog source.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "type": { "type": "string", "enum": ["builtin", "mangadex", "asura", "comix", "store_pkg", "custom_json", "local"] },
+        "endpointUrl": { "type": "string", "maxLength": 500 },
+        "language": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "storeId": { "type": "string", "maxLength": 128 },
+        "version": { "type": "string", "maxLength": 32 },
+        "enabled": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "sourceId", "name", "type", "endpointUrl", "language",
+        "enabled", "pinned", "createdAt", "updatedAt"
+      ]
+    },
+    "ExtensionStore": {
+      "title": "ExtensionStore",
+      "description": "Synced Extension Store repository.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "repoUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "websiteUrl": { "type": "string", "maxLength": 500 },
+        "communityUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "storeId", "name", "repoUrl", "websiteUrl", "communityUrl", "createdAt", "updatedAt"]
+    },
+    "FriendEntry": {
+      "title": "FriendEntry",
+      "description": "Added reader friend by unique @username for quick Messenger-style DM bubble heads.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "friendUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 15, "pattern": "^[a-z0-9_]{3,15}$" },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "friendUid", "username", "displayName", "createdAt", "updatedAt"]
+    },
+    "AdConfig": {
+      "title": "AdConfig",
+      "description": "Read-only remote AdMob / Google AdSense ad unit configuration and daily cap settings managed via Firebase Console.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "provider": { "type": "string", "enum": ["admob", "adsense", "house"] },
+        "admobAppId": { "type": "string", "maxLength": 120 },
+        "admobBannerId": { "type": "string", "maxLength": 120 },
+        "admobInterstitialId": { "type": "string", "maxLength": 120 },
+        "adsenseClientId": { "type": "string", "maxLength": 120 },
+        "adsenseSlotId": { "type": "string", "maxLength": 120 },
+        "guestDailyLimit": { "type": "integer" },
+        "signedInDailyLimit": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "provider", "guestDailyLimit", "signedInDailyLimit"]
+    },
+    "PromoCode": {
+      "title": "PromoCode",
+      "description": "Single-use Golden Cookie Ad-Free VIP activation code generated by Ko-fi webhook (Cloudflare Worker + Brevo email) and atomically redeemed by a signed-in reader.",
+      "type": "object",
+      "properties": {
+        "active": { "type": "boolean" },
+        "used": { "type": "boolean" },
+        "isAdFree": { "type": "boolean" },
+        "buyerEmail": { "type": "string", "maxLength": 200 },
+        "redeemedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "redeemedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["active", "used", "isAdFree"]
+    }
+  },
+  "firestore": {
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AdConfig" },
+      "description": "Public read-only remote ad configuration document (/app_config/ads) for AdMob & AdSense unit IDs and daily limits (admin-only writes via Firebase Console)."
+    },
+    "/promo_codes/{code}": {
+      "schema": { "$ref": "#/entities/PromoCode" },
+      "description": "Single-use Ko-fi Golden Cookie Ad-Free activation codes (MUDAI-XXXXXXXXXX). Created by Ko-fi Cloudflare Worker webhook, get-only lookup and one-time atomic redemption by signed-in users, list/delete forbidden."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile, unique @username (3-15 chars), 7-day cooldown timestamp, VIP isAdFree, cookies balance, and reader settings."
+    },
+    "/usernames/{handle}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Globally unique lowercase @username reservation docs (3-15 chars, get-only availability check for signed-in users, owner-only create/delete)."
+    },
+    "/global_chat/{messageId}": {
+      "schema": { "$ref": "#/entities/GlobalChatMessage" },
+      "description": "Reader Global Chat messages (signed-in read with limit <= 20, sender-owned create/delete, max 200 chars)."
+    },
+    "/dms/{roomId}": {
+      "schema": { "$ref": "#/entities/DmThread" },
+      "description": "Private 1-on-1 DM thread index keyed by sortedUid1_sortedUid2 (participant-only access, list limit <= 25)."
+    },
+    "/dms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DmMessage" },
+      "description": "Private 1-on-1 DM messages inside sortedUid1_sortedUid2 (participant-only access, list limit <= 20, max 200 chars)."
+    },
+    "/users/{userId}/library/{entryId}": {
+      "schema": { "$ref": "#/entities/LibraryEntry" },
+      "description": "Owner-only synced library items, MAL scores, favorites, and shelves."
+    },
+    "/users/{userId}/readingLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ReadingLog" },
+      "description": "Owner-only reading logs."
+    },
+    "/users/{userId}/extensions/{extensionId}": {
+      "schema": { "$ref": "#/entities/SourceExtension" },
+      "description": "Owner-only installed source extensions."
+    },
+    "/users/{userId}/extensionStores/{storeId}": {
+      "schema": { "$ref": "#/entities/ExtensionStore" },
+      "description": "Owner-only added Extension Store repositories."
+    },
+    "/users/{userId}/friends/{friendUid}": {
+      "schema": { "$ref": "#/entities/FriendEntry" },
+      "description": "Owner-only added friends list (by @username) for quick DM bubble heads (list limit <= 50)."
+    }
+  }
+}

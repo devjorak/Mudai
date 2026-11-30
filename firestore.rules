@@ -1,0 +1,907 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Reusable Hardened Global Primitives
+    // Supports Email/Password, Anonymous Guest, Google, and Apple authenticated users
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function userRootExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // Strict 3 to 15 character lowercase letters, numbers, underscores only
+    function isValidUsername(handle) {
+      return handle is string
+        && handle.size() >= 3
+        && handle.size() <= 15
+        && handle.matches('^[a-z0-9_]+$');
+    }
+
+    // Deterministic sorted 1-on-1 DM room ID: sortedUid1_sortedUid2
+    function isDmParticipant(roomId) {
+      return isSignedIn()
+        && roomId is string
+        && roomId.size() >= 3
+        && roomId.size() <= 260
+        && (
+          roomId.matches('^' + request.auth.uid + '_[a-zA-Z0-9\\-]+$')
+          || roomId.matches('^[a-zA-Z0-9\\-]+_' + request.auth.uid + '$')
+        );
+    }
+
+    function isValidUsernameReservation(data, handle) {
+      return data.keys().hasAll(['uid', 'handle', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'handle', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.handle is string
+        && data.handle == handle
+        && isValidUsername(data.handle)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 7-day cooldown rule on username changes (first claim from '' or absent allowed immediately)
+    function canUpdateUsername(oldData, newData) {
+      return (
+        // Case 1: Username not changed (both absent, or both equal)
+        (
+          (
+            (!('username' in oldData) && (!('username' in newData) || newData.username == ''))
+            || ('username' in oldData && 'username' in newData && newData.username == oldData.username)
+          )
+          && (
+            (!('lastUsernameChange' in oldData) && (!('lastUsernameChange' in newData) || newData.lastUsernameChange == null))
+            || ('lastUsernameChange' in oldData && 'lastUsernameChange' in newData && newData.lastUsernameChange == oldData.lastUsernameChange)
+          )
+        )
+        ||
+        // Case 2: Username claimed or changed to a valid 3-15 char handle (7-day cooldown enforced)
+        (
+          'username' in newData
+          && isValidUsername(newData.username)
+          && (!('username' in oldData) || newData.username != oldData.username)
+          && 'lastUsernameChange' in newData
+          && newData.lastUsernameChange == request.time
+          && (
+            !('username' in oldData)
+            || oldData.username == ''
+            || !('lastUsernameChange' in oldData)
+            || oldData.lastUsernameChange == null
+            || request.time >= oldData.lastUsernameChange + duration.value(7, 'd')
+          )
+        )
+      );
+    }
+
+    // Pillar 2: Validation Blueprints (Anti-Update-Gap)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'avatarUrl',
+          'bio',
+          'birthday',
+          'hideProfile',
+          'hideStats',
+          'hideReadList',
+          'defaultReadingMode',
+          'defaultZoomFit',
+          'dataSaver',
+          'notificationsEnabled',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'username',
+          'isAdFree',
+          'cookieSupporter',
+          'cookies',
+          'lastUsernameChange',
+          'unlockedChapters',
+          'avatarUrl',
+          'bio',
+          'birthday',
+          'hideProfile',
+          'hideStats',
+          'hideReadList',
+          'defaultReadingMode',
+          'defaultZoomFit',
+          'dataSaver',
+          'notificationsEnabled',
+          'preferEnglishTitles',
+          'blockedScanlators',
+          'preferredScanlators',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() <= 80
+        && (!('username' in data) || (data.username is string && (data.username == '' || isValidUsername(data.username))))
+        && (!('isAdFree' in data) || data.isAdFree is bool)
+        && (!('cookieSupporter' in data) || data.cookieSupporter is bool)
+        && (!('cookies' in data) || (data.cookies is int && data.cookies >= 0 && data.cookies <= 1000000))
+        && (!('lastUsernameChange' in data) || data.lastUsernameChange == null || data.lastUsernameChange is timestamp)
+        && (!('unlockedChapters' in data) || isValidStringList(data.unlockedChapters, 500))
+        && data.avatarUrl is string
+        && data.avatarUrl.size() <= 600
+        && data.bio is string
+        && data.bio.size() <= 280
+        && data.birthday is string
+        && data.birthday.size() <= 10
+        && data.hideProfile is bool
+        && data.hideStats is bool
+        && data.hideReadList is bool
+        && data.defaultReadingMode in ['long_strip', 'long_strip_gap', 'rtl', 'ltr']
+        && data.defaultZoomFit in ['fit_width', 'fit_height', 'original']
+        && data.dataSaver is bool
+        && data.notificationsEnabled is bool
+        && (!('preferEnglishTitles' in data) || data.preferEnglishTitles is bool)
+        && (!('blockedScanlators' in data) || isValidStringList(data.blockedScanlators, 50))
+        && (!('preferredScanlators' in data) || isValidStringList(data.preferredScanlators, 30))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGlobalChatMessage(data) {
+      return data.keys().hasAll(['senderId', 'username', 'text', 'isAdFree', 'createdAt'])
+        && data.keys().hasOnly(['senderId', 'username', 'text', 'isAdFree', 'createdAt'])
+        && data.senderId is string
+        && data.senderId == request.auth.uid
+        && isValidId(data.senderId)
+        && data.username is string
+        && isValidUsername(data.username)
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 200
+        && data.isAdFree is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDmThread(data, roomId) {
+      return data.keys().hasAll([
+          'roomId',
+          'participants',
+          'participant1',
+          'participant2',
+          'participant1Name',
+          'participant2Name',
+          'lastMessage',
+          'lastSenderId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId',
+          'participants',
+          'participant1',
+          'participant2',
+          'participant1Name',
+          'participant2Name',
+          'lastMessage',
+          'lastSenderId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.roomId is string
+        && data.roomId == roomId
+        && data.participants is list
+        && data.participants.size() == 2
+        && request.auth.uid in data.participants
+        && data.participant1 is string
+        && data.participant2 is string
+        && data.participant1 != data.participant2
+        && data.participant1 in data.participants
+        && data.participant2 in data.participants
+        && isValidUsername(data.participant1Name)
+        && isValidUsername(data.participant2Name)
+        && data.lastMessage is string
+        && data.lastMessage.size() <= 200
+        && data.lastSenderId is string
+        && data.lastSenderId == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDmMessage(data, roomId) {
+      return data.keys().hasAll(['roomId', 'senderId', 'recipientId', 'username', 'text', 'createdAt'])
+        && data.keys().hasOnly(['roomId', 'senderId', 'recipientId', 'username', 'text', 'createdAt'])
+        && data.roomId is string
+        && data.roomId == roomId
+        && data.senderId is string
+        && data.senderId == request.auth.uid
+        && isValidId(data.senderId)
+        && data.recipientId is string
+        && isValidId(data.recipientId)
+        && data.recipientId != data.senderId
+        && data.username is string
+        && isValidUsername(data.username)
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLibraryEntry(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'seriesId',
+          'sourceId',
+          'title',
+          'author',
+          'coverUrl',
+          'format',
+          'genres',
+          'shelf',
+          'rating',
+          'isFavorite',
+          'notificationsEnabled',
+          'lastChapterId',
+          'lastChapterNumber',
+          'lastPage',
+          'totalPages',
+          'totalChapters',
+          'readChapterIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'seriesId',
+          'sourceId',
+          'title',
+          'englishTitle',
+          'originalTitle',
+          'author',
+          'coverUrl',
+          'format',
+          'genres',
+          'shelf',
+          'rating',
+          'isFavorite',
+          'notificationsEnabled',
+          'lastChapterId',
+          'lastChapterNumber',
+          'lastPage',
+          'totalPages',
+          'totalChapters',
+          'readChapterIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.seriesId is string
+        && isValidId(data.seriesId)
+        && data.sourceId is string
+        && data.sourceId.size() >= 1 && data.sourceId.size() <= 64
+        && data.sourceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.title is string
+        && data.title.size() >= 1 && data.title.size() <= 200
+        && (!('englishTitle' in data) || (data.englishTitle is string && data.englishTitle.size() <= 200))
+        && (!('originalTitle' in data) || (data.originalTitle is string && data.originalTitle.size() <= 200))
+        && data.author is string
+        && data.author.size() >= 1 && data.author.size() <= 140
+        && data.coverUrl is string
+        && data.coverUrl.size() <= 600
+        && data.format in ['manhwa', 'manga']
+        && isValidStringList(data.genres, 12)
+        && data.shelf in ['reading', 'plan_to_read', 'completed', 'on_hold']
+        && data.rating is int
+        && data.rating >= 0 && data.rating <= 10
+        && data.isFavorite is bool
+        && data.notificationsEnabled is bool
+        && data.lastChapterId is string
+        && data.lastChapterId.size() <= 128
+        && data.lastChapterNumber is string
+        && data.lastChapterNumber.size() <= 32
+        && data.lastPage is int
+        && data.lastPage >= 0 && data.lastPage <= 5000
+        && data.totalPages is int
+        && data.totalPages >= 0 && data.totalPages <= 5000
+        && data.totalChapters is int
+        && data.totalChapters >= 0 && data.totalChapters <= 10000
+        && isValidStringList(data.readChapterIds, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReadingLog(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'dateKey',
+          'seriesId',
+          'seriesTitle',
+          'format',
+          'primaryGenre',
+          'chaptersRead',
+          'pagesRead',
+          'secondsSpent',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'dateKey',
+          'seriesId',
+          'seriesTitle',
+          'format',
+          'primaryGenre',
+          'chaptersRead',
+          'pagesRead',
+          'secondsSpent',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.dateKey is string
+        && data.dateKey.size() == 10
+        && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.seriesId is string
+        && isValidId(data.seriesId)
+        && data.seriesTitle is string
+        && data.seriesTitle.size() >= 1 && data.seriesTitle.size() <= 200
+        && data.format in ['manhwa', 'manga']
+        && data.primaryGenre is string
+        && data.primaryGenre.size() >= 1 && data.primaryGenre.size() <= 64
+        && data.chaptersRead is int
+        && data.chaptersRead >= 0 && data.chaptersRead <= 500
+        && data.pagesRead is int
+        && data.pagesRead >= 0 && data.pagesRead <= 10000
+        && data.secondsSpent is int
+        && data.secondsSpent >= 0 && data.secondsSpent <= 86400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSourceExtension(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'sourceId',
+          'name',
+          'type',
+          'endpointUrl',
+          'language',
+          'enabled',
+          'pinned',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'sourceId',
+          'name',
+          'type',
+          'endpointUrl',
+          'language',
+          'storeId',
+          'version',
+          'enabled',
+          'pinned',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.sourceId is string
+        && isValidId(data.sourceId)
+        && data.name is string
+        && data.name.size() >= 1 && data.name.size() <= 100
+        && data.type in ['builtin', 'mangadex', 'asura', 'comix', 'store_pkg', 'custom_json', 'local']
+        && data.endpointUrl is string
+        && data.endpointUrl.size() <= 500
+        && data.language is string
+        && data.language.size() >= 2 && data.language.size() <= 16
+        && (!('storeId' in data) || (data.storeId is string && data.storeId.size() <= 128))
+        && (!('version' in data) || (data.version is string && data.version.size() <= 32))
+        && data.enabled is bool
+        && data.pinned is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExtensionStore(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'storeId',
+          'name',
+          'repoUrl',
+          'websiteUrl',
+          'communityUrl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'storeId',
+          'name',
+          'repoUrl',
+          'websiteUrl',
+          'communityUrl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.storeId is string
+        && isValidId(data.storeId)
+        && data.name is string
+        && data.name.size() >= 1 && data.name.size() <= 100
+        && data.repoUrl is string
+        && data.repoUrl.size() >= 8 && data.repoUrl.size() <= 500
+        && data.websiteUrl is string
+        && data.websiteUrl.size() <= 500
+        && data.communityUrl is string
+        && data.communityUrl.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendEntry(data, userId, friendUid) {
+      return data.keys().hasAll(['uid', 'friendUid', 'username', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'friendUid', 'username', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.friendUid is string
+        && data.friendUid == friendUid
+        && data.friendUid != userId
+        && isValidId(data.friendUid)
+        && data.username is string
+        && isValidUsername(data.username)
+        && data.displayName is string
+        && data.displayName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPromoCodeId(code) {
+      return isValidId(code)
+        && code.size() >= 10
+        && code.size() <= 32
+        && code.matches('^MUDAI-[A-Z0-9]{6,20}$');
+    }
+
+    function isValidPromoCode(data) {
+      return data.keys().hasAll(['active', 'used', 'isAdFree'])
+        && data.keys().hasOnly([
+          'active',
+          'used',
+          'isAdFree',
+          'buyerEmail',
+          'redeemedBy',
+          'redeemedAt'
+        ])
+        && data.active is bool
+        && data.used is bool
+        && data.isAdFree is bool
+        && (!('buyerEmail' in data) || (data.buyerEmail is string && data.buyerEmail.size() <= 200))
+        && (!('redeemedBy' in data) || (data.redeemedBy is string && isValidId(data.redeemedBy)))
+        && (!('redeemedAt' in data) || data.redeemedAt is timestamp);
+    }
+
+    // Collection 1: /users/{userId}
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && 'username' in incoming()
+        && 'isAdFree' in incoming()
+        && incoming().isAdFree == false
+        && 'cookies' in incoming()
+        && incoming().cookies == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && canUpdateUsername(existing(), incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'username',
+          'isAdFree',
+          'cookieSupporter',
+          'cookies',
+          'lastUsernameChange',
+          'unlockedChapters',
+          'avatarUrl',
+          'bio',
+          'birthday',
+          'hideProfile',
+          'hideStats',
+          'hideReadList',
+          'defaultReadingMode',
+          'defaultZoomFit',
+          'dataSaver',
+          'notificationsEnabled',
+          'preferEnglishTitles',
+          'blockedScanlators',
+          'preferredScanlators',
+          'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Collection 2: /users/{userId}/library/{entryId}
+      match /library/{entryId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isValidLibraryEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isValidLibraryEntry(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().seriesId == existing().seriesId
+          && incoming().sourceId == existing().sourceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'shelf',
+              'rating',
+              'isFavorite',
+              'notificationsEnabled',
+              'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastChapterId',
+              'lastChapterNumber',
+              'lastPage',
+              'totalPages',
+              'totalChapters',
+              'readChapterIds',
+              'shelf',
+              'rating',
+              'title',
+              'englishTitle',
+              'originalTitle',
+              'author',
+              'coverUrl',
+              'genres',
+              'isFavorite',
+              'notificationsEnabled',
+              'updatedAt'
+            ])
+          )
+          && userRootExists(userId);
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && userRootExists(userId);
+      }
+
+      // Collection 3: /users/{userId}/readingLogs/{logId}
+      match /readingLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(logId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && isValidReadingLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && isValidReadingLog(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().dateKey == existing().dateKey
+          && incoming().seriesId == existing().seriesId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'chaptersRead',
+            'pagesRead',
+            'secondsSpent',
+            'seriesTitle',
+            'primaryGenre',
+            'updatedAt'
+          ])
+          && userRootExists(userId);
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && userRootExists(userId);
+      }
+
+      // Collection 4: /users/{userId}/extensions/{extensionId}
+      match /extensions/{extensionId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(extensionId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(extensionId)
+          && isValidSourceExtension(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(extensionId)
+          && isValidSourceExtension(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().sourceId == existing().sourceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'endpointUrl',
+            'language',
+            'storeId',
+            'version',
+            'enabled',
+            'pinned',
+            'updatedAt'
+          ])
+          && userRootExists(userId);
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(extensionId)
+          && userRootExists(userId);
+      }
+
+      // Collection 5: /users/{userId}/extensionStores/{storeId}
+      match /extensionStores/{storeId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(storeId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(storeId)
+          && isValidExtensionStore(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(storeId)
+          && isValidExtensionStore(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().storeId == existing().storeId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'repoUrl',
+            'websiteUrl',
+            'communityUrl',
+            'updatedAt'
+          ])
+          && userRootExists(userId);
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(storeId)
+          && userRootExists(userId);
+      }
+
+      // Collection 5b: /users/{userId}/friends/{friendUid}
+      match /friends/{friendUid} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(friendUid);
+        allow list: if isOwner(userId)
+          && resource.data.uid == request.auth.uid
+          && request.query.limit != null
+          && request.query.limit <= 50;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(friendUid)
+          && isValidFriendEntry(incoming(), userId, friendUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(friendUid)
+          && isValidFriendEntry(incoming(), userId, friendUid)
+          && incoming().uid == existing().uid
+          && incoming().friendUid == existing().friendUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'username',
+            'displayName',
+            'updatedAt'
+          ])
+          && userRootExists(userId);
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(friendUid)
+          && userRootExists(userId);
+      }
+    }
+
+    // Collection 6: /usernames/{handle} (globally unique 3-15 char @username reservation index)
+    match /usernames/{handle} {
+      allow get: if isSignedIn() && isValidUsername(handle);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidUsername(handle)
+        && isValidUsernameReservation(incoming(), handle)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && userRootExists(request.auth.uid);
+
+      allow update: if false;
+
+      allow delete: if isSignedIn()
+        && isValidUsername(handle)
+        && existing().uid == request.auth.uid
+        && userRootExists(request.auth.uid);
+    }
+
+    // Collection 7: /global_chat/{messageId} (Global Reader Chat, strict limit <= 20, <= 200 chars)
+    match /global_chat/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId);
+      allow list: if isSignedIn() && request.query.limit != null && request.query.limit <= 20;
+
+      allow create: if isSignedIn()
+        && isValidId(messageId)
+        && isValidGlobalChatMessage(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn()
+        && isValidId(messageId)
+        && existing().senderId == request.auth.uid;
+    }
+
+    // Collection 8: /dms/{roomId} (Private 1-on-1 Direct Message threads, sortedUid1_sortedUid2)
+    match /dms/{roomId} {
+      allow get: if isDmParticipant(roomId);
+      allow list: if isSignedIn()
+        && request.auth.uid in resource.data.participants
+        && request.query.limit != null
+        && request.query.limit <= 25;
+
+      allow create: if isDmParticipant(roomId)
+        && isValidDmThread(incoming(), roomId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isDmParticipant(roomId)
+        && isValidDmThread(incoming(), roomId)
+        && incoming().roomId == existing().roomId
+        && incoming().participants == existing().participants
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'lastMessage',
+          'lastSenderId',
+          'participant1Name',
+          'participant2Name',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      // Subcollection: /dms/{roomId}/messages/{messageId}
+      match /messages/{messageId} {
+        allow get: if isDmParticipant(roomId) && isValidId(messageId);
+        allow list: if isDmParticipant(roomId) && request.query.limit != null && request.query.limit <= 20;
+
+        allow create: if isDmParticipant(roomId)
+          && isValidId(messageId)
+          && isValidDmMessage(incoming(), roomId)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+
+        allow delete: if isDmParticipant(roomId)
+          && isValidId(messageId)
+          && existing().senderId == request.auth.uid;
+      }
+    }
+
+    // Collection 9: /app_config/{configId} (Public read-only remote AdMob / AdSense config, admin-only writes)
+    match /app_config/{configId} {
+      allow get: if isValidId(configId) && configId == 'ads';
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Collection 10: /promo_codes/{code} (Ko-fi Golden Cookie single-use Ad-Free codes)
+    match /promo_codes/{code} {
+      allow get: if isSignedIn() && isValidPromoCodeId(code);
+      allow list: if false;
+
+      allow create: if isValidPromoCodeId(code)
+        && isValidPromoCode(incoming())
+        && incoming().keys().hasOnly(['active', 'used', 'isAdFree', 'buyerEmail'])
+        && incoming().active == true
+        && incoming().used == false
+        && incoming().isAdFree == true;
+
+      allow update: if isSignedIn()
+        && isValidPromoCodeId(code)
+        && isValidPromoCode(incoming())
+        && existing().active == true
+        && existing().used == false
+        && incoming().active == existing().active
+        && incoming().isAdFree == existing().isAdFree
+        && (!('buyerEmail' in existing()) || incoming().buyerEmail == existing().buyerEmail)
+        && incoming().used == true
+        && 'redeemedBy' in incoming()
+        && incoming().redeemedBy == request.auth.uid
+        && 'redeemedAt' in incoming()
+        && incoming().redeemedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['used', 'redeemedBy', 'redeemedAt']);
+
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Reader",
+  "description": "Cross-platform manhwa and manga reader with modular source extensions, offline downloads, reading statistics, and cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

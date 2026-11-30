@@ -1,0 +1,639 @@
+import React, {useEffect, useState} from 'react';
+import {AnimatePresence, motion} from 'motion/react';
+import {
+  ArrowRight,
+  AtSign,
+  Check,
+  Clock,
+  KeyRound,
+  Mail,
+  ShieldCheck,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import {useApp} from '../context/AppContext';
+import {
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+  getUsernameCooldownInfo,
+  normalizeUsername,
+  validateUsername,
+} from '../services/supportService';
+
+interface AuthAndUsernameModalProps {
+  open: boolean;
+  forceUsernameMode?: boolean;
+  isStartupWelcome?: boolean;
+  onClose: () => void;
+}
+
+const AppleGlyph: React.FC<{className?: string}> = ({className = 'h-4 w-4'}) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+  </svg>
+);
+
+const GoogleGlyph: React.FC<{className?: string}> = ({className = 'h-4 w-4'}) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M21.805 10.023h-9.72v3.954h5.595c-.242 1.277-.972 2.36-2.07 3.084v2.562h3.344c1.957-1.802 3.084-4.456 3.084-7.612 0-.67-.062-1.324-.233-1.988z"
+    />
+    <path
+      fill="currentColor"
+      opacity="0.85"
+      d="M12.085 22c2.795 0 5.14-.926 6.854-2.512l-3.344-2.562c-.927.622-2.113.992-3.51.992-2.702 0-4.99-1.825-5.808-4.28H2.825v2.642C4.53 19.662 8.03 22 12.085 22z"
+    />
+    <path
+      fill="currentColor"
+      opacity="0.7"
+      d="M6.277 13.638a5.98 5.98 0 0 1 0-3.82V7.176H2.825a10.014 10.014 0 0 0 0 9.104l3.452-2.642z"
+    />
+    <path
+      fill="currentColor"
+      opacity="0.95"
+      d="M12.085 5.995c1.522 0 2.887.523 3.963 1.55l2.97-2.97C17.22 2.9 14.88 2 12.085 2 8.03 2 4.53 4.338 2.825 7.176l3.452 2.642c.818-2.455 3.106-3.823 5.808-3.823z"
+    />
+  </svg>
+);
+
+export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
+  open,
+  forceUsernameMode = false,
+  isStartupWelcome = false,
+  onClose,
+}) => {
+  const {
+    user,
+    userProfileLoaded,
+    profile,
+    authProviderNotice,
+    dismissAuthProviderNotice,
+    signInWithEmail,
+    signUpWithEmail,
+    signInAsGuest,
+    signInWithGoogle,
+    signInWithApple,
+    checkUsernameAvailability,
+    completeProfileOnboarding,
+  } = useApp();
+
+  const [authTab, setAuthTab] = useState<'signin' | 'signup'>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+
+  // Onboarding / Profile Setup fields (Display Name + Unique @username)
+  const [onboardingDisplayName, setOnboardingDisplayName] = useState('');
+  const [handleInput, setHandleInput] = useState('');
+  const [handleStatus, setHandleStatus] = useState<
+    'idle' | 'checking' | 'available' | 'taken' | 'current' | 'invalid'
+  >('idle');
+  const [handleReason, setHandleReason] = useState('');
+  const [claiming, setClaiming] = useState(false);
+
+  const isOnboardingStep = Boolean(user) && (forceUsernameMode || !profile.username);
+  const cooldown = getUsernameCooldownInfo(
+    profile.lastUsernameChange,
+    Boolean(profile.username),
+  );
+
+  // If the user just signed in (e.g., via Google or Apple) and ALREADY has a username, close automatically!
+  useEffect(() => {
+    if (!open || forceUsernameMode) return;
+    if (user && userProfileLoaded && profile.username) {
+      onClose();
+    }
+  }, [open, forceUsernameMode, user, userProfileLoaded, profile.username, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    setAuthError('');
+    setHandleReason('');
+    const suggestedName =
+      profile.displayName && profile.displayName !== 'Reader'
+        ? profile.displayName
+        : user?.displayName || '';
+    setOnboardingDisplayName(suggestedName);
+    if (profile.username) {
+      setHandleInput(profile.username);
+    } else {
+      setHandleInput('');
+    }
+  }, [open, profile.username, profile.displayName, user?.displayName]);
+
+  // Live debounced uniqueness & profanity check for 3-15 char @username
+  useEffect(() => {
+    if (!open || !isOnboardingStep) return;
+    const raw = handleInput.trim();
+    if (!raw) {
+      setHandleStatus('idle');
+      setHandleReason('');
+      return;
+    }
+    const validation = validateUsername(raw);
+    if (!validation.ok) {
+      setHandleStatus('invalid');
+      setHandleReason(validation.reason || 'Invalid username.');
+      return;
+    }
+    if (validation.normalized === normalizeUsername(profile.username || '')) {
+      setHandleStatus('current');
+      setHandleReason('');
+      return;
+    }
+
+    setHandleStatus('checking');
+    setHandleReason('');
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void checkUsernameAvailability(validation.normalized).then((res) => {
+        if (cancelled) return;
+        setHandleStatus(res);
+        if (res === 'taken') {
+          setHandleReason(`@${validation.normalized} is already taken.`);
+        }
+      });
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [handleInput, open, isOnboardingStep, profile.username, checkUsernameAvailability]);
+
+  const handleEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    if (!email.trim() || !password) {
+      setAuthError('Please enter your email and password.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const res =
+        authTab === 'signin'
+          ? await signInWithEmail(email, password)
+          : await signUpWithEmail(email, password);
+      if (!res.ok) {
+        setAuthError(res.message);
+      } else {
+        setPassword('');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleGuestLogin = async () => {
+    setAuthError('');
+    setAuthBusy(true);
+    try {
+      const res = await signInAsGuest();
+      if (!res.ok) {
+        setAuthError(res.message);
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleGoogleClick = async () => {
+    setAuthError('');
+    setAuthBusy(true);
+    try {
+      await signInWithGoogle();
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleAppleClick = async () => {
+    setAuthError('');
+    setAuthBusy(true);
+    try {
+      await signInWithApple();
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleOnboardingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setHandleReason('');
+    const finalName = onboardingDisplayName.trim();
+    if (!finalName) {
+      setHandleReason('Please enter a display name.');
+      return;
+    }
+    setClaiming(true);
+    try {
+      const res = await completeProfileOnboarding(finalName, handleInput);
+      if (!res.ok) {
+        setHandleReason(res.message);
+        return;
+      }
+      onClose();
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{opacity: 0}}
+          animate={{opacity: 1}}
+          exit={{opacity: 0}}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/82 backdrop-blur-lg p-4"
+          onClick={() => {
+            if (!isOnboardingStep || profile.username) onClose();
+          }}
+        >
+          <motion.div
+            initial={{opacity: 0, y: 24, scale: 0.96}}
+            animate={{opacity: 1, y: 0, scale: 1}}
+            exit={{opacity: 0, y: 18, scale: 0.96}}
+            transition={{type: 'spring', stiffness: 420, damping: 34}}
+            onClick={(e) => e.stopPropagation()}
+            className="liquid-glass-modal w-full max-w-md rounded-3xl p-6 space-y-5 max-h-[92vh] overflow-y-auto"
+          >
+            {/* Brand + Header */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                {!isOnboardingStep && (
+                  <div className="h-11 w-11 shrink-0 overflow-hidden rounded-2xl bg-[#F7F6F2] ring-1 ring-white/25 shadow-[0_10px_24px_rgba(0,0,0,0.6)]">
+                    <img
+                      src="/src/assets/images/mudai_logo_1795991004306.jpg"
+                      alt="Mudai"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                )}
+                <div>
+                  <h2 className="text-lg font-bold tracking-tight text-[#F4F4F5] flex items-center gap-2">
+                    {isOnboardingStep ? (
+                      <>
+                        <AtSign className="h-5 w-5 text-[#E4E4E7]" />
+                        <span>
+                          {profile.username ? 'Update Profile & @username' : 'Set Up Your Profile'}
+                        </span>
+                      </>
+                    ) : isStartupWelcome ? (
+                      <span>Welcome to Mudai</span>
+                    ) : (
+                      <span>Sign in to Mudai</span>
+                    )}
+                  </h2>
+                  <p className="mt-1 text-xs text-[#A1A1AA] leading-relaxed">
+                    {isOnboardingStep
+                      ? 'Choose your display name and unique @username to continue into Mudai.'
+                      : 'Sync your library, unlock friends & Reader Chat, and enjoy fewer daily ads.'}
+                  </p>
+                </div>
+              </div>
+              {(!isOnboardingStep || profile.username) && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close modal"
+                  className="flex min-h-[40px] min-w-[40px] -mr-2 -mt-1 items-center justify-center rounded-xl text-[#A1A1AA] hover:text-white"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              )}
+            </div>
+
+            {isOnboardingStep ? (
+              <form onSubmit={(e) => void handleOnboardingSubmit(e)} className="space-y-4">
+                {/* Step 1: Display Name */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="mudai-onboarding-name"
+                    className="block text-xs font-medium text-[#D4D4D8]"
+                  >
+                    Display Name
+                  </label>
+                  <input
+                    id="mudai-onboarding-name"
+                    type="text"
+                    required
+                    maxLength={80}
+                    value={onboardingDisplayName}
+                    onChange={(e) => setOnboardingDisplayName(e.target.value)}
+                    placeholder="How readers see your name"
+                    className="liquid-glass-subtle min-h-[46px] w-full rounded-xl px-3.5 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
+                  />
+                </div>
+
+                {/* Step 2: Unique @username */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="mudai-claim-username"
+                      className="text-xs font-medium text-[#D4D4D8]"
+                    >
+                      Unique Username ({USERNAME_MIN_LENGTH}–{USERNAME_MAX_LENGTH} chars)
+                    </label>
+                    {handleStatus === 'checking' && (
+                      <span className="font-mono text-[11px] text-[#A1A1AA]">Checking...</span>
+                    )}
+                    {handleStatus === 'available' && (
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] text-white">
+                        <Check className="h-3 w-3" /> Available
+                      </span>
+                    )}
+                    {handleStatus === 'taken' && (
+                      <span className="font-mono text-[11px] text-[#A1A1AA]">Already taken</span>
+                    )}
+                    {handleStatus === 'invalid' && (
+                      <span className="font-mono text-[11px] text-[#A1A1AA]">Not allowed</span>
+                    )}
+                  </div>
+
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm text-[#71717A]">
+                      @
+                    </span>
+                    <input
+                      id="mudai-claim-username"
+                      type="text"
+                      autoFocus
+                      maxLength={USERNAME_MAX_LENGTH}
+                      value={handleInput}
+                      disabled={!cooldown.canChange}
+                      onChange={(e) =>
+                        setHandleInput(
+                          e.target.value
+                            .toLowerCase()
+                            .replace(/[^a-z0-9_]/g, '')
+                            .slice(0, USERNAME_MAX_LENGTH),
+                        )
+                      }
+                      placeholder="midnight_reader"
+                      className="liquid-glass-subtle min-h-[46px] w-full rounded-xl pl-8 pr-12 font-mono text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none disabled:opacity-50"
+                    />
+                    <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 font-mono text-[11px] text-[#71717A] tabular-nums">
+                      {handleInput.length}/{USERNAME_MAX_LENGTH}
+                    </span>
+                  </div>
+
+                  {handleReason && <p className="text-xs text-[#E4E4E7]">{handleReason}</p>}
+
+                  {!cooldown.canChange && (
+                    <div className="liquid-glass-subtle flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs text-[#D4D4D8]">
+                      <Clock className="h-4 w-4 shrink-0 text-[#A1A1AA]" />
+                      <span>
+                        Username can only be changed once every 7 days ({cooldown.label}).
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="liquid-glass-subtle rounded-2xl p-3.5 space-y-1 text-[11px] text-[#A1A1AA]">
+                  <p className="flex items-center gap-1.5 text-[#D4D4D8] font-medium">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>Reader Handle Rules</span>
+                  </p>
+                  <p>• 3–15 characters · letters, numbers, and underscores only.</p>
+                  <p>• Friends can add you directly using your @username.</p>
+                  <p>• Handle changes are limited to once every 7 days.</p>
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="submit"
+                    disabled={
+                      claiming ||
+                      !cooldown.canChange ||
+                      !onboardingDisplayName.trim() ||
+                      handleStatus === 'taken' ||
+                      handleStatus === 'invalid' ||
+                      handleStatus === 'checking' ||
+                      handleInput.length < USERNAME_MIN_LENGTH
+                    }
+                    className="liquid-glass-accent min-h-[46px] flex-1 rounded-xl px-4 text-xs font-semibold text-white disabled:opacity-45 transition-all inline-flex items-center justify-center gap-2"
+                  >
+                    <span>
+                      {claiming
+                        ? 'Saving profile...'
+                        : profile.username
+                          ? `Save @${handleInput || '...'}`
+                          : 'Continue to Mudai'}
+                    </span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-4">
+                {/* Signed-In Tier Benefit Callout */}
+                <div className="liquid-glass-subtle rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 border-white/15">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-white" />
+                    <p className="text-[11px] text-[#E4E4E7] leading-snug">
+                      <span className="font-semibold text-white">Signed-in perks:</span> only{' '}
+                      <span className="font-mono font-semibold text-white">3 ads/day</span>, cloud
+                      sync &amp; friends
+                    </p>
+                  </div>
+                  <span className="font-mono text-[10px] font-semibold text-[#D4D4D8] shrink-0 tabular-nums">
+                    3/day
+                  </span>
+                </div>
+
+                {/* Sign In / Sign Up Mode Switcher */}
+                <div className="liquid-glass-subtle grid grid-cols-2 rounded-2xl p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab('signin');
+                      setAuthError('');
+                    }}
+                    className={`min-h-[38px] rounded-xl text-xs font-semibold transition-all ${
+                      authTab === 'signin'
+                        ? 'liquid-glass-accent text-white'
+                        : 'text-[#A1A1AA] hover:text-white'
+                    }`}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab('signup');
+                      setAuthError('');
+                    }}
+                    className={`min-h-[38px] rounded-xl text-xs font-semibold transition-all ${
+                      authTab === 'signup'
+                        ? 'liquid-glass-accent text-white'
+                        : 'text-[#A1A1AA] hover:text-white'
+                    }`}
+                  >
+                    Create Account
+                  </button>
+                </div>
+
+                {/* Quick Google + Apple Connect (directs to Display Name + @username setup!) */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => void handleGoogleClick()}
+                    className="liquid-glass-subtle min-h-[46px] rounded-xl px-3 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <GoogleGlyph className="h-4 w-4" />
+                    <span>Google</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => void handleAppleClick()}
+                    className="min-h-[46px] rounded-xl bg-[#F4F4F5] px-3 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <AppleGlyph className="h-4 w-4" />
+                    <span>Apple</span>
+                  </button>
+                </div>
+
+                {/* Divider */}
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-white/10" />
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                    or with email
+                  </span>
+                  <div className="h-px flex-1 bg-white/10" />
+                </div>
+
+                {/* Email / Password Form */}
+                <form onSubmit={(e) => void handleEmailSubmit(e)} className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
+                      Email Address
+                    </label>
+                    <div className="relative">
+                      <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#71717A]" />
+                      <input
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="liquid-glass-subtle min-h-[44px] w-full rounded-xl pl-10 pr-3.5 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
+                      Password
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#71717A]" />
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        autoComplete={authTab === 'signin' ? 'current-password' : 'new-password'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="At least 6 characters"
+                        className="liquid-glass-subtle min-h-[44px] w-full rounded-xl pl-10 pr-3.5 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {authError && (
+                    <div className="liquid-glass-subtle rounded-xl border-white/22 px-3.5 py-2.5 text-xs text-[#F4F4F5]">
+                      {authError}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    className="liquid-glass-accent min-h-[46px] w-full rounded-xl px-4 text-xs font-semibold text-white disabled:opacity-50 transition-all inline-flex items-center justify-center gap-2"
+                  >
+                    <span>
+                      {authBusy
+                        ? 'Please wait...'
+                        : authTab === 'signin'
+                          ? 'Sign In · 3 ads/day'
+                          : 'Create Account · 3 ads/day'}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </form>
+
+                {authProviderNotice && (
+                  <div className="liquid-glass-subtle flex items-start justify-between gap-2 rounded-2xl border-white/20 px-3.5 py-2.5 text-[11px] text-[#D4D4D8]">
+                    <p className="leading-relaxed">
+                      <strong className="text-white">Firebase Console setup:</strong> Open{' '}
+                      <span className="font-mono text-white">Authentication → Sign-in method</span>{' '}
+                      and enable{' '}
+                      <span className="font-mono text-white">
+                        {authProviderNotice === 'email'
+                          ? 'Email/Password'
+                          : authProviderNotice === 'anonymous'
+                            ? 'Anonymous'
+                            : 'Apple'}
+                      </span>
+                      .
+                    </p>
+                    <button
+                      type="button"
+                      onClick={dismissAuthProviderNotice}
+                      aria-label="Dismiss setup notice"
+                      className="p-0.5 text-[#A1A1AA] hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Dedicated Guest Mode Section at the Bottom with Clear 10/day vs 3/day Ad Notice */}
+                <div className="border-t border-white/10 pt-4 space-y-2.5">
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => void handleGuestLogin()}
+                    className="liquid-glass-subtle min-h-[44px] w-full rounded-xl px-4 text-xs font-semibold text-[#E4E4E7] hover:bg-white/[0.08] disabled:opacity-50 inline-flex items-center justify-between transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <UserCheck className="h-4 w-4 text-[#A1A1AA]" />
+                      <span>Continue as Guest</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-[#A1A1AA] tabular-nums">
+                      10 ads/day
+                    </span>
+                  </button>
+
+                  <p className="text-[11px] leading-relaxed text-[#A1A1AA] px-1 text-center">
+                    Guest readers see up to{' '}
+                    <span className="font-mono font-semibold text-[#E4E4E7]">10 ads daily</span>.
+                    Sign in with Google, Apple, or Email to lower ads to just{' '}
+                    <span className="font-mono font-semibold text-white">3 a day</span> and keep
+                    your library synced.
+                  </p>
+
+                  {isStartupWelcome && (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="w-full py-1 text-center text-[11px] text-[#71717A] hover:text-[#D4D4D8] transition-colors"
+                    >
+                      Skip for now (offline / local mode · 10 ads/day)
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};
