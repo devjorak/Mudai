@@ -37,6 +37,15 @@ type SourcesSubTab = 'stores' | 'installed' | 'scanlators';
 type AddModalTab = 'store' | 'custom_json';
 type StoreCategoryFilter = 'all' | 'manhwa' | 'manga' | 'available' | 'installed';
 
+const COMMON_SCANLATOR_PRESETS = [
+  'Asura Scans',
+  'Reaper Scans',
+  'Flame Comics',
+  'Luminous Scans',
+  'Zero Scans',
+  'No Group',
+];
+
 const SPRING_SNAPPY = {type: 'spring' as const, stiffness: 440, damping: 34, mass: 0.75};
 const EASE_FLOW = [0.16, 1, 0.3, 1] as const;
 
@@ -349,7 +358,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
         </motion.button>
       </div>
 
-      {/* Live Extension Push Updates Banner */}
+      {/* Live Extension Push Updates Banner (Mihon / Tachiyomi style, better) */}
       <AnimatePresence initial={false}>
         {extensionUpdates.length > 0 && (subTab === 'stores' || subTab === 'installed') && (
           <motion.section
@@ -590,9 +599,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                       No extension repositories added
                     </p>
                     <p className="text-sm text-[#94A3B8] leading-relaxed">
-                      Mudai starts clean with no pre-installed sources. Add an HTTPS extension repository URL (
+                      Mudai starts clean with no pre-installed sources. Add a Mihon or Tachiyomi-compatible repository URL (
                       <span className="font-mono text-xs text-[#CBD5E1]">index.min.json</span> or{' '}
-                      <span className="font-mono text-xs text-[#CBD5E1]">index.pb</span>) or connect a Custom JSON source to install extensions and receive automatic updates.
+                      <span className="font-mono text-xs text-[#CBD5E1]">index.pb</span>) to install extensions and receive automatic updates.
                     </p>
                   </div>
                   <div className="pt-1">
@@ -948,9 +957,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
             <div className="liquid-glass-subtle flex items-start gap-3 rounded-2xl px-4 py-3.5">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#E4E4E7]" />
               <p className="text-xs leading-relaxed text-[#94A3B8]">
-                Connect any HTTPS extension repository (
+                Connect any Mihon or Tachiyomi-compatible HTTPS repository (
                 <span className="font-mono text-[#CBD5E1]">index.min.json</span> or{' '}
-                <span className="font-mono text-[#CBD5E1]">index.pb</span>). Mudai checks connected repositories automatically and pushes extension updates right here.
+                <span className="font-mono text-[#CBD5E1]">index.pb</span>). Mudai checks connected stores automatically and pushes extension updates right here.
               </p>
             </div>
           </motion.div>
@@ -1253,7 +1262,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                   type="text"
                   value={scanlatorInput}
                   onChange={(e) => setScanlatorInput(e.target.value)}
-                  placeholder="Enter group name (e.g. No Group)..."
+                  placeholder="Enter scanlator group name (e.g. Asura Scans, No Group)..."
                   className="min-h-[44px] flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
                 />
                 <div className="flex items-center gap-2">
@@ -1281,6 +1290,76 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                     <EyeOff className="h-3.5 w-3.5" />
                     <span>Filter Out</span>
                   </button>
+                </div>
+              </div>
+
+              {/* Quick Common Scanlator Presets */}
+              <div className="space-y-2 border-t border-white/8 pt-4">
+                <p className="text-xs font-medium text-[#A1A1AA]">Quick scanlator toggles</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {COMMON_SCANLATOR_PRESETS.map((group) => {
+                    const isPreferred = preferredScanlators.some(
+                      (s) => s.toLowerCase() === group.toLowerCase(),
+                    );
+                    const isBlocked = blockedScanlators.some(
+                      (s) => s.toLowerCase() === group.toLowerCase(),
+                    );
+                    return (
+                      <div
+                        key={group}
+                        className="flex items-center justify-between gap-2 rounded-2xl border border-white/8 bg-white/[0.03] px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p
+                            className={`truncate text-xs font-semibold ${
+                              isBlocked
+                                ? 'text-[#71717A] line-through'
+                                : isPreferred
+                                  ? 'text-white'
+                                  : 'text-[#E4E4E7]'
+                            }`}
+                          >
+                            {group}
+                          </p>
+                          <p className="text-[11px] text-[#71717A]">
+                            {isPreferred
+                              ? 'Prioritized'
+                              : isBlocked
+                                ? 'Filtered out'
+                                : 'Default'}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void togglePreferScanlator(group)}
+                            title={isPreferred ? 'Remove priority' : 'Prioritize scanlator'}
+                            aria-label={`Prioritize ${group}`}
+                            className={`flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl transition-colors ${
+                              isPreferred
+                                ? 'liquid-glass-accent text-white'
+                                : 'bg-white/[0.05] text-[#A1A1AA] hover:text-white'
+                            }`}
+                          >
+                            <Star className={`h-3.5 w-3.5 ${isPreferred ? 'fill-current' : ''}`} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void toggleBlockScanlator(group)}
+                            title={isBlocked ? 'Restore scanlator' : 'Filter out scanlator'}
+                            aria-label={`Filter out ${group}`}
+                            className={`flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl transition-colors ${
+                              isBlocked
+                                ? 'bg-white/16 text-white'
+                                : 'bg-white/[0.05] text-[#A1A1AA] hover:text-white'
+                            }`}
+                          >
+                            <EyeOff className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </section>
@@ -1421,7 +1500,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
               {addModalTab === 'store' ? (
                 <form onSubmit={(e) => void handleAddStoreSubmit(e)} className="space-y-4">
                   <p className="text-xs leading-relaxed text-[#94A3B8]">
-                    Paste any HTTPS extension repository URL. Mudai verifies the endpoint and syncs available extensions and updates automatically.
+                    Paste any Mihon or Tachiyomi-compatible extension repository URL. Mudai verifies the endpoint and syncs available extensions and updates automatically.
                   </p>
 
                   <div>
@@ -1447,7 +1526,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                         type="text"
                         value={storeNameInput}
                         onChange={(e) => setStoreNameInput(e.target.value)}
-                        placeholder="e.g. Community Repo"
+                        placeholder="e.g. Keiyoushi"
                         className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/[0.04] px-3.5 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
                       />
                     </div>

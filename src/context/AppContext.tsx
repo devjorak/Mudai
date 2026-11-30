@@ -44,6 +44,7 @@ import {
 import {
   DEFAULT_EXTENSIONS,
   DEFAULT_EXTENSION_STORES,
+  STORE_PACKAGES_CATALOG,
   compareSemver,
   fetchCustomExtensionManifest,
   resolveAdapter,
@@ -83,9 +84,9 @@ import type {
 const STORAGE_KEYS = {
   library: 'mudai_library_v3',
   logs: 'mudai_logs_v3',
-  extensions: 'mudai_extensions_v5',
-  stores: 'mudai_stores_v5',
-  storeCatalog: 'mudai_store_catalog_v2',
+  extensions: 'mudai_extensions_v4',
+  stores: 'mudai_stores_v4',
+  storeCatalog: 'mudai_store_catalog_v1',
   settings: 'mudai_settings_v3',
   profile: 'mudai_profile_v3',
   updates: 'mudai_updates_v3',
@@ -821,7 +822,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                   }
                   const cloudItem: LibraryItem = {
                     seriesId: key,
-                    sourceId: srcId || 'local',
+                    sourceId: srcId || 'asura',
                     title: String(d.title || 'Untitled'),
                     englishTitle:
                       typeof d.englishTitle === 'string' && d.englishTitle
@@ -951,28 +952,33 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                 snap.forEach((docSnap) => {
                   const d = docSnap.data();
                   const id = String(d.sourceId || docSnap.id);
-                  const rawType = String(d.type || '');
-                  if (id === 'curated' || rawType === 'builtin') {
+                  if (id === 'curated' || d.type === 'builtin') {
                     void deleteDoc(docSnap.ref).catch(() => {});
                     return;
                   }
-                  const normalizedType: SourceExtension['type'] =
-                    rawType === 'local'
-                      ? 'local'
-                      : rawType === 'store_pkg'
-                        ? 'store_pkg'
-                        : 'custom_json';
+                  const existingDefault = cloudMap.get(id);
+                  const pkgMeta = STORE_PACKAGES_CATALOG.find((p) => p.id === id);
                   cloudMap.set(id, {
                     id,
-                    name: String(d.name || 'Custom Source'),
-                    type: normalizedType,
-                    endpointUrl: String(d.endpointUrl || ''),
+                    name: String(d.name || existingDefault?.name || pkgMeta?.name || 'Custom Source'),
+                    type: d.type || existingDefault?.type || pkgMeta?.type || 'custom_json',
+                    endpointUrl: String(d.endpointUrl || existingDefault?.endpointUrl || pkgMeta?.endpointUrl || ''),
                     language: String(d.language || 'en'),
-                    storeId: typeof d.storeId === 'string' && d.storeId ? d.storeId : undefined,
-                    version: typeof d.version === 'string' && d.version ? d.version : undefined,
-                    description: 'Synced user catalog extension.',
+                    storeId:
+                      (typeof d.storeId === 'string' && d.storeId) ||
+                      existingDefault?.storeId ||
+                      pkgMeta?.storeId,
+                    version:
+                      (typeof d.version === 'string' && d.version) ||
+                      existingDefault?.version ||
+                      pkgMeta?.version,
+                    description:
+                      existingDefault?.description ||
+                      pkgMeta?.description ||
+                      'Synced custom catalog extension.',
                     enabled: Boolean(d.enabled),
                     pinned: Boolean(d.pinned),
+                    seriesCount: existingDefault?.seriesCount,
                     addedAt: d.createdAt?.toMillis?.() ?? Date.now(),
                   });
                 });
@@ -2105,24 +2111,28 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         communityUrl: params.communityUrl?.trim() || `https://${verified.host}`,
         description:
           verified.kind === 'protobuf_repo'
-            ? 'Verified external extension repository.'
+            ? 'Verified Mihon/Tachiyomi extension repository.'
             : 'Verified JSON extension repository.',
         addedAt: Date.now(),
       };
 
       // Immediately fetch live extensions from the repository manifest
       let syncedCount = 0;
-      const synced = await syncExtensionStoreRepo(store);
-      store.lastSyncedAt = synced.fetchedAt;
-      syncedCount = synced.packages.length;
-      setStorePackagesByStoreId((prev) => ({...prev, [store.id]: synced.packages}));
+      try {
+        const synced = await syncExtensionStoreRepo(store);
+        store.lastSyncedAt = synced.fetchedAt;
+        syncedCount = synced.packages.length;
+        setStorePackagesByStoreId((prev) => ({...prev, [store.id]: synced.packages}));
+      } catch {
+        setStorePackagesByStoreId((prev) => ({...prev, [store.id]: []}));
+      }
 
       setExtensionStores((prev) => [...prev, store]);
       if (user) await syncStoreToCloud(user.uid, store);
       notify(
         syncedCount > 0
-          ? `Added "${store.name}" · ${syncedCount} ${syncedCount === 1 ? 'extension' : 'extensions'} ready.`
-          : `Added "${store.name}" repository (no extensions listed yet).`,
+          ? `Added "${store.name}" · ${syncedCount} extensions ready.`
+          : `Added "${store.name}" repository.`,
         'success',
       );
       return store;

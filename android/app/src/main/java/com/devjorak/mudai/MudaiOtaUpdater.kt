@@ -45,7 +45,6 @@ object MudaiOtaUpdater {
         forcePrompt: Boolean = false,
         onWebPushUpdateAvailable: (OtaManifest) -> Unit
     ) {
-        if (BuildConfig.OTA_MANIFEST_URL.isBlank()) return
         thread(name = "mudai-ota-check") {
             try {
                 val url = URL("${BuildConfig.OTA_MANIFEST_URL}?t=${System.currentTimeMillis()}")

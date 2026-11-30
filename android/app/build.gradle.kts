@@ -14,25 +14,21 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        // 100% Standalone Local App URL — served directly from bundled app/src/main/assets/www/
-        // Works completely offline and requires NO GitHub Pages or external website!
+        // Live hosted Mudai URL — pushing web updates here immediately updates every Android user (OTA)
         buildConfigField(
             "String",
             "MUDAI_APP_URL",
-            "\"https://appassets.androidplatform.net/index.html\""
+            "\"https://ais-pre-6fkiidasdrnjfnjbnjmwaa-591783217576.asia-northeast1.run.app/\""
         )
-
-        // Optional: Set this later ONLY if you host an ota-manifest.json on your own website/GitHub Pages
         buildConfigField(
             "String",
             "OTA_MANIFEST_URL",
-            "\"\""
+            "\"https://ais-pre-6fkiidasdrnjfnjbnjmwaa-591783217576.asia-northeast1.run.app/ota-manifest.json\""
         )
-
         buildConfigField(
             "String",
             "APK_DOWNLOAD_URL",
-            "\"https://github.com/devjorak\""
+            "\"https://github.com/devjorak/mudai/releases/latest/download/mudai-latest.apk\""
         )
     }
 

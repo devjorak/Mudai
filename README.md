@@ -1,57 +1,92 @@
-<div align="center">
-  <img src="public/icon-192.png" alt="Mudai" width="96" height="96" />
-  <h1>Mudai</h1>
-  <p><strong>A manhwa and manga reader with a dark mode, offline chapters, and sync.</strong></p>
-  <p>
-    Built by <a href="https://github.com/devjorak"><strong>devjorak</strong></a>
-  </p>
-</div>
+<p align="center">
+  <img src="./public/icon-512.png" alt="Mudai App Icon" width="112" height="112" />
+</p>
+
+<h1 align="center">Mudai</h1>
+
+<p align="center">
+  A manhwa and manga reader with a dark mode, offline chapters, and sync.
+</p>
+
+<p align="center">
+  Built by <a href="https://github.com/devjorak"><strong>devjorak</strong></a>
+</p>
 
 ---
 
-## Disclaimer & Empty Shell Architecture
+## Download & Install
 
-**Mudai does not host, bundle, index, or distribute any manga, manhwa, comics, or third-party catalog sources.**
-
-Mudai ships as a clean, completely empty reader shell with zero pre-installed sources or extension repositories. Users supply their own local offline chapter files or connect external HTTPS extension repositories and JSON catalog feeds of their choice.
-
----
-
-## Downloads & Platform Options
-
-| Platform | Option | Install |
+| Platform | Option | Link / How to Install |
 | --- | --- | --- |
-| **Android** | 100% Standalone APK (built from `/android`, no website required) | Build in Android Studio or download from Releases |
-| **iPhone & iPad** | Web App (PWA) | Open Mudai in **Safari** → Tap **Share** → **Add to Home Screen** |
-| **Windows & macOS** | Desktop Web App (PWA) | Open Mudai in **Chrome / Edge** → Click **Install** in the address bar |
+| **Android** | Standalone APK (with Online Push Updates) | [**Download Mudai APK (Latest Release)**](https://github.com/devjorak/mudai/releases/latest/download/mudai-latest.apk) |
+| **Mac / Windows** | Desktop App (Web / PWA) | Open the live Mudai web app in Chrome, Edge, or Safari → **Install App** / **Add to Dock** |
+| **iPhone / iPad** | iOS / iPadOS App | Open the live Mudai web app in **Safari** → Tap **Share** → **Add to Home Screen** |
 
 ---
 
-## Adding Extensions & Sources (Required First Step)
+## Getting Started: Adding Extension Repositories (Mihon / Tachiyomi Guide)
 
-Mudai starts **completely empty** with no pre-installed sources. To start reading:
+Just like **Mihon** and **Tachiyomi**, **Mudai ships completely clean and empty** with zero pre-installed sources or extension repositories. You choose which repositories and extensions to add.
 
-1. Open **Mudai** and go to the **Sources** tab.
-2. Under **Stores**, tap **`+ Add`** (bottom-right).
-3. Paste any public **HTTPS extension repository URL** (`index.min.json`, `index.json`, or `index.pb`), or switch to **Custom JSON Source** to connect a JSON catalog directly.
-4. Once your repository is added, expand it and tap **Install** on the extensions you want.
-5. Whenever a connected repository publishes newer extension versions, Mudai shows an **Extension Updates Available** banner so you can update individual extensions or tap **Update All**.
-6. You can also import your own offline chapter image packs locally in **Sources → Installed → Import Local Chapter Images (Offline)**.
+### Step 1 — Add an Extension Repository
+1. Open **Mudai** and go to the **Sources** tab (`Layers` icon in the sidebar or mobile dock).
+2. Make sure you are on the **Stores** sub-tab.
+3. Tap **+ Add** (or **Add Repository**) → **Store Repo URL**.
+4. Paste any **Mihon / Tachiyomi-compatible HTTPS repository URL** ending in `index.min.json` or `index.pb` (for example, community-maintained extension repos such as **Keiyoushi** or **Yūzōnō** found on GitHub).
+5. Tap **Add Store**. Mudai verifies the repository and syncs its available extensions automatically.
 
----
+### Step 2 — Install Extensions
+1. Tap your added repository card in **Sources → Stores** to expand its extension catalog.
+2. Search or filter by **Manhwa**, **Manga**, or **Available**, then tap **Install** on the extensions you want.
+3. Switch to **Discover** to browse titles across your installed sources, add series to your **Library**, or download chapters for offline reading.
 
-## Android Studio Standalone Build & Optional OTA Updates
-
-The `/android` folder is a **100% self-contained Android Studio project** — the full Mudai app is bundled inside `android/app/src/main/assets/www/` and served locally via AndroidX `WebViewAssetLoader`. **No GitHub Pages or external website is required** to run or distribute the APK.
-
-### How to Build the Standalone APK
-1. (Optional) If you edit the web code, run `npm run build` in the project root — it automatically syncs the fresh bundle into `android/app/src/main/assets/www/`.
-2. Open the **`android`** folder in **Android Studio**.
-3. Wait for Gradle Sync to finish, then press **Run (`▶`)** to test or go to **Build → Generate Signed App Bundle / APK → APK** to export your release APK.
-4. Optional: To enable **Online Push Updates (OTA)** later once you host a site (e.g., GitHub Pages), set `OTA_MANIFEST_URL` in `android/app/build.gradle.kts` to your hosted `ota-manifest.json` URL.
+### Automatic Extension Push Updates
+- Whenever an extension repository publishes a newer version of an extension you installed, Mudai detects it automatically on launch (or anytime you tap **Check Updates** in **Sources**).
+- Pending updates appear with a live badge on **Sources**, showing old → new version numbers (`v1.4.48 → v1.4.52`), changelog notes, individual **Update** buttons, and one-tap **Update All**.
 
 ---
 
-## Developer
+## Opening & Building in Android Studio
 
+The `/android` folder is a complete, ready-to-open **Android Studio** project featuring high-resolution Mudai adaptive launcher icons (`mdpi`–`xxxhdpi` + 512px Play Store asset), OLED dark system bars, offline chapter caching, and **Online Push Updates (OTA)** with hotfix changelogs.
+
+1. Open **Android Studio** → **File → Open** → select the `android/` directory.
+2. In `android/app/build.gradle.kts`, set `MUDAI_APP_URL` and `OTA_MANIFEST_URL` to your deployed Mudai web URL (or keep the default hosted URL).
+3. Click **Build → Generate Signed App Bundle / APK** to export `mudai-latest.apk` and upload it to your **GitHub Releases**.
+
+---
+
+## Pushing Hotfixes & Changelogs (Online Push Updates)
+
+Mudai supports **two automatic push-update layers** with built-in **"What Changed"** changelogs on Web, PWA, and Android:
+
+1. **Instant Hotfix & UI Push Updates (Zero Reinstall):**
+   - Deploy your updated build and update `public/ota-manifest.json` (and matching `OTA_WEB_BUILD_ID` in `src/services/supportService.ts`):
+   ```json
+   {
+     "appVersion": "1.0.1",
+     "webBuildId": "2026.12.01.1",
+     "nativeVersionCode": 1,
+     "updateType": "hotfix",
+     "releaseTitle": "Mudai 1.0.1 Hotfix",
+     "publishedAt": "2026-12-01",
+     "releaseNotes": "Faster extension syncing and reader polish.",
+     "changes": [
+       "Fixed chapter prefetching on slow connections",
+       "Improved extension update detection across Mihon repos"
+     ],
+     "forceReload": false
+   }
+   ```
+   - On launch or resume, both the Web app (`AppUpdateBanner`) and Android (`MudaiOtaUpdater.kt`) show a hotfix notification listing every bullet in `changes` so users immediately know what changed before and after updating.
+2. **Native APK Updates:**
+   - When publishing a new native Android APK to GitHub Releases, increment `versionCode` in `android/app/build.gradle.kts` and `"nativeVersionCode"` in `public/ota-manifest.json`.
+   - Installed Android apps automatically display the changelog and a 1-tap **Download APK** button.
+
+---
+
+## Support
+
+- **Buy Me a Cookie:** [https://ko-fi.com/s/bafe4c443d](https://ko-fi.com/s/bafe4c443d)
 - **Developer:** [devjorak](https://github.com/devjorak)
+- **Contact:** ludusiouspaichnidi@gmail.com

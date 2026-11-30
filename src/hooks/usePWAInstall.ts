@@ -29,7 +29,7 @@ const FALLBACK_CURRENT_MANIFEST: OtaManifestPayload = {
   releaseTitle: CURRENT_RELEASE_TITLE,
   publishedAt: '2026-11-30',
   releaseNotes:
-    '100% standalone Mudai reader with modular extension repositories, offline chapter packs, and live extension updates.',
+    'Clean Mihon-style extension repositories with live extension push updates and detailed hotfix changelogs.',
   changes: CURRENT_RELEASE_CHANGES,
 };
 
@@ -260,7 +260,6 @@ function ensureSwRegistered() {
   if (
     host === 'localhost' ||
     host === '127.0.0.1' ||
-    host === 'appassets.androidplatform.net' ||
     host.startsWith('ais-dev-') ||
     host.startsWith('ais-pre-')
   ) {

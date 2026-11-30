@@ -6,7 +6,14 @@ export type ReadingMode = 'long_strip' | 'long_strip_gap' | 'rtl' | 'ltr';
 
 export type ZoomFit = 'fit_width' | 'fit_height' | 'original';
 
-export type SourceType = 'store_pkg' | 'custom_json' | 'local';
+export type SourceType =
+  | 'builtin'
+  | 'mangadex'
+  | 'asura'
+  | 'comix'
+  | 'store_pkg'
+  | 'custom_json'
+  | 'local';
 
 export type AppTab =
   | 'library'
