@@ -14,6 +14,7 @@ import {
   HardDrive,
   Lock,
   LogOut,
+  MessageCircle,
   Pencil,
   Play,
   Settings,
@@ -620,6 +621,19 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
           {/* Profile Action Controls */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenChat && (
+              <motion.button
+                type="button"
+                whileHover={{scale: 1.02}}
+                whileTap={{scale: 0.96}}
+                onClick={onOpenChat}
+                className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium text-[#F5F7FA] hover:bg-white/[0.09] transition-colors whitespace-nowrap"
+              >
+                <MessageCircle className="h-3.5 w-3.5 text-[#E4E4E7]" />
+                <span>Reader Chat</span>
+              </motion.button>
+            )}
+
             {anyHidden && (
               <button
                 type="button"
@@ -655,15 +669,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
           </p>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {onOpenChat && (
-              <button
-                type="button"
-                onClick={onOpenChat}
-                className="liquid-glass-subtle inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] transition-colors whitespace-nowrap"
-              >
-                <span>Reader Chat</span>
-              </button>
-            )}
             {onOpenShop && (
               <button
                 type="button"

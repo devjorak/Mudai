@@ -23,15 +23,18 @@ import {
 import {normalizeUsername, validateUsername} from './supportService';
 import type {DmMessage, DmThread, FriendEntry, GlobalChatMessage} from '../types/reader';
 
-// Strict Spark free-tier safeguards
+// Strict Reader Chat anti-spam & Spark free-tier send limits
 export const CHAT_QUERY_LIMIT = 20;
 export const DM_THREADS_LIMIT = 25;
 export const FRIENDS_QUERY_LIMIT = 50;
 export const CHAT_MAX_CHARS = 200;
 export const CHAT_COOLDOWN_MS = 5000; // 5s cooldown between messages
-export const CHAT_DAILY_MESSAGE_LIMIT = 30; // Max 30 messages/day per reader to protect Spark writes
+export const CHAT_MINUTE_LIMIT = 5; // Max 5 messages per 60s burst window
+export const CHAT_MINUTE_WINDOW_MS = 60_000;
+export const CHAT_DAILY_MESSAGE_LIMIT = 25; // Max 25 messages/day per reader
 
 const DAILY_CHAT_QUOTA_KEY = 'mudai_daily_chat_quota_v1';
+const BURST_CHAT_TIMESTAMPS_KEY = 'mudai_burst_chat_ts_v1';
 
 function getTodayKey(): string {
   const now = new Date();
@@ -41,12 +44,73 @@ function getTodayKey(): string {
   return `${y}-${m}-${d}`;
 }
 
+export function getTimeUntilChatReset(now = new Date()): string {
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
+  const diffMs = Math.max(60_000, midnight.getTime() - now.getTime());
+  const totalMins = Math.floor(diffMs / 60_000);
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  if (hours > 0) return `Resets in ${hours}h ${mins}m`;
+  return `Resets in ${mins}m`;
+}
+
 export interface DailyChatQuota {
   dateKey: string;
   sent: number;
   limit: number;
   remaining: number;
   isReached: boolean;
+}
+
+export interface ChatBurstQuota {
+  recentCount: number;
+  limit: number;
+  remaining: number;
+  isLimited: boolean;
+  retryAfterMs: number;
+}
+
+function readBurstTimestamps(now = Date.now()): number[] {
+  try {
+    const raw = localStorage.getItem(BURST_CHAT_TIMESTAMPS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((t): t is number => typeof t === 'number' && Number.isFinite(t))
+      .filter((t) => now - t < CHAT_MINUTE_WINDOW_MS)
+      .sort((a, b) => a - b);
+  } catch {
+    return [];
+  }
+}
+
+export function getChatBurstQuota(now = Date.now()): ChatBurstQuota {
+  const recent = readBurstTimestamps(now);
+  const recentCount = recent.length;
+  const isLimited = recentCount >= CHAT_MINUTE_LIMIT;
+  const retryAfterMs =
+    isLimited && recent.length > 0
+      ? Math.max(0, CHAT_MINUTE_WINDOW_MS - (now - recent[0]))
+      : 0;
+  return {
+    recentCount,
+    limit: CHAT_MINUTE_LIMIT,
+    remaining: Math.max(0, CHAT_MINUTE_LIMIT - recentCount),
+    isLimited,
+    retryAfterMs,
+  };
+}
+
+export function recordChatBurstSend(now = Date.now()): ChatBurstQuota {
+  const recent = [...readBurstTimestamps(now), now].slice(-CHAT_MINUTE_LIMIT);
+  try {
+    localStorage.setItem(BURST_CHAT_TIMESTAMPS_KEY, JSON.stringify(recent));
+  } catch {
+    // Ignore storage errors
+  }
+  return getChatBurstQuota(now);
 }
 
 export function getDailyChatQuota(): DailyChatQuota {

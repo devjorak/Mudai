@@ -245,5 +245,15 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getNativeVersion(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun showUnityInterstitial() {
+            runOnUiThread {
+                // Unity Ads Interstitial Hook:
+                // After adding com.unity3d.ads:unity-ads to app/build.gradle.kts and initializing
+                // UnityAds in onCreate(), uncomment the line below with your Placement ID:
+                // UnityAds.show(this@MainActivity, "Interstitial_Android")
+            }
+        }
     }
 }

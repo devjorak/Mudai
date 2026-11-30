@@ -28,6 +28,12 @@ import {useApp} from '../context/AppContext';
 import {triggerFeedback, useFeedbackPrefs} from '../services/feedbackService';
 import {getOfflineChapterPages} from '../services/offlineStore';
 import {getDisplayTitle, resolveAdapter} from '../services/sourceRegistry';
+import {
+  canShowChapterSupportAd,
+  GUEST_MAX_DAILY_ADS,
+  recordDailyAdView,
+  SIGNED_IN_MAX_DAILY_ADS,
+} from '../services/supportService';
 import type {Chapter, ReadingMode, Series, ZoomFit} from '../types/reader';
 
 interface ReaderViewProps {
@@ -105,6 +111,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   onOpenSupport,
 }) => {
   const {
+    user,
+    profile,
     library,
     extensions,
     settings,
@@ -565,6 +573,29 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       const target = orderedChapters[nextIndex];
       if (!target) return;
       flushSessionStats();
+
+      // Native Android APK Unity Ads hook: fires only between chapters inside the Android wrapper
+      // and strictly respects Golden Cookie ad-free status + daily cap (zero effect on web browsers).
+      if (nextIndex !== currentChapterIndex && typeof window !== 'undefined') {
+        const nativeBridge = (
+          window as unknown as {MudaiNative?: {showUnityInterstitial?: () => void}}
+        ).MudaiNative;
+        const isSupporter = Boolean(profile.isAdFree || profile.cookieSupporter);
+        const maxDailyAds =
+          user && !user.isAnonymous ? SIGNED_IN_MAX_DAILY_ADS : GUEST_MAX_DAILY_ADS;
+        if (
+          nativeBridge?.showUnityInterstitial &&
+          canShowChapterSupportAd(isSupporter, maxDailyAds)
+        ) {
+          recordDailyAdView(maxDailyAds);
+          try {
+            nativeBridge.showUnityInterstitial();
+          } catch {
+            // Never interrupt reading flow if native ad bridge is unavailable
+          }
+        }
+      }
+
       setAutoScrollSpeed(0);
       setCurrentChapterId(target.id);
       setCurrentPage(0);
@@ -575,7 +606,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         stripContainerRef.current.scrollTop = 0;
       }
     },
-    [orderedChapters, flushSessionStats],
+    [
+      orderedChapters,
+      flushSessionStats,
+      currentChapterIndex,
+      profile.isAdFree,
+      profile.cookieSupporter,
+      user,
+    ],
   );
 
   const goNextPage = useCallback(() => {
