@@ -263,31 +263,33 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="relative flex-1 lg:w-56">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+            <div className="liquid-search-bar liquid-hover-group flex flex-1 items-center gap-2.5 rounded-2xl px-3.5 lg:w-60">
+              <Search className="liquid-search-icon h-4 w-4 shrink-0 text-[#8A8A96]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filter library..."
-                className="liquid-glass-subtle min-h-[44px] w-full rounded-2xl pl-10 pr-3 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
+                aria-label="Filter library"
+                className="min-h-[44px] w-full bg-transparent text-sm text-[#F4F4F5] placeholder-[#7C7C88] focus:outline-none min-w-0"
               />
             </div>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{scale: 0.96}}
               onClick={() =>
                 setSortBy((prev) =>
                   prev === 'recent' ? 'title' : prev === 'title' ? 'unread' : 'recent',
                 )
               }
-              className="liquid-glass-subtle inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-medium text-[#CBD5E1] hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="liquid-search-bar liquid-hover-group inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-medium text-[#CBD5E1] hover:text-white whitespace-nowrap shrink-0"
             >
-              <ArrowUpDown className="h-3.5 w-3.5 text-[#94A3B8]" />
-              <span>
+              <ArrowUpDown className="liquid-search-icon h-3.5 w-3.5 text-[#94A3B8]" />
+              <span className="liquid-hover-glow">
                 {sortBy === 'recent' ? 'Recent' : sortBy === 'title' ? 'A–Z' : 'Unread'}
               </span>
-            </button>
+            </motion.button>
           </div>
         </div>
 

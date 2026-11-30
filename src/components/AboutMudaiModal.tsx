@@ -2,6 +2,7 @@ import React, {useMemo} from 'react';
 import {AnimatePresence, motion} from 'motion/react';
 import {
   Cookie,
+  Download,
   ExternalLink,
   KeyRound,
   Mail,
@@ -12,7 +13,12 @@ import {
 import {useApp} from '../context/AppContext';
 import {useAppUpdate} from '../hooks/usePWAInstall';
 import {createMacAppMotion, MAC_BACKDROP_TRANSITION} from '../services/macMotion';
-import {APP_VERSION, getCookieCheckoutUrl} from '../services/supportService';
+import {
+  ANDROID_APK_URL,
+  APP_VERSION,
+  GITHUB_PROFILE_URL,
+  getCookieCheckoutUrl,
+} from '../services/supportService';
 
 interface AboutMudaiModalProps {
   open: boolean;
@@ -21,12 +27,6 @@ interface AboutMudaiModalProps {
 }
 
 const EASE_FLOW = [0.22, 1, 0.36, 1] as const;
-
-const GitHubGlyph: React.FC<{className?: string}> = ({className = 'h-3.5 w-3.5'}) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
-    <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
-  </svg>
-);
 
 export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
   open,
@@ -110,7 +110,7 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
               </div>
             </motion.div>
 
-            {/* Developer Info */}
+            {/* Developer Info (clean single link on devjorak) */}
             <motion.div
               initial={{opacity: 0, y: 8}}
               animate={{opacity: 1, y: 0}}
@@ -120,31 +120,19 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[#71717A]">Developer</span>
                 <a
-                  href="https://github.com/devjorak"
+                  href={GITHUB_PROFILE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="liquid-hover-group inline-flex items-center gap-1.5 font-semibold text-[#F5F7FA] hover:text-white transition-colors"
                 >
-                  <GitHubGlyph className="h-3.5 w-3.5 text-[#D4D4D8]" />
                   <span className="liquid-hover-glow">devjorak</span>
                   <ExternalLink className="h-3 w-3 text-[#71717A]" />
                 </a>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[#71717A]">GitHub</span>
-                <a
-                  href="https://github.com/devjorak"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-mono text-[11px] text-[#E4E4E7] hover:text-white underline-offset-2 hover:underline truncate max-w-[200px]"
-                >
-                  github.com/devjorak
-                </a>
-              </div>
-              <div className="flex items-center justify-between gap-3">
                 <span className="text-[#71717A]">Release</span>
                 <span className="font-mono text-[#D4D4D8] tabular-nums">
-                  v{APP_VERSION} · PWA Ready
+                  v{APP_VERSION} · OTA Updates
                 </span>
               </div>
               <div className="flex items-center justify-between gap-3">
@@ -177,16 +165,6 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
               </a>
 
               <div className="grid grid-cols-2 gap-2">
-                <a
-                  href="https://github.com/devjorak"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="liquid-glass-subtle min-h-[40px] rounded-xl px-3 text-xs font-medium text-[#E4E4E7] hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <GitHubGlyph className="h-3.5 w-3.5 text-[#E4E4E7]" />
-                  <span>GitHub</span>
-                </a>
-
                 <button
                   type="button"
                   onClick={() => {
@@ -198,38 +176,46 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
                   <KeyRound className="h-3.5 w-3.5 text-amber-300" />
                   <span>Redeem Code</span>
                 </button>
-              </div>
 
-              <div className="grid grid-cols-2 gap-2">
                 <a
                   href="mailto:ludusiouspaichnidi@gmail.com?subject=Mudai%20App%20Feedback"
-                  className="liquid-glass-subtle min-h-[40px] rounded-xl px-3 text-xs font-medium text-[#A1A1AA] hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="liquid-glass-subtle min-h-[40px] rounded-xl px-3 text-xs font-medium text-[#E4E4E7] hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
-                  <Mail className="h-3.5 w-3.5" />
+                  <Mail className="h-3.5 w-3.5 text-[#D4D4D8]" />
                   <span>Email Dev</span>
                 </a>
-
-                {needRefresh ? (
-                  <button
-                    type="button"
-                    onClick={() => void applyAppUpdate()}
-                    className="min-h-[40px] rounded-xl bg-white px-3 text-xs font-semibold text-black hover:bg-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    <span>Apply Update</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={checkingUpdate}
-                    onClick={() => void handleCheckUpdate()}
-                    className="liquid-glass-subtle min-h-[40px] rounded-xl px-3 text-xs font-medium text-[#A1A1AA] hover:text-white disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <Smartphone className="h-3.5 w-3.5" />
-                    <span>{checkingUpdate ? 'Checking...' : 'Check Updates'}</span>
-                  </button>
-                )}
               </div>
+
+              <a
+                href={ANDROID_APK_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="liquid-glass-subtle w-full min-h-[40px] rounded-xl px-4 text-xs font-medium text-[#E4E4E7] hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download Android APK</span>
+              </a>
+
+              {needRefresh ? (
+                <button
+                  type="button"
+                  onClick={() => void applyAppUpdate()}
+                  className="w-full min-h-[40px] rounded-xl bg-white px-4 text-xs font-semibold text-black hover:bg-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>Apply New Update</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={checkingUpdate}
+                  onClick={() => void handleCheckUpdate()}
+                  className="liquid-glass-subtle w-full min-h-[40px] rounded-xl px-4 text-xs font-medium text-[#A1A1AA] hover:text-white disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Smartphone className="h-3.5 w-3.5" />
+                  <span>{checkingUpdate ? 'Checking for updates...' : 'Check for App Updates'}</span>
+                </button>
+              )}
             </motion.div>
           </motion.div>
         </motion.div>

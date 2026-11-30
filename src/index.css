@@ -969,6 +969,114 @@
   opacity: 1;
 }
 
+/* Interactive Liquid Glass Search Bar & Control Pill with cursor-following moonlight rim */
+.liquid-search-bar {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.055) 0%,
+    rgba(255, 255, 255, 0.024) 100%
+  );
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
+  backdrop-filter: blur(26px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 10px 24px -14px rgba(0, 0, 0, 0.85);
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms ease,
+    background 240ms ease,
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.liquid-search-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--g-active, 0);
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  background: radial-gradient(
+    240px circle at var(--gx, 50%) var(--gy, 50%),
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.05) 38%,
+    transparent 74%
+  );
+}
+
+.liquid-search-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -35%;
+  width: 35%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.72) 50%,
+    transparent 100%
+  );
+  opacity: 0;
+  transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+}
+
+.liquid-search-bar:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.24);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(255, 255, 255, 0.036) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 14px 32px -12px rgba(0, 0, 0, 0.9),
+    0 0 24px -10px rgba(255, 255, 255, 0.22);
+}
+
+.liquid-search-bar:hover::after {
+  opacity: 1;
+  transform: translateX(400%);
+}
+
+.liquid-search-bar:focus-within {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.3);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.095) 0%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 16px 36px -12px rgba(0, 0, 0, 0.92),
+    0 0 28px -10px rgba(255, 255, 255, 0.28);
+}
+
+.liquid-search-bar > * {
+  position: relative;
+  z-index: 1;
+}
+
+.liquid-search-bar .liquid-search-icon {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 200ms ease,
+    filter 220ms ease;
+}
+
+.liquid-search-bar:hover .liquid-search-icon,
+.liquid-search-bar:focus-within .liquid-search-icon {
+  color: #ffffff;
+  transform: scale(1.09);
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.45));
+}
+
 /* Monochrome Liquid Silver progress bar & fill — with 3s glowing liquid surge */
 .liquid-prism-fill {
   position: relative;

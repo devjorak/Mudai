@@ -184,15 +184,15 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       {/* Minimal Single-Bar Search with Animated Liquid Glass Pop-Up Controls */}
       <div ref={searchContainerRef} className="relative z-20 space-y-2.5">
         <div
-          className={`liquid-glass-subtle flex items-center gap-2 rounded-[22px] px-3.5 transition-all duration-200 ${
+          className={`liquid-search-bar liquid-hover-group flex items-center gap-2.5 rounded-[22px] px-3.5 ${
             searchExpanded
-              ? 'border-white/25 bg-white/[0.06] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.85),0_0_24px_-10px_rgba(255,255,255,0.16)]'
-              : 'hover:border-white/18'
+              ? 'border-white/28 shadow-[0_16px_36px_-12px_rgba(0,0,0,0.9),0_0_26px_-10px_rgba(255,255,255,0.22)]'
+              : ''
           }`}
         >
           <Search
-            className={`h-4 w-4 shrink-0 transition-colors ${
-              searchExpanded || query ? 'text-white' : 'text-[#71717A]'
+            className={`liquid-search-icon h-4 w-4 shrink-0 ${
+              searchExpanded || query ? 'text-white' : 'text-[#8A8A96]'
             }`}
           />
           <input
@@ -211,7 +211,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             placeholder="Search titles, authors, genres..."
             aria-label="Search titles across enabled sources"
             aria-expanded={searchExpanded}
-            className="min-h-[46px] flex-1 bg-transparent text-sm text-[#F5F7FA] placeholder-[#71717A] focus:outline-none min-w-0"
+            className="min-h-[46px] flex-1 bg-transparent text-sm text-[#F5F7FA] placeholder-[#7C7C88] transition-colors group-hover:placeholder-[#A8A8B6] focus:outline-none min-w-0"
           />
 
           <div className="flex items-center gap-1 shrink-0">
@@ -235,19 +235,20 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
             <motion.button
               type="button"
+              whileHover={{scale: 1.06}}
               whileTap={{scale: 0.92}}
               onClick={() => setSearchExpanded((v) => !v)}
               aria-label={searchExpanded ? 'Hide search filters' : 'Show search filters'}
               className={`relative flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-colors ${
                 searchExpanded || activeFilterCount > 0
-                  ? 'text-white bg-white/[0.09]'
-                  : 'text-[#A1A1AA] hover:text-white'
+                  ? 'text-white bg-white/[0.1]'
+                  : 'text-[#A1A1AA] hover:text-white hover:bg-white/[0.06]'
               }`}
             >
               {searchExpanded ? (
-                <ChevronUp className="h-4 w-4" />
+                <ChevronUp className="liquid-search-icon h-4 w-4" />
               ) : (
-                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <SlidersHorizontal className="liquid-search-icon h-3.5 w-3.5" />
               )}
               {activeFilterCount > 0 && (
                 <span className="font-mono text-[11px] font-semibold tabular-nums text-white">

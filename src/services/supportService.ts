@@ -1,4 +1,8 @@
 export const APP_VERSION = '1.0';
+export const OTA_WEB_BUILD_ID = '2026.11.30.1';
+export const GITHUB_PROFILE_URL = 'https://github.com/devjorak';
+export const ANDROID_APK_URL =
+  'https://github.com/devjorak/mudai/releases/latest/download/mudai-latest.apk';
 export const MAX_DAILY_ADS = 3;
 export const SIGNED_IN_MAX_DAILY_ADS = 3;
 export const GUEST_MAX_DAILY_ADS = 10;

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mudai_oled_black">#000000</color>
+    <color name="mudai_surface">#050507</color>
+    <color name="mudai_icon_bg">#F7F6F2</color>
+    <color name="mudai_text_primary">#F5F7FA</color>
+</resources>

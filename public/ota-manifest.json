@@ -1,0 +1,8 @@
+{
+  "appVersion": "1.0",
+  "webBuildId": "2026.11.30.1",
+  "nativeVersionCode": 1,
+  "apkDownloadUrl": "https://github.com/devjorak/mudai/releases/latest/download/mudai-latest.apk",
+  "releaseNotes": "Initial Mudai v1.0 release with dark mode, offline chapters, cloud sync, and instant online push updates.",
+  "forceReload": false
+}

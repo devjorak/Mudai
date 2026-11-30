@@ -1,13 +1,14 @@
 import React, {useState} from 'react';
-import {Download, RefreshCw, Share, Smartphone, WifiOff, X} from 'lucide-react';
+import {Download, ExternalLink, Laptop, RefreshCw, Share, Smartphone, WifiOff, X} from 'lucide-react';
 import {useAppUpdate, useOnlineStatus, usePWAInstall} from '../hooks/usePWAInstall';
+import {ANDROID_APK_URL} from '../services/supportService';
 
 export const InstallGuideModal: React.FC<{
   open: boolean;
   onClose: () => void;
-  defaultTab?: 'ios' | 'android';
-}> = ({open, onClose, defaultTab = 'ios'}) => {
-  const [platform, setPlatform] = useState<'ios' | 'android'>(defaultTab);
+  defaultTab?: 'android' | 'desktop' | 'ios';
+}> = ({open, onClose, defaultTab = 'android'}) => {
+  const [platform, setPlatform] = useState<'android' | 'desktop' | 'ios'>(defaultTab);
   const {isInstallable, install} = usePWAInstall();
 
   if (!open) return null;
@@ -24,7 +25,7 @@ export const InstallGuideModal: React.FC<{
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Smartphone className="h-4 w-4 text-[#E4E4E7]" />
-            <h3 className="text-base font-semibold text-[#F4F4F5]">Install Mudai App</h3>
+            <h3 className="text-base font-semibold text-[#F4F4F5]">Get Mudai</h3>
           </div>
           <button
             type="button"
@@ -36,20 +37,11 @@ export const InstallGuideModal: React.FC<{
           </button>
         </div>
 
-        <div className="liquid-glass-subtle grid grid-cols-2 gap-1 rounded-xl p-1">
-          <button
-            type="button"
-            onClick={() => setPlatform('ios')}
-            className={`min-h-[36px] rounded-lg text-xs font-semibold transition-all ${
-              platform === 'ios' ? 'liquid-glass-accent text-white' : 'text-[#94A3B8] hover:text-white'
-            }`}
-          >
-            iOS (iPhone / iPad)
-          </button>
+        <div className="liquid-glass-subtle grid grid-cols-3 gap-1 rounded-xl p-1">
           <button
             type="button"
             onClick={() => setPlatform('android')}
-            className={`min-h-[36px] rounded-lg text-xs font-semibold transition-all ${
+            className={`min-h-[34px] rounded-lg text-[11px] font-semibold transition-all ${
               platform === 'android'
                 ? 'liquid-glass-accent text-white'
                 : 'text-[#94A3B8] hover:text-white'
@@ -57,16 +49,47 @@ export const InstallGuideModal: React.FC<{
           >
             Android
           </button>
+          <button
+            type="button"
+            onClick={() => setPlatform('desktop')}
+            className={`min-h-[34px] rounded-lg text-[11px] font-semibold transition-all ${
+              platform === 'desktop'
+                ? 'liquid-glass-accent text-white'
+                : 'text-[#94A3B8] hover:text-white'
+            }`}
+          >
+            Mac / Win
+          </button>
+          <button
+            type="button"
+            onClick={() => setPlatform('ios')}
+            className={`min-h-[34px] rounded-lg text-[11px] font-semibold transition-all ${
+              platform === 'ios' ? 'liquid-glass-accent text-white' : 'text-[#94A3B8] hover:text-white'
+            }`}
+          >
+            iPhone / iPad
+          </button>
         </div>
 
-        {platform === 'ios' ? (
-          <ol className="space-y-2.5 text-xs text-[#CBD5E1] leading-relaxed">
-            <li>1. Open Mudai in <strong className="text-white">Safari</strong> on your iPhone or iPad.</li>
-            <li>2. Tap the <strong className="text-white">Share</strong> button in the bottom toolbar.</li>
-            <li>3. Scroll down and tap <strong className="text-white">Add to Home Screen</strong>.</li>
-            <li>4. Launch Mudai fullscreen — future updates push automatically when you reopen the app.</li>
-          </ol>
-        ) : (
+        {platform === 'android' ? (
+          <div className="space-y-3">
+            <a
+              href={ANDROID_APK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="liquid-glass-accent min-h-[44px] w-full rounded-xl px-4 text-xs font-semibold text-white inline-flex items-center justify-center gap-2"
+            >
+              <Download className="h-4 w-4" />
+              <span>Download Standalone APK</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <ol className="space-y-2 text-xs text-[#CBD5E1] leading-relaxed">
+              <li>1. Tap <strong className="text-white">Download Standalone APK</strong> above.</li>
+              <li>2. Allow <strong className="text-white">Install unknown apps</strong> when prompted.</li>
+              <li>3. Open Mudai — online push updates keep your app fresh automatically.</li>
+            </ol>
+          </div>
+        ) : platform === 'desktop' ? (
           <div className="space-y-3">
             {isInstallable ? (
               <button
@@ -75,20 +98,25 @@ export const InstallGuideModal: React.FC<{
                   const ok = await install();
                   if (ok) onClose();
                 }}
-                className="liquid-glass-accent min-h-[44px] w-full rounded-xl text-sm font-semibold text-white inline-flex items-center justify-center gap-2"
+                className="liquid-glass-accent min-h-[44px] w-full rounded-xl text-xs font-semibold text-white inline-flex items-center justify-center gap-2"
               >
-                <Download className="h-4 w-4" />
-                <span>Install on Android Now</span>
+                <Laptop className="h-4 w-4" />
+                <span>Install Desktop App</span>
               </button>
-            ) : (
-              <ol className="space-y-2.5 text-xs text-[#CBD5E1] leading-relaxed">
-                <li>1. Open Mudai in <strong className="text-white">Chrome</strong> or <strong className="text-white">Brave</strong> on Android.</li>
-                <li>2. Tap the <strong className="text-white">three-dot menu</strong> in the top-right corner.</li>
-                <li>3. Tap <strong className="text-white">Install app</strong> or <strong className="text-white">Add to Home screen</strong>.</li>
-                <li>4. Mudai installs as a standalone app with offline reading and automatic future updates.</li>
-              </ol>
-            )}
+            ) : null}
+            <ol className="space-y-2 text-xs text-[#CBD5E1] leading-relaxed">
+              <li>1. On <strong className="text-white">Mac (Safari)</strong>: File → <strong className="text-white">Add to Dock</strong>.</li>
+              <li>2. On <strong className="text-white">Windows / Mac (Chrome or Edge)</strong>: click the install icon in the address bar.</li>
+              <li>3. Runs in its own window with instant online updates.</li>
+            </ol>
           </div>
+        ) : (
+          <ol className="space-y-2.5 text-xs text-[#CBD5E1] leading-relaxed">
+            <li>1. Open Mudai in <strong className="text-white">Safari</strong> on your iPhone or iPad.</li>
+            <li>2. Tap the <strong className="text-white">Share</strong> button in the toolbar.</li>
+            <li>3. Tap <strong className="text-white">Add to Home Screen</strong>.</li>
+            <li>4. Launch Mudai fullscreen — future updates push automatically when you reopen.</li>
+          </ol>
         )}
 
         <button

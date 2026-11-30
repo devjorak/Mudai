@@ -3,7 +3,7 @@
   "name": "Mudai",
   "short_name": "Mudai",
   "version": "1.0",
-  "description": "Mudai — Cross-platform manhwa and manga reader with extension stores, offline downloads, and cloud sync.",
+  "description": "A manhwa and manga reader with a dark mode, offline chapters, and sync.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

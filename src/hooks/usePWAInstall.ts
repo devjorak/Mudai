@@ -1,5 +1,30 @@
 import {useCallback, useEffect, useState} from 'react';
-import {APP_VERSION} from '../services/supportService';
+import {APP_VERSION, OTA_WEB_BUILD_ID} from '../services/supportService';
+
+interface OtaManifestPayload {
+  appVersion?: string;
+  webBuildId?: string;
+  nativeVersionCode?: number;
+  apkDownloadUrl?: string;
+  releaseNotes?: string;
+}
+
+async function fetchRemoteOtaUpdate(): Promise<boolean> {
+  if (typeof window === 'undefined' || !navigator.onLine) return false;
+  try {
+    const res = await fetch(`./ota-manifest.json?t=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return false;
+    const manifest = (await res.json()) as OtaManifestPayload;
+    if (manifest.webBuildId && manifest.webBuildId !== OTA_WEB_BUILD_ID) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -83,7 +108,7 @@ export function useOnlineStatus() {
   return isOnline;
 }
 
-// Singleton Service Worker update controller wired directly to ./sw.js
+// Singleton Service Worker + OTA Manifest online push-update controller
 interface SwUpdateSnapshot {
   needRefresh: boolean;
   offlineReady: boolean;
@@ -132,17 +157,31 @@ function attachRegistrationListeners(registration: ServiceWorkerRegistration) {
     });
   });
 
-  // Periodic background check for future releases every 30 minutes
+  // Periodic background check for online push updates every 15 minutes
   window.setInterval(() => {
     if (navigator.onLine) {
       void registration.update().catch(() => {});
+      void fetchRemoteOtaUpdate().then((hasOta) => {
+        if (hasOta) {
+          updateSwSnapshot({needRefresh: true, checking: false, lastResult: 'update_found'});
+        }
+      });
     }
-  }, 30 * 60 * 1000);
+  }, 15 * 60 * 1000);
 }
 
 function ensureSwRegistered() {
-  if (swInitialized || typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+  if (swInitialized || typeof window === 'undefined') return;
   swInitialized = true;
+
+  // Check OTA manifest on initial boot (works in Android WebView & Desktop PWA)
+  void fetchRemoteOtaUpdate().then((hasOta) => {
+    if (hasOta) {
+      updateSwSnapshot({needRefresh: true, checking: false, lastResult: 'update_found'});
+    }
+  });
+
+  if (!('serviceWorker' in navigator)) return;
 
   const host = window.location.hostname || '';
   if (
@@ -184,6 +223,12 @@ export function useAppUpdate() {
     }
     updateSwSnapshot({checking: true});
     try {
+      const hasOtaManifestUpdate = await fetchRemoteOtaUpdate();
+      if (hasOtaManifestUpdate) {
+        updateSwSnapshot({needRefresh: true, checking: false, lastResult: 'update_found'});
+        return 'update_found';
+      }
+
       const reg =
         swRegistration ||
         ('serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null);
@@ -194,7 +239,7 @@ export function useAppUpdate() {
           return 'update_found';
         }
       }
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 320));
       if (swSnapshot.needRefresh) {
         updateSwSnapshot({checking: false, lastResult: 'update_found'});
         return 'update_found';
@@ -209,6 +254,14 @@ export function useAppUpdate() {
 
   const applyAppUpdate = useCallback(async () => {
     try {
+      // If running inside Android Studio WebView shell, clear native WebView cache before reload
+      const nativeBridge = (window as unknown as {MudaiNative?: {clearCacheAndReload?: () => void}})
+        .MudaiNative;
+      if (nativeBridge?.clearCacheAndReload) {
+        nativeBridge.clearCacheAndReload();
+        return;
+      }
+
       const reg =
         swRegistration ||
         ('serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null);

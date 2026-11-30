@@ -415,6 +415,7 @@ const ReaderShell: React.FC = () => {
       const isStrong3D =
         activeEl.classList.contains('liquid-glass-interactive') ||
         activeEl.classList.contains('liquid-cookie-card');
+      const isFlatSearch = activeEl.classList.contains('liquid-search-bar');
 
       if (isStrong3D) {
         activeEl.style.setProperty('--rx', `${(-ny * 7.5).toFixed(2)}deg`);
@@ -423,7 +424,7 @@ const ReaderShell: React.FC = () => {
         activeEl.style.setProperty('--ty', `${(ny * 4).toFixed(2)}px`);
         activeEl.style.setProperty('--sx', `${(-nx * 18).toFixed(1)}px`);
         activeEl.style.setProperty('--sy', `${(-ny * 14).toFixed(1)}px`);
-      } else {
+      } else if (!isFlatSearch) {
         activeEl.style.setProperty('--rx', `${(-ny * 2.2).toFixed(2)}deg`);
         activeEl.style.setProperty('--ry', `${(nx * 2.2).toFixed(2)}deg`);
         activeEl.style.setProperty('--sx', `${(-nx * 10).toFixed(1)}px`);
@@ -434,7 +435,7 @@ const ReaderShell: React.FC = () => {
     const onPointerMove = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       const glass = target?.closest(
-        '.liquid-glass-interactive, .liquid-cookie-card, .liquid-glass',
+        '.liquid-search-bar, .liquid-glass-interactive, .liquid-cookie-card, .liquid-glass',
       ) as HTMLElement | null;
       if (glass !== activeEl) {
         clearEl(activeEl);
