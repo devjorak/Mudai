@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {useApp} from '../context/AppContext';
+import {createMacAppMotion, MAC_BACKDROP_TRANSITION} from '../services/macMotion';
 import {formatBytes} from '../services/offlineStore';
 import {
   dedupeChaptersForReader,
@@ -43,7 +44,6 @@ const SHELVES: Array<{value: ShelfType; label: string}> = [
   {value: 'on_hold', label: 'On Hold'},
 ];
 
-const SPRING_SHEET = {type: 'spring' as const, stiffness: 380, damping: 34, mass: 0.85};
 const EASE_FLOW = [0.16, 1, 0.3, 1] as const;
 
 export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
@@ -83,6 +83,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
   const [showScanlatorManager, setShowScanlatorManager] = useState(false);
 
   const firstChapterRowRef = useRef<HTMLDivElement | null>(null);
+  const macMotion = useMemo(() => createMacAppMotion(0.76), [series.id]);
 
   const libEntry = library[series.id];
   const inLibrary = Boolean(libEntry);
@@ -284,17 +285,14 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
       initial={{opacity: 0}}
       animate={{opacity: 1}}
       exit={{opacity: 0}}
-      transition={{duration: 0.2}}
+      transition={MAC_BACKDROP_TRANSITION}
       className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md"
       onClick={onClose}
     >
       <motion.div
-        initial={{opacity: 0, y: 36, scale: 0.98}}
-        animate={{opacity: 1, y: 0, scale: 1}}
-        exit={{opacity: 0, y: 24, scale: 0.98}}
-        transition={SPRING_SHEET}
+        {...macMotion}
         onClick={(e) => e.stopPropagation()}
-        className="liquid-glass-modal flex h-[92dvh] sm:h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl"
+        className="liquid-glass-modal flex h-[92dvh] sm:h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl will-change-transform"
       >
         {/* Top Modal Bar */}
         <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5 shrink-0">
@@ -808,11 +806,11 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                           isCurrent ? libEntry?.lastPage : 0,
                         )
                       }
-                      className="flex min-w-0 flex-1 flex-col text-left py-1 group"
+                      className="liquid-hover-group flex min-w-0 flex-1 flex-col text-left py-1 group transition-transform duration-200 ease-out hover:translate-x-1"
                     >
                       <div className="flex items-center gap-2">
                         <span
-                          className={`font-mono text-sm font-semibold tabular-nums ${
+                          className={`liquid-hover-glow font-mono text-sm font-semibold tabular-nums ${
                             isCurrent
                               ? 'text-white'
                               : isRead

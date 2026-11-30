@@ -1196,10 +1196,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         </div>
       )}
 
-      {/* Subtle Corner Page Readout when HUD is hidden (no distracting bottom progress bar) */}
+      {/* Whisper-quiet corner readout when HUD is hidden (no bubble, no bar, zero distraction) */}
       {!loading && !error && pages.length > 0 && !hudVisible && comfort.alwaysShowPage && (
-        <div className="liquid-glass-lens pointer-events-none fixed bottom-3 left-3 z-20 rounded-full px-3 py-1 font-mono text-[11px] font-medium text-[#D4D4D8] tabular-nums opacity-75">
-          Ch. {currentChapter?.number} · {currentPage + 1} / {pages.length}
+        <div className="pointer-events-none select-none fixed bottom-2.5 left-3.5 z-20 font-mono text-[10px] tracking-wide text-white/45 tabular-nums [text-shadow:0_1px_4px_rgba(0,0,0,0.95)]">
+          ch. {currentChapter?.number} · {currentPage + 1}/{pages.length}
         </div>
       )}
 

@@ -5,7 +5,17 @@ export interface FeedbackPrefs {
   hapticsEnabled: boolean;
 }
 
-export type FeedbackKind = 'tap' | 'nav' | 'toggleOn' | 'toggleOff' | 'success' | 'scrub';
+export type FeedbackKind =
+  | 'tap'
+  | 'nav'
+  | 'toggleOn'
+  | 'toggleOff'
+  | 'success'
+  | 'scrub'
+  | 'suckOpen'
+  | 'suckClose'
+  | 'pop'
+  | 'hover';
 
 const STORAGE_KEY = 'mudai_feedback_prefs_v1';
 
@@ -17,8 +27,11 @@ const DEFAULT_PREFS: FeedbackPrefs = {
 let cachedPrefs: FeedbackPrefs = loadPrefs();
 const listeners = new Set<() => void>();
 let audioCtx: AudioContext | null = null;
+let cachedNoiseBuffer: AudioBuffer | null = null;
 let lastFeedbackTs = 0;
 let lastScrubTs = 0;
+let lastHoverTs = 0;
+let lastSuckTs = 0;
 let iosHapticLabel: HTMLLabelElement | null = null;
 
 function loadPrefs(): FeedbackPrefs {
@@ -77,7 +90,7 @@ export function useFeedbackPrefs() {
   };
 }
 
-function getAudioContext(): AudioContext | null {
+function getAudioContext(requireRunning = false): AudioContext | null {
   if (typeof window === 'undefined') return null;
   try {
     const Ctor =
@@ -85,7 +98,11 @@ function getAudioContext(): AudioContext | null {
       (window as unknown as {webkitAudioContext?: typeof AudioContext}).webkitAudioContext;
     if (!Ctor) return null;
     if (!audioCtx) {
+      if (requireRunning) return null;
       audioCtx = new Ctor();
+    }
+    if (requireRunning && audioCtx.state !== 'running') {
+      return null;
     }
     if (audioCtx.state === 'suspended') {
       void audioCtx.resume().catch(() => {});
@@ -96,16 +113,159 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
-// Synthesized crystalline Apple Liquid Glass tactile sound effects (zero external audio deps)
+function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (cachedNoiseBuffer && cachedNoiseBuffer.sampleRate === ctx.sampleRate) {
+    return cachedNoiseBuffer;
+  }
+  const length = Math.floor(ctx.sampleRate * 0.4);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  // Smooth pink-ish noise for airy macOS glass whoosh
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  for (let i = 0; i < length; i++) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.997 * b0 + white * 0.029;
+    b1 = 0.985 * b1 + white * 0.032;
+    b2 = 0.950 * b2 + white * 0.048;
+    data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.14) * 0.9));
+  }
+  cachedNoiseBuffer = buffer;
+  return buffer;
+}
+
+// Synthesized crystalline Apple Liquid Glass & macOS Suck sound effects (zero external audio deps)
 export function playGlassSound(kind: FeedbackKind = 'tap'): void {
   if (!cachedPrefs.soundEnabled) return;
-  const ctx = getAudioContext();
+  // Never wake AudioContext on passive hover before first user interaction
+  const ctx = getAudioContext(kind === 'hover');
   if (!ctx) return;
 
   try {
     const now = ctx.currentTime;
     const master = ctx.createGain();
     master.connect(ctx.destination);
+
+    if (kind === 'suckOpen') {
+      // Silky fluid glass bloom: whisper-soft air breath + warm rising harmonic interval
+      const air = ctx.createBufferSource();
+      air.buffer = getNoiseBuffer(ctx);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.setValueAtTime(1.9, now);
+      filter.frequency.setValueAtTime(380, now);
+      filter.frequency.exponentialRampToValueAtTime(1020, now + 0.18);
+
+      const airGain = ctx.createGain();
+      airGain.gain.setValueAtTime(0.0001, now);
+      airGain.gain.exponentialRampToValueAtTime(0.028, now + 0.05);
+      airGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
+
+      air.connect(filter);
+      filter.connect(airGain);
+      airGain.connect(master);
+      air.start(now);
+      air.stop(now + 0.23);
+
+      const osc1 = ctx.createOscillator();
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(310, now);
+      osc1.frequency.exponentialRampToValueAtTime(580, now + 0.16);
+
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(465, now + 0.018);
+      osc2.frequency.exponentialRampToValueAtTime(870, now + 0.19);
+
+      const toneGain = ctx.createGain();
+      toneGain.gain.setValueAtTime(0.0001, now);
+      toneGain.gain.exponentialRampToValueAtTime(0.04, now + 0.035);
+      toneGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+      const overtoneGain = ctx.createGain();
+      overtoneGain.gain.setValueAtTime(0.24, now);
+
+      osc1.connect(toneGain);
+      osc2.connect(overtoneGain);
+      overtoneGain.connect(toneGain);
+      toneGain.connect(master);
+
+      osc1.start(now);
+      osc2.start(now + 0.018);
+      osc1.stop(now + 0.24);
+      osc2.stop(now + 0.24);
+      return;
+    }
+
+    if (kind === 'suckClose') {
+      // Gentle velvety glass exhale on close
+      const air = ctx.createBufferSource();
+      air.buffer = getNoiseBuffer(ctx);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(920, now);
+      filter.frequency.exponentialRampToValueAtTime(240, now + 0.2);
+
+      const airGain = ctx.createGain();
+      airGain.gain.setValueAtTime(0.0001, now);
+      airGain.gain.exponentialRampToValueAtTime(0.026, now + 0.035);
+      airGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+      air.connect(filter);
+      filter.connect(airGain);
+      airGain.connect(master);
+      air.start(now);
+      air.stop(now + 0.24);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(540, now);
+      osc.frequency.exponentialRampToValueAtTime(255, now + 0.18);
+
+      const oscGain = ctx.createGain();
+      oscGain.gain.setValueAtTime(0.0001, now);
+      oscGain.gain.exponentialRampToValueAtTime(0.036, now + 0.025);
+      oscGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
+
+      osc.connect(oscGain);
+      oscGain.connect(master);
+      osc.start(now);
+      osc.stop(now + 0.23);
+      return;
+    }
+
+    if (kind === 'pop') {
+      // Soft liquid bubble pop for search tray & drawer transitions
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.exponentialRampToValueAtTime(0.044, now + 0.008);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(790, now + 0.068);
+      osc.connect(master);
+      osc.start(now);
+      osc.stop(now + 0.1);
+      return;
+    }
+
+    if (kind === 'hover') {
+      // Whisper-soft crystalline shimmer note on card/stat hover
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.exponentialRampToValueAtTime(0.013, now + 0.006);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + 0.052);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1360, now);
+      osc.frequency.exponentialRampToValueAtTime(1740, now + 0.045);
+      osc.connect(master);
+      osc.start(now);
+      osc.stop(now + 0.056);
+      return;
+    }
 
     if (kind === 'nav') {
       // Soft two-tone liquid glass droplet chime
@@ -236,6 +396,7 @@ function ensureIOSHapticTrigger(): HTMLLabelElement | null {
 
 export function triggerHaptic(kind: FeedbackKind = 'tap'): void {
   if (!cachedPrefs.hapticsEnabled || typeof window === 'undefined') return;
+  if (kind === 'hover') return;
   try {
     // 1. Android & standard Vibration API
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -244,9 +405,15 @@ export function triggerHaptic(kind: FeedbackKind = 'tap'): void {
           ? 14
           : kind === 'success'
             ? [10, 26, 14]
-            : kind === 'scrub'
-              ? 5
-              : 9;
+            : kind === 'suckOpen'
+              ? [7, 16, 11]
+              : kind === 'suckClose'
+                ? [11, 14, 6]
+                : kind === 'pop'
+                  ? 7
+                  : kind === 'scrub'
+                    ? 5
+                    : 9;
       navigator.vibrate(pattern);
       return;
     }
@@ -267,11 +434,27 @@ export function triggerHaptic(kind: FeedbackKind = 'tap'): void {
 
 export function triggerFeedback(kind: FeedbackKind = 'tap'): void {
   const now = performance.now();
+
+  if (kind === 'hover') {
+    if (now - lastHoverTs < 240) return;
+    lastHoverTs = now;
+    playGlassSound('hover');
+    return;
+  }
+
   if (kind === 'scrub') {
     if (now - lastScrubTs < 65) return;
     lastScrubTs = now;
     playGlassSound('scrub');
     triggerHaptic('scrub');
+    return;
+  }
+
+  if (kind === 'suckOpen' || kind === 'suckClose' || kind === 'pop') {
+    if (now - lastSuckTs < 90) return;
+    lastSuckTs = now;
+    playGlassSound(kind);
+    triggerHaptic(kind);
     return;
   }
 

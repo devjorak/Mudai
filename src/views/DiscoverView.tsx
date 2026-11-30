@@ -1,8 +1,9 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AnimatePresence, motion} from 'motion/react';
 import {
   BookmarkCheck,
   BookmarkPlus,
+  ChevronUp,
   HardDrive,
   Languages,
   RefreshCw,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import {CoverImage} from '../components/CoverImage';
 import {useApp} from '../context/AppContext';
+import {triggerFeedback} from '../services/feedbackService';
 import {
   ALL_GENRES,
   getDisplayTitle,
@@ -26,7 +28,9 @@ interface DiscoverViewProps {
   initialSourceId?: string;
 }
 
-const EASE_FLOW = [0.16, 1, 0.3, 1] as const;
+const EASE_FLOW = [0.22, 1, 0.36, 1] as const;
+const SPRING_PANEL = {type: 'spring' as const, stiffness: 390, damping: 32, mass: 0.82};
+const SPRING_GLOW = {type: 'spring' as const, stiffness: 420, damping: 32, mass: 0.78};
 
 export const DiscoverView: React.FC<DiscoverViewProps> = ({
   onSelectSeries,
@@ -47,15 +51,56 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       setSourceId(initialSourceId);
     }
   }, [initialSourceId]);
+
   const [query, setQuery] = useState('');
   const [author, setAuthor] = useState('');
   const [format, setFormat] = useState<'all' | SeriesFormat>('all');
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
-  const [showFilters, setShowFilters] = useState(false);
+  const [searchExpanded, setSearchExpanded] = useState(false);
+
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchMountedRef = useRef(false);
+
+  useEffect(() => {
+    if (!searchMountedRef.current) {
+      searchMountedRef.current = true;
+      return;
+    }
+    triggerFeedback('pop');
+  }, [searchExpanded]);
 
   const [results, setResults] = useState<Series[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Close expanded search tray when tapping outside or pressing Escape
+  useEffect(() => {
+    if (!searchExpanded) return;
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(e.target as Node)
+      ) {
+        setSearchExpanded(false);
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSearchExpanded(false);
+        searchInputRef.current?.blur();
+      }
+    };
+
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [searchExpanded]);
 
   const toggleGenre = (genre: string) => {
     setSelectedGenres((prev) =>
@@ -68,6 +113,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     setAuthor('');
     setFormat('all');
     setSelectedGenres([]);
+    setSourceId('all');
   };
 
   const runSearch = useCallback(async () => {
@@ -121,217 +167,354 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   }, [runSearch]);
 
   const activeFilterCount =
-    (author.trim() ? 1 : 0) + (format !== 'all' ? 1 : 0) + selectedGenres.length;
+    (author.trim() ? 1 : 0) +
+    (format !== 'all' ? 1 : 0) +
+    (sourceId !== 'all' ? 1 : 0) +
+    selectedGenres.length;
+
+  const activeSourceName = useMemo(() => {
+    if (sourceId === 'all') return null;
+    return enabledExtensions.find((e) => e.id === sourceId)?.name || sourceId;
+  }, [sourceId, enabledExtensions]);
+
+  const hasAnyActiveCriteria = activeFilterCount > 0 || Boolean(query.trim());
 
   return (
-    <div className="space-y-6">
-      {/* Search & Author Filter Bar */}
-      <div className="space-y-3">
-        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-[1fr_240px_auto]">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search titles across enabled sources..."
-              className="liquid-glass-subtle min-h-[46px] w-full rounded-2xl pl-10 pr-9 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none transition-colors"
-            />
-            {query && (
-              <button
-                type="button"
-                aria-label="Clear search query"
-                onClick={() => setQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[#71717A] hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-
-          <div className="relative">
-            <UserIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A]" />
-            <input
-              type="text"
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-              placeholder="Filter by author..."
-              className="liquid-glass-subtle min-h-[46px] w-full rounded-2xl pl-10 pr-8 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none transition-colors"
-            />
-            {author && (
-              <button
-                type="button"
-                aria-label="Clear author filter"
-                onClick={() => setAuthor('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[#71717A] hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowFilters((v) => !v)}
-            className={`inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl border px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
-              showFilters || activeFilterCount > 0
-                ? 'liquid-glass-accent text-white'
-                : 'liquid-glass-subtle text-[#D4D4D8] hover:text-white'
+    <div className="space-y-5">
+      {/* Minimal Single-Bar Search with Animated Liquid Glass Pop-Up Controls */}
+      <div ref={searchContainerRef} className="relative z-20 space-y-2.5">
+        <div
+          className={`liquid-glass-subtle flex items-center gap-2 rounded-[22px] px-3.5 transition-all duration-200 ${
+            searchExpanded
+              ? 'border-white/25 bg-white/[0.06] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.85),0_0_24px_-10px_rgba(255,255,255,0.16)]'
+              : 'hover:border-white/18'
+          }`}
+        >
+          <Search
+            className={`h-4 w-4 shrink-0 transition-colors ${
+              searchExpanded || query ? 'text-white' : 'text-[#71717A]'
             }`}
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-            <span>Genres &amp; Format</span>
-            {activeFilterCount > 0 && (
-              <span className="font-mono tabular-nums text-white">({activeFilterCount})</span>
-            )}
-          </button>
-        </div>
+          />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={query}
+            onFocus={() => setSearchExpanded(true)}
+            onClick={() => setSearchExpanded(true)}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setSearchExpanded(false);
+                searchInputRef.current?.blur();
+              }
+            }}
+            placeholder="Search titles, authors, genres..."
+            aria-label="Search titles across enabled sources"
+            aria-expanded={searchExpanded}
+            className="min-h-[46px] flex-1 bg-transparent text-sm text-[#F5F7FA] placeholder-[#71717A] focus:outline-none min-w-0"
+          />
 
-        {/* Source Selector Row */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            <button
+          <div className="flex items-center gap-1 shrink-0">
+            {query && (
+              <motion.button
+                type="button"
+                initial={{opacity: 0, scale: 0.8}}
+                animate={{opacity: 1, scale: 1}}
+                exit={{opacity: 0, scale: 0.8}}
+                whileTap={{scale: 0.9}}
+                aria-label="Clear search query"
+                onClick={() => {
+                  setQuery('');
+                  searchInputRef.current?.focus();
+                }}
+                className="flex h-8 w-8 items-center justify-center rounded-xl text-[#71717A] hover:text-white transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </motion.button>
+            )}
+
+            <motion.button
               type="button"
-              onClick={() => setSourceId('all')}
-              className={`min-h-[38px] rounded-xl px-3.5 text-xs font-medium transition-all whitespace-nowrap shrink-0 ${
-                sourceId === 'all'
-                  ? 'liquid-glass-accent text-white'
-                  : 'liquid-glass-subtle text-[#94A3B8] hover:text-white'
+              whileTap={{scale: 0.92}}
+              onClick={() => setSearchExpanded((v) => !v)}
+              aria-label={searchExpanded ? 'Hide search filters' : 'Show search filters'}
+              className={`relative flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-colors ${
+                searchExpanded || activeFilterCount > 0
+                  ? 'text-white bg-white/[0.09]'
+                  : 'text-[#A1A1AA] hover:text-white'
               }`}
             >
-              All Sources
-            </button>
-            {enabledExtensions.map((ext) => (
-              <button
-                key={ext.id}
-                type="button"
-                onClick={() => setSourceId(ext.id)}
-                className={`min-h-[38px] rounded-xl px-3.5 text-xs font-medium transition-all whitespace-nowrap shrink-0 ${
-                  sourceId === ext.id
-                    ? 'liquid-glass-accent text-white'
-                    : 'liquid-glass-subtle text-[#94A3B8] hover:text-white'
-                }`}
-              >
-                {ext.name}
-              </button>
-            ))}
+              {searchExpanded ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              )}
+              {activeFilterCount > 0 && (
+                <span className="font-mono text-[11px] font-semibold tabular-nums text-white">
+                  {activeFilterCount}
+                </span>
+              )}
+            </motion.button>
           </div>
-
-          {activeFilterCount > 0 && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="text-xs font-medium text-[#D4D4D8] hover:text-white hover:underline whitespace-nowrap shrink-0"
-            >
-              Clear filters
-            </button>
-          )}
         </div>
 
-        {/* Animated Liquid Glass Expandable Genre & Format Filter Panel */}
+        {/* Animated Liquid Glass Pop-Up Search & Filter Tray (appears only when search is tapped) */}
         <AnimatePresence initial={false}>
-          {showFilters && (
+          {searchExpanded && (
             <motion.div
-              initial={{opacity: 0, height: 0}}
-              animate={{opacity: 1, height: 'auto'}}
-              exit={{opacity: 0, height: 0}}
-              transition={{duration: 0.22, ease: EASE_FLOW}}
-              className="overflow-hidden"
+              key="discover-search-popup"
+              initial={{opacity: 0, y: -10, scale: 0.985, filter: 'blur(6px)'}}
+              animate={{opacity: 1, y: 0, scale: 1, filter: 'blur(0px)'}}
+              exit={{opacity: 0, y: -8, scale: 0.985, filter: 'blur(4px)'}}
+              transition={SPRING_PANEL}
+              className="origin-top"
             >
-              <div className="liquid-glass rounded-3xl p-4 sm:p-5 space-y-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-[#94A3B8] mr-1">Format:</span>
-                  {(
-                    [
-                      ['all', 'All Formats'],
-                      ['manhwa', 'Manhwa (Long Strip)'],
-                      ['manga', 'Manga (Paged)'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setFormat(val)}
-                      className={`min-h-[36px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-                        format === val
-                          ? 'bg-white text-black'
-                          : 'bg-white/[0.05] text-[#94A3B8] hover:text-white'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                <div>
-                  <p className="text-xs font-medium text-[#94A3B8] mb-2">Genres</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {ALL_GENRES.map((genre) => {
-                      const active = selectedGenres.includes(genre);
+              <div className="liquid-glass rounded-[26px] p-4 sm:p-5 space-y-4">
+                {/* 1. Sources Selector (smooth borderless glow, horizontal scroll on mobile) */}
+                <motion.div
+                  initial={{opacity: 0, y: 6}}
+                  animate={{opacity: 1, y: 0}}
+                  transition={{duration: 0.2, delay: 0.03, ease: EASE_FLOW}}
+                  className="space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium tracking-wide text-[#71717A]">
+                      Sources
+                    </span>
+                    {sourceId !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => setSourceId('all')}
+                        className="text-[11px] text-[#A1A1AA] hover:text-white transition-colors"
+                      >
+                        All sources
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+                    {[
+                      {id: 'all', name: 'All Sources'},
+                      ...enabledExtensions.map((ext) => ({id: ext.id, name: ext.name})),
+                    ].map((src) => {
+                      const active = sourceId === src.id;
                       return (
                         <button
-                          key={genre}
+                          key={src.id}
                           type="button"
-                          onClick={() => toggleGenre(genre)}
-                          className={`min-h-[36px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-                            active
-                              ? 'liquid-glass-accent text-white'
-                              : 'bg-white/[0.05] text-[#94A3B8] hover:text-white'
+                          onClick={() => setSourceId(src.id)}
+                          className={`relative min-h-[34px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                            active ? 'text-white font-semibold' : 'text-[#94A3B8] hover:text-white'
                           }`}
                         >
-                          {genre}
+                          {active && (
+                            <motion.span
+                              layoutId="discover-source-glow"
+                              transition={SPRING_GLOW}
+                              className="liquid-nav-lens-center inset-0 rounded-xl"
+                            />
+                          )}
+                          <span className="relative z-10">{src.name}</span>
                         </button>
                       );
                     })}
                   </div>
-                </div>
+                </motion.div>
+
+                {/* 2. Author Input & Format Switch */}
+                <motion.div
+                  initial={{opacity: 0, y: 6}}
+                  animate={{opacity: 1, y: 0}}
+                  transition={{duration: 0.22, delay: 0.06, ease: EASE_FLOW}}
+                  className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-center border-t border-white/[0.08] pt-3.5"
+                >
+                  <div className="relative flex items-center rounded-2xl bg-white/[0.04] border border-white/[0.08] px-3 focus-within:border-white/25 transition-colors">
+                    <UserIcon className="h-3.5 w-3.5 shrink-0 text-[#71717A]" />
+                    <input
+                      type="text"
+                      value={author}
+                      onChange={(e) => setAuthor(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') setSearchExpanded(false);
+                      }}
+                      placeholder="Filter by author..."
+                      className="min-h-[38px] flex-1 bg-transparent pl-2.5 pr-2 text-xs text-[#F5F7FA] placeholder-[#71717A] focus:outline-none min-w-0"
+                    />
+                    {author && (
+                      <button
+                        type="button"
+                        aria-label="Clear author filter"
+                        onClick={() => setAuthor('')}
+                        className="p-1 text-[#71717A] hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="inline-flex items-center rounded-2xl bg-white/[0.04] border border-white/[0.08] p-1">
+                    {(
+                      [
+                        ['all', 'All'],
+                        ['manhwa', 'Manhwa'],
+                        ['manga', 'Manga'],
+                      ] as const
+                    ).map(([val, label]) => {
+                      const active = format === val;
+                      return (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setFormat(val)}
+                          className={`relative flex-1 sm:flex-none min-h-[30px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                            active ? 'text-white font-semibold' : 'text-[#94A3B8] hover:text-white'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="discover-format-glow"
+                              transition={SPRING_GLOW}
+                              className="liquid-nav-lens-center inset-0 rounded-xl"
+                            />
+                          )}
+                          <span className="relative z-10">{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+
+                {/* 3. Genres */}
+                <motion.div
+                  initial={{opacity: 0, y: 6}}
+                  animate={{opacity: 1, y: 0}}
+                  transition={{duration: 0.24, delay: 0.09, ease: EASE_FLOW}}
+                  className="border-t border-white/[0.08] pt-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium tracking-wide text-[#71717A]">
+                      Genres
+                      {selectedGenres.length > 0 && (
+                        <span className="ml-1.5 font-mono text-[#D4D4D8] tabular-nums">
+                          · {selectedGenres.length}
+                        </span>
+                      )}
+                    </span>
+                    {selectedGenres.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGenres([])}
+                        className="text-[11px] text-[#A1A1AA] hover:text-white transition-colors"
+                      >
+                        Clear genres
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ALL_GENRES.map((genre) => {
+                      const active = selectedGenres.includes(genre);
+                      return (
+                        <motion.button
+                          key={genre}
+                          type="button"
+                          whileTap={{scale: 0.94}}
+                          onClick={() => toggleGenre(genre)}
+                          className={`min-h-[32px] rounded-xl px-2.5 text-xs font-medium transition-all whitespace-nowrap ${
+                            active
+                              ? 'bg-white/[0.15] text-white shadow-[0_0_16px_-4px_rgba(255,255,255,0.42)]'
+                              : 'bg-white/[0.04] text-[#94A3B8] hover:bg-white/[0.08] hover:text-white'
+                          }`}
+                        >
+                          {genre}
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+
+                {/* 4. Tray Footer: Reset & Done */}
+                <motion.div
+                  initial={{opacity: 0}}
+                  animate={{opacity: 1}}
+                  transition={{duration: 0.2, delay: 0.12}}
+                  className="flex items-center justify-between gap-2 border-t border-white/[0.08] pt-3"
+                >
+                  {hasAnyActiveCriteria ? (
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="text-xs font-medium text-[#A1A1AA] hover:text-white transition-colors"
+                    >
+                      Reset all
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-[#71717A]">
+                      Tap outside or press Done to browse
+                    </span>
+                  )}
+                  <motion.button
+                    type="button"
+                    whileTap={{scale: 0.95}}
+                    onClick={() => setSearchExpanded(false)}
+                    className="liquid-glass-accent min-h-[34px] rounded-xl px-4 text-xs font-semibold text-white"
+                  >
+                    Done
+                  </motion.button>
+                </motion.div>
               </div>
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
 
-      {/* Results Header + Title Language Switch (EN vs JP/KR) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-        <p className="text-xs text-[#94A3B8]">
-          {loading ? (
-            'Searching enabled sources...'
-          ) : (
-            <>
-              <span className="font-mono text-[#F5F7FA] tabular-nums">{results.length}</span> titles
-              {author.trim() ? ` · Author: ${author.trim()}` : ''}
-              {selectedGenres.length ? ` · ${selectedGenres.join(', ')}` : ''}
-            </>
-          )}
-        </p>
+        {/* Minimal Single-Line Results Meta & Quiet Controls */}
+        <div className="flex items-center justify-between gap-2 px-1 pt-0.5 text-xs">
+          <div className="flex items-center gap-2 min-w-0 truncate text-[#71717A]">
+            {loading ? (
+              <span>Searching...</span>
+            ) : (
+              <span className="truncate">
+                <span className="font-mono text-[#F5F7FA] tabular-nums">{results.length}</span>{' '}
+                titles
+                {activeSourceName ? ` · ${activeSourceName}` : ''}
+                {format !== 'all' ? ` · ${format === 'manhwa' ? 'Manhwa' : 'Manga'}` : ''}
+                {author.trim() ? ` · ${author.trim()}` : ''}
+                {selectedGenres.length ? ` · ${selectedGenres.join(', ')}` : ''}
+              </span>
+            )}
+            {activeFilterCount > 0 && !searchExpanded && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="shrink-0 text-[11px] font-medium text-[#D4D4D8] hover:text-white transition-colors"
+              >
+                Clear
+              </button>
+            )}
+          </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.preferEnglishTitles}
-            onClick={() =>
-              void updateSettings({preferEnglishTitles: !settings.preferEnglishTitles})
-            }
-            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-              settings.preferEnglishTitles
-                ? 'border-white/25 bg-white/12 text-white'
-                : 'liquid-glass-subtle text-[#D4D4D8] hover:text-white'
-            }`}
-          >
-            <Languages className="h-3.5 w-3.5" />
-            <span>{settings.preferEnglishTitles ? 'EN Titles' : 'JP · KR Titles'}</span>
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.preferEnglishTitles}
+              onClick={() =>
+                void updateSettings({preferEnglishTitles: !settings.preferEnglishTitles})
+              }
+              className="inline-flex min-h-[32px] items-center gap-1.5 text-xs font-medium text-[#A1A1AA] hover:text-white transition-colors whitespace-nowrap"
+            >
+              <Languages className="h-3.5 w-3.5" />
+              <span>{settings.preferEnglishTitles ? 'EN' : 'JP·KR'}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => void runSearch()}
-            aria-label="Refresh catalog"
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-xs text-[#94A3B8] hover:text-white transition-colors"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => void runSearch()}
+              aria-label="Refresh catalog"
+              className="inline-flex min-h-[32px] items-center gap-1.5 text-xs font-medium text-[#A1A1AA] hover:text-white transition-colors"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -386,7 +569,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-          {results.map((item) => {
+          {results.map((item, idx) => {
             const inLib = Boolean(library[item.id]);
             const sourceLabel =
               extensions.find((e) => e.id === item.sourceId)?.name || item.sourceId;
@@ -395,11 +578,25 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             return (
               <motion.div
                 key={`${item.sourceId}_${item.id}`}
-                whileHover={{y: -3}}
-                transition={{duration: 0.18, ease: EASE_FLOW}}
-                className="group flex flex-col"
+                initial={{opacity: 0, y: 12, scale: 0.96}}
+                animate={{
+                  opacity: 1,
+                  y: 0,
+                  scale: 1,
+                  transition: {
+                    type: 'spring',
+                    stiffness: 400,
+                    damping: 28,
+                    delay: Math.min(idx * 0.018, 0.22),
+                  },
+                }}
+                whileHover={{y: -5}}
+                whileTap={{scale: 0.965}}
+                transition={{type: 'spring', stiffness: 440, damping: 28}}
+                className="liquid-hover-group group flex flex-col"
               >
-                <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/22 transition-colors">
+                <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/24 transition-colors">
+                  <span aria-hidden="true" className="liquid-cover-sheen" />
                   <button
                     type="button"
                     onClick={() => onSelectSeries(item)}
@@ -408,7 +605,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     <CoverImage
                       src={item.coverUrl}
                       alt={displayTitle}
-                      className="h-full w-full transition-transform duration-300 group-hover:scale-[1.035]"
+                      className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.045]"
                     />
                   </button>
 
@@ -436,7 +633,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   onClick={() => onSelectSeries(item)}
                   className="mt-2.5 text-left"
                 >
-                  <h3 className="line-clamp-1 text-sm font-semibold text-[#F4F4F5] group-hover:text-white transition-colors">
+                  <h3 className="liquid-hover-glow line-clamp-1 text-sm font-semibold text-[#F4F4F5] transition-colors">
                     {displayTitle}
                   </h3>
                   <p className="mt-0.5 line-clamp-1 text-xs text-[#94A3B8]">

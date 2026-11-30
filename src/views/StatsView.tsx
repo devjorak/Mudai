@@ -560,7 +560,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   {showProfileDetails ? profile.displayName : 'Private Reader'}
                 </h2>
                 {showProfileDetails && profile.username ? (
-                  <span className="font-mono text-xs font-medium text-[#D4D4D8]">
+                  <span className="font-mono text-xs font-semibold liquid-text-shimmer-silver">
                     @{profile.username}
                   </span>
                 ) : showProfileDetails ? (
@@ -585,9 +585,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   </span>
                 )}
                 {(profile.isAdFree || profile.cookieSupporter) && (
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-amber-300">
-                    <Cookie className="h-3.5 w-3.5 text-amber-400" />
-                    Cookie Supporter
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold">
+                    <Cookie className="h-3.5 w-3.5 text-amber-400 liquid-icon-glow-gold" />
+                    <span className="liquid-text-shimmer-gold">Cookie Supporter</span>
                   </span>
                 )}
               </div>
@@ -668,10 +668,12 @@ export const StatsView: React.FC<StatsViewProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenShop('buy')}
-                className="liquid-glass-subtle inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border-amber-400/25 px-3.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/10 transition-colors whitespace-nowrap"
+                className="liquid-glass-subtle inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border-amber-400/25 px-3.5 text-xs font-semibold hover:bg-amber-400/10 transition-colors whitespace-nowrap"
               >
-                <Cookie className="h-3.5 w-3.5 text-amber-400" />
-                <span>Cookie</span>
+                <Cookie className="h-3.5 w-3.5 text-amber-400 liquid-icon-glow-gold" />
+                <span className="liquid-text-shimmer-gold">
+                  {profile.isAdFree || profile.cookieSupporter ? 'Cookie Supporter' : 'Cookie'}
+                </span>
               </button>
             )}
             {onOpenSettings && (
@@ -973,28 +975,72 @@ export const StatsView: React.FC<StatsViewProps> = ({
             const flame = getStreakFlameTier(metrics.streak);
             return (
               <section aria-label="Reading KPIs" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="liquid-glass border-white/22 bg-gradient-to-br from-white/[0.09] via-white/[0.03] to-transparent rounded-2xl p-4 sm:p-5">
+                <motion.div
+                  initial={{opacity: 0, y: 10, scale: 0.97}}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                    transition: {type: 'spring', stiffness: 380, damping: 28, delay: 0.02},
+                  }}
+                  whileHover={{y: -3}}
+                  transition={{type: 'spring', stiffness: 440, damping: 28}}
+                  className="liquid-hover-group liquid-glass-interactive border-white/22 bg-gradient-to-br from-white/[0.09] via-white/[0.03] to-transparent rounded-2xl p-4 sm:p-5"
+                >
                   <p className="text-xs text-[#E4E4E7]">Time Reading</p>
-                  <p className="mt-2 font-mono text-xl sm:text-2xl font-semibold text-[#F4F4F5] tabular-nums leading-snug">
+                  <p className="liquid-hover-glow mt-2 font-mono text-xl sm:text-2xl font-semibold text-[#F4F4F5] tabular-nums leading-snug">
                     {formatReadingDuration(metrics.totalSeconds)}
                   </p>
-                </div>
+                </motion.div>
 
-                <div className="liquid-glass rounded-2xl p-4 sm:p-5">
+                <motion.div
+                  initial={{opacity: 0, y: 10, scale: 0.97}}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                    transition: {type: 'spring', stiffness: 380, damping: 28, delay: 0.05},
+                  }}
+                  whileHover={{y: -3}}
+                  transition={{type: 'spring', stiffness: 440, damping: 28}}
+                  className="liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5"
+                >
                   <p className="text-xs text-[#A1A1AA]">Chapters Read</p>
-                  <p className="mt-2 font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums">
+                  <p className="liquid-hover-glow mt-2 font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums">
                     {metrics.totalChapters}
                   </p>
-                </div>
+                </motion.div>
 
-                <div className="liquid-glass rounded-2xl p-4 sm:p-5">
+                <motion.div
+                  initial={{opacity: 0, y: 10, scale: 0.97}}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                    transition: {type: 'spring', stiffness: 380, damping: 28, delay: 0.08},
+                  }}
+                  whileHover={{y: -3}}
+                  transition={{type: 'spring', stiffness: 440, damping: 28}}
+                  className="liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5"
+                >
                   <p className="text-xs text-[#A1A1AA]">Mean Score</p>
-                  <p className="mt-2 font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums">
+                  <p className="liquid-hover-glow mt-2 font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums">
                     {metrics.meanScore}
                   </p>
-                </div>
+                </motion.div>
 
-                <div className={`liquid-glass rounded-2xl p-4 sm:p-5 ${flame.cardTint}`}>
+                <motion.div
+                  initial={{opacity: 0, y: 10, scale: 0.97}}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                    transition: {type: 'spring', stiffness: 380, damping: 28, delay: 0.11},
+                  }}
+                  whileHover={{y: -3}}
+                  transition={{type: 'spring', stiffness: 440, damping: 28}}
+                  className={`liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5 ${flame.cardTint}`}
+                >
                   <div className="flex items-center justify-between gap-1.5">
                     <p className="text-xs text-[#A1A1AA]">Day Streak</p>
                     <span className="font-mono text-[10px] text-[#71717A]">{flame.label}</span>
@@ -1006,14 +1052,18 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       }`}
                       style={{filter: flame.glowStyle}}
                     />
-                    <p className="font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums">
+                    <p
+                      className={`${
+                        metrics.streak > 0 ? 'liquid-hover-glow-gold' : 'liquid-hover-glow'
+                      } font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums`}
+                    >
                       {metrics.streak} {metrics.streak === 1 ? 'day' : 'days'}
                     </p>
                   </div>
                   <p className="mt-1 font-mono text-[10px] text-[#71717A] truncate">
                     {flame.nextMilestone}
                   </p>
-                </div>
+                </motion.div>
               </section>
             );
           })()}
@@ -1044,7 +1094,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 {leaderboard.map((row) => (
                   <div
                     key={row.seriesId}
-                    className="flex items-center gap-3.5 py-3.5 first:pt-1 last:pb-1"
+                    className="liquid-hover-group flex items-center gap-3.5 py-3.5 first:pt-1 last:pb-1"
                   >
                     {/* Rank Number */}
                     <span
@@ -1082,11 +1132,11 @@ export const StatsView: React.FC<StatsViewProps> = ({
                           onClick={() => {
                             if (row.libraryItem) onSelectSeries(libraryItemToSeries(row.libraryItem));
                           }}
-                          className="truncate text-left text-sm font-semibold text-[#F4F4F5] hover:text-white transition-colors"
+                          className="liquid-hover-glow truncate text-left text-sm font-semibold text-[#F4F4F5] transition-colors"
                         >
                           {row.displayTitle}
                         </button>
-                        <span className="shrink-0 font-mono text-xs sm:text-sm font-semibold text-[#F4F4F5] tabular-nums">
+                        <span className="liquid-hover-glow shrink-0 font-mono text-xs sm:text-sm font-semibold text-[#F4F4F5] tabular-nums">
                           {formatReadingDuration(row.secondsSpent)}
                         </span>
                       </div>
@@ -1259,7 +1309,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 return (
                   <div
                     key={item.seriesId}
-                    className="flex items-center justify-between gap-3 py-3"
+                    className="liquid-hover-group flex items-center justify-between gap-3 py-3"
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <button
@@ -1278,7 +1328,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectSeries(seriesObj)}
-                          className="truncate block max-w-full text-left text-sm font-semibold text-[#F4F4F5] hover:text-white"
+                          className="liquid-hover-glow truncate block max-w-full text-left text-sm font-semibold text-[#F4F4F5]"
                         >
                           {getDisplayTitle(item, settings.preferEnglishTitles)}
                         </button>

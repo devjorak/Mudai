@@ -11,7 +11,7 @@ export interface ShopProduct {
   title: string;
   subtitle: string;
   grantsAdFree: boolean;
-  priceMultiplier: number; // Base price ₱340 PHP / localized USD, EUR, etc.
+  priceMultiplier: number; // Base price ₱128 PHP / localized USD, EUR, etc.
   badge?: string;
 }
 

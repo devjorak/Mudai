@@ -134,18 +134,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       {/* Dominant Focal Anchor: Continue Reading */}
       {continueItem && (
         <section aria-label="Continue reading">
-          <div className="liquid-glass relative overflow-hidden rounded-3xl p-5 sm:p-7">
+          <div className="liquid-hover-group liquid-glass relative overflow-hidden rounded-3xl p-5 sm:p-7">
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-[136px_1fr] sm:items-center">
               <button
                 type="button"
                 onClick={() => onSelectSeries(libraryItemToSeries(continueItem))}
-                className="mx-auto sm:mx-0 block w-32 sm:w-[136px] shrink-0 text-left group"
+                className="relative mx-auto sm:mx-0 block w-32 sm:w-[136px] shrink-0 overflow-hidden rounded-2xl text-left group"
               >
+                <span aria-hidden="true" className="liquid-cover-sheen" />
                 <CoverImage
                   src={continueItem.coverUrl}
                   alt={getDisplayTitle(continueItem, settings.preferEnglishTitles)}
                   priority
-                  className="aspect-[3/4] w-full rounded-2xl border border-white/10 group-hover:opacity-95 transition-opacity"
+                  className="aspect-[3/4] w-full rounded-2xl border border-white/10 transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                 />
               </button>
 
@@ -153,7 +154,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <p className="text-xs font-medium text-[#A1A1AA]">
                   Continue reading · {continueItem.format === 'manhwa' ? 'Long Strip' : 'Manga'}
                 </p>
-                <h2 className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#F5F7FA]">
+                <h2 className="liquid-hover-glow mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#F5F7FA]">
                   {getDisplayTitle(continueItem, settings.preferEnglishTitles)}
                 </h2>
                 <p className="mt-1 text-sm text-[#94A3B8]">
@@ -226,29 +227,37 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       {/* Shelf Filters + Local Filter Search & Sort */}
       <section aria-label="Library shelves" className="space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-1">
             {filterTabs.map((tab) => {
               const active = activeFilter === tab.id;
               return (
-                <button
+                <motion.button
                   key={tab.id}
                   type="button"
+                  whileTap={{scale: 0.96}}
                   onClick={() => setActiveFilter(tab.id)}
-                  className={`min-h-[40px] rounded-xl px-3.5 text-xs font-medium transition-all whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'liquid-glass-accent text-white'
-                      : 'liquid-glass-subtle text-[#94A3B8] hover:text-white'
+                  className={`relative min-h-[38px] rounded-xl px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    active ? 'text-white font-semibold' : 'text-[#94A3B8] hover:text-white'
                   }`}
                 >
-                  {tab.label}{' '}
-                  <span
-                    className={`ml-1 font-mono tabular-nums ${
-                      active ? 'text-white/85' : 'text-[#64748B]'
-                    }`}
-                  >
-                    {tab.count}
+                  {active && (
+                    <motion.span
+                      layoutId="library-shelf-glow"
+                      transition={{type: 'spring', stiffness: 420, damping: 32, mass: 0.78}}
+                      className="liquid-nav-lens-center inset-0 rounded-xl"
+                    />
+                  )}
+                  <span className="relative z-10 inline-flex items-center">
+                    {tab.label}
+                    <span
+                      className={`ml-1.5 font-mono tabular-nums ${
+                        active ? 'text-white/85' : 'text-[#64748B]'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
                   </span>
-                </button>
+                </motion.button>
               );
             })}
           </div>
@@ -317,7 +326,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-            {filteredItems.map((item) => {
+            {filteredItems.map((item, idx) => {
               const unread = Math.max(0, item.totalChapters - item.readChapterIds.length);
               const isOffline = downloadedSeriesIds.has(item.seriesId);
               const progressPct =
@@ -329,17 +338,30 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <motion.button
                   key={item.seriesId}
                   type="button"
-                  whileHover={{y: -3}}
-                  whileTap={{scale: 0.98}}
-                  transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
+                  initial={{opacity: 0, y: 12, scale: 0.96}}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                    transition: {
+                      type: 'spring',
+                      stiffness: 400,
+                      damping: 28,
+                      delay: Math.min(idx * 0.018, 0.22),
+                    },
+                  }}
+                  whileHover={{y: -5}}
+                  whileTap={{scale: 0.965}}
+                  transition={{type: 'spring', stiffness: 440, damping: 28}}
                   onClick={() => onSelectSeries(libraryItemToSeries(item))}
-                  className="group flex flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-2xl"
+                  className="liquid-hover-group group flex flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-2xl"
                 >
                   <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/24 transition-colors">
+                    <span aria-hidden="true" className="liquid-cover-sheen" />
                     <CoverImage
                       src={item.coverUrl}
                       alt={getDisplayTitle(item, settings.preferEnglishTitles)}
-                      className="h-full w-full transition-transform duration-300 group-hover:scale-[1.035]"
+                      className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.045]"
                     />
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
 
@@ -381,7 +403,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </div>
                   </div>
 
-                  <h3 className="mt-2.5 line-clamp-1 text-sm font-semibold text-[#F4F4F5] group-hover:text-white transition-colors">
+                  <h3 className="liquid-hover-glow mt-2.5 line-clamp-1 text-sm font-semibold text-[#F4F4F5] transition-colors">
                     {getDisplayTitle(item, settings.preferEnglishTitles)}
                   </h3>
                   <p className="mt-0.5 line-clamp-1 text-xs text-[#A1A1AA]">

@@ -53,7 +53,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({onDone}) => {
           />
         </div>
 
-        <h1 className="mt-5 text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">
+        <h1 className="mt-5 text-2xl sm:text-3xl font-bold tracking-tight liquid-text-shimmer-silver">
           Mudai
         </h1>
       </div>

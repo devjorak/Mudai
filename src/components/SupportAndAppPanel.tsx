@@ -105,7 +105,7 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold text-[#F4F4F5] flex items-center gap-2">
-              <Cookie className="h-4 w-4 text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.5)]" />
+              <Cookie className="h-4 w-4 text-amber-400 liquid-icon-glow-gold" />
               <span>Support Mudai</span>
             </h3>
             <p className="mt-0.5 text-xs text-[#A1A1AA]">
@@ -114,9 +114,9 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
             </p>
           </div>
           {isSupporter && (
-            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-amber-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              Cookie Supporter
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold">
+              <Sparkles className="h-3.5 w-3.5 text-amber-300 liquid-icon-glow-gold" />
+              <span className="liquid-text-shimmer-gold">Cookie Supporter</span>
             </span>
           )}
         </div>
@@ -127,7 +127,11 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-semibold text-[#F4F4F5]">Reader Account Tier</p>
-                <span className="font-mono text-xs font-semibold text-[#D4D4D8] tabular-nums">
+                <span
+                  className={`font-mono text-xs font-semibold tabular-nums ${
+                    isSupporter ? 'liquid-text-shimmer-gold' : 'text-[#D4D4D8]'
+                  }`}
+                >
                   {isSupporter ? 'Cookie Supporter' : isGuest ? 'Guest' : 'Signed In'}
                 </span>
               </div>
@@ -151,14 +155,14 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
             )}
           </div>
 
-          {/* Warm Colorful Buy Me a Cookie Card (₱340 PHP / Auto-localized USD, EUR, etc.) */}
+          {/* Warm Colorful Buy Me a Cookie Card (₱128 PHP / Auto-localized USD, EUR, etc.) */}
           <div className="liquid-cookie-card rounded-2xl p-4 flex flex-col justify-between gap-4">
             <div className="space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-sm font-bold text-[#FEF3C7] flex items-center gap-1.5">
-                    <Cookie className="h-4 w-4 text-amber-400" />
-                    <span>Buy Me a Cookie</span>
+                  <p className="text-sm font-bold flex items-center gap-1.5">
+                    <Cookie className="h-4 w-4 text-amber-400 liquid-icon-glow-gold" />
+                    <span className="liquid-text-shimmer-gold">Buy Me a Cookie</span>
                   </p>
                   <p className="text-[11px] text-amber-200/75">
                     {currency.region} · Auto-converted currency
@@ -183,7 +187,7 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
               </div>
 
               <div className="flex items-baseline gap-2">
-                <span className="font-mono text-2xl font-bold text-[#FEF3C7] tabular-nums">
+                <span className="font-mono text-2xl font-bold tabular-nums liquid-text-shimmer-gold">
                   {currency.formatted}
                 </span>
                 <span className="font-mono text-xs text-amber-200/70">
@@ -203,10 +207,10 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => (onOpenShop ? onOpenShop('buy') : setCookieModalOpen(true))}
-                  className="liquid-glass-subtle min-h-[40px] w-full rounded-xl border-amber-400/35 bg-amber-400/15 px-3.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/20 transition-colors inline-flex items-center justify-center gap-2"
+                  className="liquid-glass-subtle min-h-[40px] w-full rounded-xl border-amber-400/35 bg-amber-400/15 px-3.5 text-xs font-semibold hover:bg-amber-400/20 transition-colors inline-flex items-center justify-center gap-2"
                 >
-                  <Check className="h-3.5 w-3.5" />
-                  <span>Cookie Supporter · Active</span>
+                  <Check className="h-3.5 w-3.5 text-amber-300 liquid-icon-glow-gold" />
+                  <span className="liquid-text-shimmer-gold">Cookie Supporter · Active</span>
                 </button>
               ) : (
                 <>
@@ -328,8 +332,8 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Cookie className="h-5 w-5 text-amber-400" />
-                  <h3 className="text-base font-semibold text-[#FEF3C7]">Golden Cookie</h3>
+                  <Cookie className="h-5 w-5 text-amber-400 liquid-icon-glow-gold" />
+                  <h3 className="text-base font-semibold liquid-text-shimmer-gold">Golden Cookie</h3>
                 </div>
                 <button
                   type="button"

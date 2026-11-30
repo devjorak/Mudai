@@ -32,6 +32,7 @@ import {
   subscribeGlobalChat,
   type DailyChatQuota,
 } from '../services/chatService';
+import {triggerFeedback} from '../services/feedbackService';
 import {USERNAME_MAX_LENGTH} from '../services/supportService';
 import type {DmMessage, DmThread, GlobalChatMessage} from '../types/reader';
 
@@ -92,11 +93,18 @@ export const ReaderChatDrawer: React.FC<ReaderChatDrawerProps> = ({
   const canChat = Boolean(user && profile.username);
   const friendUidSet = useMemo(() => new Set(friends.map((f) => f.friendUid)), [friends]);
 
-  // Refresh daily quota whenever drawer opens
+  const drawerMountedRef = useRef(false);
+
+  // Refresh daily quota & trigger soft liquid pop audio when drawer opens/closes
   useEffect(() => {
     if (open) {
       setDailyQuota(getDailyChatQuota());
     }
+    if (!drawerMountedRef.current) {
+      drawerMountedRef.current = true;
+      return;
+    }
+    triggerFeedback(open ? 'suckOpen' : 'suckClose');
   }, [open]);
 
   // Attach Global Chat real-time listener ONLY when drawer is open, user is authenticated, AND on Global tab
@@ -536,7 +544,7 @@ export const ReaderChatDrawer: React.FC<ReaderChatDrawerProps> = ({
                       >
                         <div className="flex items-center gap-1.5 px-1 mb-1">
                           {isMine ? (
-                            <span className="font-mono text-[11px] font-semibold text-[#E4E4E7]">
+                            <span className="font-mono text-[11px] font-semibold liquid-text-shimmer-silver">
                               @{msg.username}
                             </span>
                           ) : (
@@ -545,7 +553,7 @@ export const ReaderChatDrawer: React.FC<ReaderChatDrawerProps> = ({
                                 type="button"
                                 onClick={() => openDirectMessageWith(msg.senderId, msg.username)}
                                 title={`Start private 1-on-1 DM with @${msg.username}`}
-                                className="font-mono text-[11px] font-semibold text-[#D4D4D8] hover:text-white underline-offset-2 hover:underline transition-colors"
+                                className="font-mono text-[11px] font-semibold liquid-text-shimmer-silver underline-offset-2 hover:underline transition-colors"
                               >
                                 @{msg.username}
                               </button>
@@ -565,10 +573,10 @@ export const ReaderChatDrawer: React.FC<ReaderChatDrawerProps> = ({
                           {msg.isAdFree && (
                             <span
                               title="Cookie Supporter"
-                              className="inline-flex items-center gap-0.5 font-mono text-[9px] text-amber-300"
+                              className="inline-flex items-center gap-0.5 font-mono text-[9px] font-semibold"
                             >
-                              <Cookie className="h-2.5 w-2.5" />
-                              Cookie
+                              <Cookie className="h-2.5 w-2.5 text-amber-400 liquid-icon-glow-gold" />
+                              <span className="liquid-text-shimmer-gold">Cookie</span>
                             </span>
                           )}
                           <span className="font-mono text-[10px] text-[#71717A] tabular-nums">

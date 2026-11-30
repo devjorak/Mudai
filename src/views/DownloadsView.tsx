@@ -300,7 +300,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
             return (
               <article
                 key={group.seriesId}
-                className="liquid-glass overflow-hidden rounded-3xl"
+                className="liquid-hover-group liquid-glass overflow-hidden rounded-3xl"
               >
                 <div className="p-4 sm:p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-4 min-w-0">
@@ -309,7 +309,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
                     </div>
 
                     <div className="min-w-0">
-                      <h3 className="truncate text-base font-semibold text-[#F5F7FA]">
+                      <h3 className="liquid-hover-glow truncate text-base font-semibold text-[#F5F7FA]">
                         {displayTitle}
                       </h3>
                       {secondaryTitle && (

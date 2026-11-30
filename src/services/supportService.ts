@@ -75,15 +75,15 @@ export interface CookieCurrencyOption {
 }
 
 export const COOKIE_CURRENCIES: Record<CookieCurrencyCode, CookieCurrencyOption> = {
-  PHP: {code: 'PHP', symbol: '₱', amount: '340', numericAmount: 340, formatted: '₱340', region: 'Philippines'},
-  USD: {code: 'USD', symbol: '$', amount: '5.99', numericAmount: 5.99, formatted: '$5.99', region: 'United States'},
-  EUR: {code: 'EUR', symbol: '€', amount: '5.49', numericAmount: 5.49, formatted: '€5.49', region: 'Europe'},
-  GBP: {code: 'GBP', symbol: '£', amount: '4.99', numericAmount: 4.99, formatted: '£4.99', region: 'United Kingdom'},
-  CAD: {code: 'CAD', symbol: 'C$', amount: '8.29', numericAmount: 8.29, formatted: 'C$8.29', region: 'Canada'},
-  AUD: {code: 'AUD', symbol: 'A$', amount: '8.99', numericAmount: 8.99, formatted: 'A$8.99', region: 'Australia'},
-  SGD: {code: 'SGD', symbol: 'S$', amount: '7.99', numericAmount: 7.99, formatted: 'S$7.99', region: 'Singapore'},
-  JPY: {code: 'JPY', symbol: '¥', amount: '890', numericAmount: 890, formatted: '¥890', region: 'Japan'},
-  KRW: {code: 'KRW', symbol: '₩', amount: '8,200', numericAmount: 8200, formatted: '₩8,200', region: 'South Korea'},
+  PHP: {code: 'PHP', symbol: '₱', amount: '128', numericAmount: 128, formatted: '₱128', region: 'Philippines'},
+  USD: {code: 'USD', symbol: '$', amount: '2.25', numericAmount: 2.25, formatted: '$2.25', region: 'United States'},
+  EUR: {code: 'EUR', symbol: '€', amount: '2.09', numericAmount: 2.09, formatted: '€2.09', region: 'Europe'},
+  GBP: {code: 'GBP', symbol: '£', amount: '1.79', numericAmount: 1.79, formatted: '£1.79', region: 'United Kingdom'},
+  CAD: {code: 'CAD', symbol: 'C$', amount: '3.10', numericAmount: 3.1, formatted: 'C$3.10', region: 'Canada'},
+  AUD: {code: 'AUD', symbol: 'A$', amount: '3.45', numericAmount: 3.45, formatted: 'A$3.45', region: 'Australia'},
+  SGD: {code: 'SGD', symbol: 'S$', amount: '2.99', numericAmount: 2.99, formatted: 'S$2.99', region: 'Singapore'},
+  JPY: {code: 'JPY', symbol: '¥', amount: '340', numericAmount: 340, formatted: '¥340', region: 'Japan'},
+  KRW: {code: 'KRW', symbol: '₩', amount: '3,100', numericAmount: 3100, formatted: '₩3,100', region: 'South Korea'},
 };
 
 export const COOKIE_CURRENCY_LIST: CookieCurrencyOption[] = Object.values(COOKIE_CURRENCIES);

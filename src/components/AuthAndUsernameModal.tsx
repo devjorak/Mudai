@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {AnimatePresence, motion} from 'motion/react';
 import {
   ArrowRight,
@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import {useApp} from '../context/AppContext';
+import {createMacAppMotion, MAC_BACKDROP_TRANSITION} from '../services/macMotion';
 import {
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
@@ -240,6 +241,8 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
     }
   };
 
+  const macMotion = useMemo(() => createMacAppMotion(0.78), [open]);
+
   return (
     <AnimatePresence>
       {open && (
@@ -247,18 +250,16 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
           initial={{opacity: 0}}
           animate={{opacity: 1}}
           exit={{opacity: 0}}
+          transition={MAC_BACKDROP_TRANSITION}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/82 backdrop-blur-lg p-4"
           onClick={() => {
             if (!isOnboardingStep || profile.username) onClose();
           }}
         >
           <motion.div
-            initial={{opacity: 0, y: 24, scale: 0.96}}
-            animate={{opacity: 1, y: 0, scale: 1}}
-            exit={{opacity: 0, y: 18, scale: 0.96}}
-            transition={{type: 'spring', stiffness: 420, damping: 34}}
+            {...macMotion}
             onClick={(e) => e.stopPropagation()}
-            className="liquid-glass-modal w-full max-w-md rounded-3xl p-6 space-y-5 max-h-[92vh] overflow-y-auto"
+            className="liquid-glass-modal w-full max-w-md rounded-3xl p-6 space-y-5 max-h-[92vh] overflow-y-auto will-change-transform"
           >
             {/* Brand + Header */}
             <div className="flex items-start justify-between gap-3">

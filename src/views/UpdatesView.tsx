@@ -121,7 +121,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease}) => {
             {updates.map((rel) => (
               <div
                 key={rel.id}
-                className="flex min-h-[76px] items-center justify-between gap-4 py-3.5"
+                className="liquid-hover-group flex min-h-[76px] items-center justify-between gap-4 py-3.5"
               >
                 <div className="flex min-w-0 items-center gap-3.5">
                   <CoverImage
@@ -131,7 +131,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease}) => {
                   />
                   <div className="min-w-0">
                     <p
-                      className={`truncate text-sm font-semibold ${
+                      className={`liquid-hover-glow truncate text-sm font-semibold ${
                         rel.seen ? 'text-[#94A3B8]' : 'text-[#F5F7FA]'
                       }`}
                     >
@@ -191,10 +191,10 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease}) => {
               return (
                 <div
                   key={item.seriesId}
-                  className="liquid-glass-interactive flex items-center justify-between gap-3 rounded-2xl px-4 py-3"
+                  className="liquid-hover-group liquid-glass-interactive flex items-center justify-between gap-3 rounded-2xl px-4 py-3"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-[#F5F7FA]">
+                    <p className="liquid-hover-glow truncate text-sm font-medium text-[#F5F7FA]">
                       {getDisplayTitle(item, settings.preferEnglishTitles)}
                     </p>
                     <p className="text-xs text-[#64748B]">

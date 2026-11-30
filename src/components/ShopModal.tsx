@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {AnimatePresence, motion} from 'motion/react';
 import {
   AlertCircle,
@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import {useApp} from '../context/AppContext';
+import {createMacAppMotion, MAC_BACKDROP_TRANSITION} from '../services/macMotion';
 import {SHOP_PRODUCTS, getFormattedProductPrice, type ShopProduct} from '../services/shopBillingService';
 import {
   COOKIE_CURRENCIES,
@@ -30,7 +31,6 @@ interface ShopModalProps {
   initialTab?: 'buy' | 'redeem';
 }
 
-const SPRING_MODAL = {type: 'spring' as const, stiffness: 380, damping: 32, mass: 0.82};
 const SPRING_SEGMENT = {type: 'spring' as const, stiffness: 420, damping: 32, mass: 0.78};
 const EASE_IOS = [0.22, 1, 0.36, 1] as const;
 
@@ -90,6 +90,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     }
   };
 
+  const macMotion = useMemo(() => createMacAppMotion(0.76), [open]);
+
   return (
     <AnimatePresence>
       {open && (
@@ -97,24 +99,21 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           initial={{opacity: 0}}
           animate={{opacity: 1}}
           exit={{opacity: 0}}
-          transition={{duration: 0.2, ease: EASE_IOS}}
+          transition={MAC_BACKDROP_TRANSITION}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/78 backdrop-blur-md p-4"
           onClick={onClose}
         >
           <motion.div
-            initial={{opacity: 0, y: 28, scale: 0.94}}
-            animate={{opacity: 1, y: 0, scale: 1}}
-            exit={{opacity: 0, y: 20, scale: 0.95}}
-            transition={SPRING_MODAL}
+            {...macMotion}
             onClick={(e) => e.stopPropagation()}
-            className="liquid-glass-modal w-full max-w-md rounded-[28px] p-6 space-y-5 max-h-[90vh] overflow-y-auto"
+            className="liquid-glass-modal w-full max-w-md rounded-[28px] p-6 space-y-5 max-h-[90vh] overflow-y-auto will-change-transform"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold tracking-tight text-[#FEF3C7] flex items-center gap-2">
-                  <Cookie className="h-5 w-5 text-amber-400 drop-shadow-[0_0_10px_rgba(251,191,36,0.55)]" />
-                  <span>Mudai Shop</span>
+                <h2 className="text-lg font-bold tracking-tight flex items-center gap-2">
+                  <Cookie className="h-5 w-5 text-amber-400 liquid-icon-glow-gold" />
+                  <span className="liquid-text-shimmer-gold">Mudai Shop</span>
                 </h2>
                 <p className="mt-0.5 text-xs text-[#A1A1AA]">
                   Buy a Golden Cookie on Ko-fi or redeem your emailed activation code.
@@ -220,7 +219,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         <Cookie className="h-4 w-4" />
                       </span>
                       <div>
-                        <p className="text-sm font-bold text-[#FEF3C7]">Golden Cookie Pass</p>
+                        <p className="text-sm font-bold liquid-text-shimmer-gold">Golden Cookie Pass</p>
                         <p className="text-[11px] text-amber-200/75">
                           {currency.region} · Auto-localized display
                         </p>
@@ -228,15 +227,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     </div>
 
                     {isAdFree && (
-                      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-amber-200">
-                        <Check className="h-3.5 w-3.5 text-amber-300" />
-                        Active
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold">
+                        <Check className="h-3.5 w-3.5 text-amber-300 liquid-icon-glow-gold" />
+                        <span className="liquid-text-shimmer-gold">Active</span>
                       </span>
                     )}
                   </div>
 
                   <div className="flex items-baseline gap-2">
-                    <span className="font-mono text-3xl font-bold text-[#FEF3C7] tabular-nums drop-shadow-[0_0_14px_rgba(251,191,36,0.28)]">
+                    <span className="font-mono text-3xl font-bold tabular-nums liquid-text-shimmer-gold">
                       {priceLabel}
                     </span>
                     <span className="font-mono text-xs text-amber-200/70">
@@ -316,9 +315,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   className="liquid-glass-subtle rounded-2xl p-5 space-y-4 border-amber-400/20"
                 >
                   <div className="space-y-1">
-                    <h3 className="text-sm font-bold text-[#FEF3C7] flex items-center gap-2">
-                      <KeyRound className="h-4 w-4 text-amber-300" />
-                      <span>Redeem Golden Cookie Code</span>
+                    <h3 className="text-sm font-bold flex items-center gap-2">
+                      <KeyRound className="h-4 w-4 text-amber-300 liquid-icon-glow-gold" />
+                      <span className="liquid-text-shimmer-gold">Redeem Golden Cookie Code</span>
                     </h3>
                     <p className="text-xs text-[#A1A1AA] leading-relaxed">
                       Open the email from{' '}
@@ -329,9 +328,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
                   {isAdFree ? (
                     <div className="liquid-cookie-card rounded-2xl p-4 space-y-2">
-                      <div className="flex items-center gap-2 text-sm font-bold text-[#FEF3C7]">
-                        <Cookie className="h-4 w-4 text-amber-300" />
-                        <span>Golden Cookie Active</span>
+                      <div className="flex items-center gap-2 text-sm font-bold">
+                        <Cookie className="h-4 w-4 text-amber-300 liquid-icon-glow-gold" />
+                        <span className="liquid-text-shimmer-gold">Golden Cookie Active</span>
                       </div>
                       <p className="text-xs text-amber-100/80 leading-relaxed">
                         Thank you for supporting Mudai! Your Golden Cookie pass is linked to your
