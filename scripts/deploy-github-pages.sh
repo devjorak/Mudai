@@ -10,7 +10,7 @@ REPO_URL="${1:-https://github.com/devjorak/mudai.git}"
 BRANCH="main"
 
 echo "1/5 Installing dependencies..."
-npm install
+npm install --no-audit --no-fund --legacy-peer-deps
 
 echo "2/5 Building Mudai PWA + syncing Android Studio offline assets..."
 npm run build

@@ -45,7 +45,17 @@ export default defineConfig(({command}) => {
             fs.rmSync(previewAttachmentsDir, {recursive: true, force: true});
           }
 
-          // 4. Mirror dist/ into android/app/src/main/assets/www/ so Android Studio builds a 100% standalone APK
+          // 4. Mirror dist/ into docs/ so GitHub Pages branch deployment (main -> /docs) also works immediately
+          const docsDir = path.resolve(rootDir, 'docs');
+          fs.rmSync(docsDir, {recursive: true, force: true});
+          fs.mkdirSync(docsDir, {recursive: true});
+          fs.cpSync(distDir, docsDir, {
+            recursive: true,
+            force: true,
+            filter: (src) => !src.includes(`${path.sep}aistudio`),
+          });
+
+          // 5. Mirror dist/ into android/app/src/main/assets/www/ so Android Studio builds a 100% standalone APK
           const androidMainDir = path.resolve(rootDir, 'android/app/src/main');
           if (fs.existsSync(androidMainDir)) {
             const androidWwwDir = path.join(androidMainDir, 'assets/www');
