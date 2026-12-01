@@ -6,12 +6,14 @@ import {
   AtSign,
   Check,
   Clock,
+  Copy,
   KeyRound,
   Mail,
   ShieldCheck,
   UserCheck,
   X,
 } from 'lucide-react';
+import {LiquidSegmentedControl} from './LiquidControls';
 import {useApp} from '../context/AppContext';
 import {createMacAppMotion, MAC_BACKDROP_TRANSITION} from '../services/macMotion';
 import {
@@ -70,7 +72,9 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
     userProfileLoaded,
     profile,
     authProviderNotice,
+    unauthorizedDomain,
     dismissAuthProviderNotice,
+    dismissUnauthorizedDomain,
     signInWithEmail,
     signUpWithEmail,
     signInAsGuest,
@@ -85,6 +89,7 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [copiedDomain, setCopiedDomain] = useState(false);
 
   // Onboarding / Profile Setup fields (Display Name + Unique @username)
   const [onboardingDisplayName, setOnboardingDisplayName] = useState('');
@@ -195,6 +200,8 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
       const res = await signInAsGuest();
       if (!res.ok) {
         setAuthError(res.message);
+      } else if (res.localOnly) {
+        onClose();
       }
     } finally {
       setAuthBusy(false);
@@ -205,7 +212,10 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
     setAuthError('');
     setAuthBusy(true);
     try {
-      await signInWithGoogle();
+      const res = await signInWithGoogle();
+      if (!res.ok) {
+        setAuthError(res.message);
+      }
     } finally {
       setAuthBusy(false);
     }
@@ -215,10 +225,21 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
     setAuthError('');
     setAuthBusy(true);
     try {
-      await signInWithApple();
+      const res = await signInWithApple();
+      if (!res.ok) {
+        setAuthError(res.message);
+      }
     } finally {
       setAuthBusy(false);
     }
+  };
+
+  const handleCopyUnauthorizedDomain = () => {
+    if (!unauthorizedDomain || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(unauthorizedDomain).then(() => {
+      setCopiedDomain(true);
+      window.setTimeout(() => setCopiedDomain(false), 1800);
+    });
   };
 
   const handleOnboardingSubmit = async (e: React.FormEvent) => {
@@ -447,36 +468,21 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                 </div>
 
                 {/* Sign In / Sign Up Mode Switcher */}
-                <div className="liquid-glass-subtle grid grid-cols-2 rounded-2xl p-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthTab('signin');
-                      setAuthError('');
-                    }}
-                    className={`min-h-[38px] rounded-xl text-xs font-semibold transition-all ${
-                      authTab === 'signin'
-                        ? 'liquid-glass-accent text-white'
-                        : 'text-[#A1A1AA] hover:text-white'
-                    }`}
-                  >
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthTab('signup');
-                      setAuthError('');
-                    }}
-                    className={`min-h-[38px] rounded-xl text-xs font-semibold transition-all ${
-                      authTab === 'signup'
-                        ? 'liquid-glass-accent text-white'
-                        : 'text-[#A1A1AA] hover:text-white'
-                    }`}
-                  >
-                    Create Account
-                  </button>
-                </div>
+                <LiquidSegmentedControl<'signin' | 'signup'>
+                  variant="grid"
+                  gridClassName="grid-cols-2"
+                  layoutId="auth-modal-mode-lens"
+                  ariaLabel="Authentication mode"
+                  value={authTab}
+                  onChange={(next) => {
+                    setAuthTab(next);
+                    setAuthError('');
+                  }}
+                  options={[
+                    {value: 'signin', label: 'Sign In'},
+                    {value: 'signup', label: 'Create Account'},
+                  ]}
+                />
 
                 {/* Quick Google + Apple Connect (directs to Display Name + @username setup!) */}
                 <div className="grid grid-cols-2 gap-2.5">
@@ -569,6 +575,51 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </form>
+
+                {unauthorizedDomain && (
+                  <div className="liquid-glass-subtle rounded-2xl border-white/25 p-3.5 space-y-2.5 text-[11px] text-[#D4D4D8]">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="leading-relaxed">
+                        <strong className="text-white">Authorize this site in Firebase:</strong>{' '}
+                        Open Firebase Console →{' '}
+                        <span className="font-mono text-white">
+                          Authentication → Settings → Authorized domains
+                        </span>{' '}
+                        and add:
+                      </p>
+                      <button
+                        type="button"
+                        onClick={dismissUnauthorizedDomain}
+                        aria-label="Dismiss domain notice"
+                        className="p-0.5 text-[#A1A1AA] hover:text-white shrink-0"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-black/45 border border-white/12 px-3 py-2">
+                      <code className="font-mono text-xs text-white truncate">
+                        {unauthorizedDomain}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={handleCopyUnauthorizedDomain}
+                        className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20 transition-colors shrink-0"
+                      >
+                        {copiedDomain ? (
+                          <>
+                            <Check className="h-3 w-3" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {authProviderNotice && (
                   <div className="liquid-glass-subtle flex items-start justify-between gap-2 rounded-2xl border-white/20 px-3.5 py-2.5 text-[11px] text-[#D4D4D8]">

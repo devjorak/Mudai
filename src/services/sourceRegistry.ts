@@ -319,7 +319,92 @@ interface MudaiNativeBridge {
 
 const MANGADEX_PUBLIC_API = 'https://api.mangadex.org';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SOURCE_RELAY_STORAGE_KEY = 'mudai_api_relay_v1';
 let backendApiUnavailable = false;
+
+function normalizeRelayBase(raw: string): string {
+  const trimmed = (raw || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return '';
+  }
+}
+
+export function getSourceRelayUrl(): string {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem(SOURCE_RELAY_STORAGE_KEY);
+      if (saved) {
+        const normalized = normalizeRelayBase(saved);
+        if (normalized) return normalized;
+      }
+    } catch {
+      // Ignore storage access failures
+    }
+  }
+  const envBase =
+    (import.meta as unknown as {env?: Record<string, string | undefined>}).env
+      ?.VITE_API_BASE_URL || '';
+  return normalizeRelayBase(envBase);
+}
+
+export function setSourceRelayUrl(raw: string): string {
+  const normalized = normalizeRelayBase(raw);
+  backendApiUnavailable = false;
+  if (typeof window !== 'undefined') {
+    try {
+      if (normalized) {
+        window.localStorage.setItem(SOURCE_RELAY_STORAGE_KEY, normalized);
+      } else {
+        window.localStorage.removeItem(SOURCE_RELAY_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return normalized;
+}
+
+export async function testSourceRelayUrl(
+  raw: string,
+): Promise<{ok: boolean; message: string; normalized: string}> {
+  const normalized = normalizeRelayBase(raw);
+  if (!normalized) {
+    return {
+      ok: false,
+      message: 'Please enter a valid https:// proxy relay URL.',
+      normalized: '',
+    };
+  }
+  try {
+    const res = await fetch(`${normalized}/api/health`, {
+      headers: {Accept: 'application/json'},
+    });
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok || !contentType.includes('application/json')) {
+      return {
+        ok: false,
+        message: `Relay responded with HTTP ${res.status}. Make sure it deploys the Mudai proxy API.`,
+        normalized,
+      };
+    }
+    return {
+      ok: true,
+      message: 'Proxy relay connected and ready for all sources.',
+      normalized,
+    };
+  } catch {
+    return {
+      ok: false,
+      message: 'Could not reach that relay URL. Check the URL and CORS headers.',
+      normalized,
+    };
+  }
+}
 
 function getNativeBridge(): MudaiNativeBridge | undefined {
   if (typeof window === 'undefined') return undefined;
@@ -334,7 +419,14 @@ function isAndroidAssetHost(): boolean {
   );
 }
 
+export function isStaticGitHubHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return host.endsWith('.github.io');
+}
+
 function isStaticOrStandaloneHost(): boolean {
+  if (getSourceRelayUrl()) return false;
   if (backendApiUnavailable) return true;
   if (typeof window === 'undefined') return false;
   const host = window.location.hostname.toLowerCase();
@@ -349,11 +441,15 @@ function isStaticOrStandaloneHost(): boolean {
 
 function buildLiveImageUrl(rawUrl: string): string {
   if (!rawUrl) return '';
-  // Express server and Android native MainActivity both serve /api/mangadex/image
+  const relayBase = getSourceRelayUrl();
+  if (relayBase) {
+    return `${relayBase}/api/mangadex/image?url=${encodeURIComponent(rawUrl)}`;
+  }
+  // Express server, Vercel deployment, and Android native MainActivity all serve /api/mangadex/image
   if (isAndroidAssetHost() || !isStaticOrStandaloneHost()) {
     return `/api/mangadex/image?url=${encodeURIComponent(rawUrl)}`;
   }
-  // Static GitHub Pages PWA loads directly from MangaDex image CDN
+  // Static GitHub Pages PWA loads directly from MangaDex image CDN (with referrerPolicy="no-referrer")
   return rawUrl;
 }
 
@@ -371,9 +467,23 @@ async function fetchExternalText(url: string): Promise<{ok: boolean; status: num
       // Fall through to standard fetch
     }
   }
-  const res = await fetch(url, {headers: {Accept: 'application/json, text/plain, */*'}});
-  const text = await res.text();
-  return {ok: res.ok, status: res.status, text};
+  try {
+    const res = await fetch(url, {headers: {Accept: 'application/json, text/plain, */*'}});
+    const text = await res.text();
+    return {ok: res.ok, status: res.status, text};
+  } catch (err) {
+    if (
+      err instanceof TypeError &&
+      url.startsWith(MANGADEX_PUBLIC_API) &&
+      isStaticGitHubHost() &&
+      !getSourceRelayUrl()
+    ) {
+      throw new Error(
+        'GitHub Pages is static-only and MangaDex blocks direct browser CORS requests. Add a free Source Proxy Relay URL in Settings (or deploy this repo on Vercel / Android APK) to load live sources.',
+      );
+    }
+    throw err;
+  }
 }
 
 async function fetchExternalJson<T>(url: string): Promise<T> {
@@ -385,12 +495,14 @@ async function fetchExternalJson<T>(url: string): Promise<T> {
 }
 
 async function tryBackendJson<T>(input: string, init?: RequestInit): Promise<T | null> {
-  if (isStaticOrStandaloneHost()) return null;
+  const relayBase = getSourceRelayUrl();
+  if (!relayBase && isStaticOrStandaloneHost()) return null;
+  const targetUrl = relayBase && input.startsWith('/') ? `${relayBase}${input}` : input;
   try {
-    const res = await fetch(input, init);
+    const res = await fetch(targetUrl, init);
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
     if (res.status === 404 || res.status === 405 || !contentType.includes('application/json')) {
-      backendApiUnavailable = true;
+      if (!relayBase) backendApiUnavailable = true;
       return null;
     }
     if (!res.ok) {
@@ -400,7 +512,7 @@ async function tryBackendJson<T>(input: string, init?: RequestInit): Promise<T |
     return (await res.json()) as T;
   } catch (err) {
     if (err instanceof TypeError) {
-      backendApiUnavailable = true;
+      if (!relayBase) backendApiUnavailable = true;
       return null;
     }
     throw err;

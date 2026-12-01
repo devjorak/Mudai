@@ -174,17 +174,19 @@ interface AppContextValue {
   syncStatus: 'local' | 'syncing' | 'synced' | 'error';
   appleSetupNeeded: boolean;
   authProviderNotice: 'apple' | 'email' | 'anonymous' | null;
+  unauthorizedDomain: string | null;
   dismissAppleSetupNotice: () => void;
   dismissAuthProviderNotice: () => void;
-  signInWithGoogle: () => Promise<void>;
-  signInWithApple: () => Promise<void>;
+  dismissUnauthorizedDomain: () => void;
+  signInWithGoogle: () => Promise<{ok: boolean; message: string}>;
+  signInWithApple: () => Promise<{ok: boolean; message: string}>;
   signInWithEmail: (email: string, password: string) => Promise<{ok: boolean; message: string}>;
   signUpWithEmail: (
     email: string,
     password: string,
     displayName?: string,
   ) => Promise<{ok: boolean; message: string}>;
-  signInAsGuest: () => Promise<{ok: boolean; message: string}>;
+  signInAsGuest: () => Promise<{ok: boolean; message: string; localOnly?: boolean}>;
   signOutUser: () => Promise<void>;
 
   profile: UserProfileData;
@@ -303,6 +305,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const [authProviderNotice, setAuthProviderNotice] = useState<
     'apple' | 'email' | 'anonymous' | null
   >(null);
+  const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<UserProfileData>(() => {
     const saved = loadJson<Partial<UserProfileData>>(STORAGE_KEYS.profile, DEFAULT_PROFILE);
@@ -1078,35 +1081,91 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     syncStoreToCloud,
   ]);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (): Promise<{ok: boolean; message: string}> => {
     try {
       await signInWithGooglePopup();
       setAppleSetupNeeded(false);
       setAuthProviderNotice(null);
+      setUnauthorizedDomain(null);
       notify('Cloud sync connected with Google.', 'success');
+      return {ok: true, message: 'Signed in with Google.'};
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sign-in cancelled.';
-      notify(msg.includes('popup-closed') ? 'Sign-in popup closed.' : 'Unable to sign in right now.', 'error');
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as {code?: unknown}).code || '')
+          : '';
+      const msg = err instanceof Error ? err.message : '';
+      const combined = `${code} ${msg}`.toLowerCase();
+
+      if (combined.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        setUnauthorizedDomain(host);
+        const message = `Add "${host}" to Firebase Console → Authentication → Settings → Authorized domains to enable Google Sign-In on this site.`;
+        notify(message, 'error');
+        return {ok: false, message};
+      }
+      if (combined.includes('popup-closed') || combined.includes('cancelled-popup-request')) {
+        notify('Sign-in popup closed.', 'neutral');
+        return {ok: false, message: 'Sign-in popup was closed before completing.'};
+      }
+      if (combined.includes('popup-blocked')) {
+        const message = 'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.';
+        notify(message, 'error');
+        return {ok: false, message};
+      }
+      if (combined.includes('network-request-failed')) {
+        const message = 'Network error while reaching Google Sign-In. Check your connection and retry.';
+        notify(message, 'error');
+        return {ok: false, message};
+      }
+      const message = 'Unable to sign in with Google right now. Please try again.';
+      notify(message, 'error');
+      return {ok: false, message};
     }
   }, [notify]);
 
-  const signInWithApple = useCallback(async () => {
+  const signInWithApple = useCallback(async (): Promise<{ok: boolean; message: string}> => {
     try {
       await signInWithApplePopup();
       setAppleSetupNeeded(false);
       setAuthProviderNotice(null);
+      setUnauthorizedDomain(null);
       notify('Cloud sync connected with Apple / iCloud.', 'success');
+      return {ok: true, message: 'Signed in with Apple.'};
     } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as {code?: unknown}).code || '')
+          : '';
       const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('operation-not-allowed') || msg.includes('configuration-not-found')) {
+      const combined = `${code} ${msg}`.toLowerCase();
+
+      if (combined.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        setUnauthorizedDomain(host);
+        const message = `Add "${host}" to Firebase Console → Authentication → Settings → Authorized domains to enable Apple Sign-In on this site.`;
+        notify(message, 'error');
+        return {ok: false, message};
+      }
+      if (combined.includes('operation-not-allowed') || combined.includes('configuration-not-found')) {
         setAppleSetupNeeded(true);
         setAuthProviderNotice('apple');
-        notify('Enable Apple Sign-In in Firebase Console to activate iCloud login.', 'error');
-      } else if (msg.includes('popup-closed')) {
-        notify('Apple sign-in cancelled.', 'neutral');
-      } else {
-        notify('Apple / iCloud sign-in could not be completed.', 'error');
+        const message = 'Enable Apple Sign-In in Firebase Console → Authentication → Sign-in method.';
+        notify(message, 'error');
+        return {ok: false, message};
       }
+      if (combined.includes('popup-closed') || combined.includes('cancelled-popup-request')) {
+        notify('Apple sign-in cancelled.', 'neutral');
+        return {ok: false, message: 'Apple sign-in was cancelled.'};
+      }
+      if (combined.includes('popup-blocked')) {
+        const message = 'Your browser blocked the sign-in popup. Allow popups for this site and try again.';
+        notify(message, 'error');
+        return {ok: false, message};
+      }
+      const message = 'Apple / iCloud sign-in could not be completed right now.';
+      notify(message, 'error');
+      return {ok: false, message};
     }
   }, [notify]);
 
@@ -1115,6 +1174,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       try {
         await signInWithEmailPassword(email, password);
         setAuthProviderNotice(null);
+        setUnauthorizedDomain(null);
         notify('Signed in with email.', 'success');
         return {ok: true, message: 'Signed in.'};
       } catch (err) {
@@ -1153,6 +1213,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       try {
         await signUpWithEmailPassword(email, password, displayName);
         setAuthProviderNotice(null);
+        setUnauthorizedDomain(null);
         notify('Account created! Claim your @username next.', 'success');
         return {ok: true, message: 'Account created.'};
       } catch (err) {
@@ -1179,24 +1240,26 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     [notify],
   );
 
-  const signInAsGuest = useCallback(async (): Promise<{ok: boolean; message: string}> => {
-    try {
-      await signInAsAnonymousGuest();
-      setAuthProviderNotice(null);
-      notify('Signed in as Guest. Claim a @username to join Reader Chat.', 'success');
-      return {ok: true, message: 'Signed in as guest.'};
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('operation-not-allowed') || msg.includes('admin-restricted-operation')) {
-        setAuthProviderNotice('anonymous');
-        return {
-          ok: false,
-          message: 'Enable Anonymous sign-in in Firebase Console → Authentication → Sign-in method.',
-        };
+  const signInAsGuest = useCallback(
+    async (): Promise<{ok: boolean; message: string; localOnly?: boolean}> => {
+      try {
+        await signInAsAnonymousGuest();
+        setAuthProviderNotice(null);
+        setUnauthorizedDomain(null);
+        notify('Signed in as Guest. Claim a @username to join Reader Chat.', 'success');
+        return {ok: true, message: 'Signed in as guest.'};
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('operation-not-allowed') || msg.includes('admin-restricted-operation')) {
+          notify('Continuing in Local Guest mode. Library and sources stay saved on this device.', 'neutral');
+          return {ok: true, message: 'Continuing in local guest mode.', localOnly: true};
+        }
+        notify('Continuing in Local Guest mode on this device.', 'neutral');
+        return {ok: true, message: 'Continuing in local guest mode.', localOnly: true};
       }
-      return {ok: false, message: 'Guest login could not be started right now.'};
-    }
-  }, [notify]);
+    },
+    [notify],
+  );
 
   const signOutUser = useCallback(async () => {
     await signOutFirebase();
@@ -2449,8 +2512,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       syncStatus,
       appleSetupNeeded,
       authProviderNotice,
+      unauthorizedDomain,
       dismissAppleSetupNotice: () => setAppleSetupNeeded(false),
       dismissAuthProviderNotice: () => setAuthProviderNotice(null),
+      dismissUnauthorizedDomain: () => setUnauthorizedDomain(null),
       signInWithGoogle,
       signInWithApple,
       signInWithEmail,
@@ -2526,6 +2591,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       syncStatus,
       appleSetupNeeded,
       authProviderNotice,
+      unauthorizedDomain,
       signInWithGoogle,
       signInWithApple,
       signInWithEmail,

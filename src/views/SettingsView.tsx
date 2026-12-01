@@ -5,6 +5,7 @@ import {
   Cloud,
   CloudOff,
   Download,
+  Globe,
   HardDrive,
   Lock,
   LogOut,
@@ -22,6 +23,12 @@ import {useApp} from '../context/AppContext';
 import {useAppUpdate, usePWAInstall} from '../hooks/usePWAInstall';
 import {useFeedbackPrefs} from '../services/feedbackService';
 import {formatBytes} from '../services/offlineStore';
+import {
+  getSourceRelayUrl,
+  isStaticGitHubHost,
+  setSourceRelayUrl,
+  testSourceRelayUrl,
+} from '../services/sourceRegistry';
 import type {ReadingMode, ZoomFit} from '../types/reader';
 
 interface SettingsViewProps {
@@ -54,6 +61,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmClearOffline, setConfirmClearOffline] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [relayInput, setRelayInput] = useState(() => getSourceRelayUrl());
+  const [relayBusy, setRelayBusy] = useState(false);
+  const [relayMessage, setRelayMessage] = useState<string | null>(null);
+  const onStaticGitHub = isStaticGitHubHost();
+
+  const handleSaveRelay = async () => {
+    const trimmed = relayInput.trim();
+    if (!trimmed) {
+      setSourceRelayUrl('');
+      setRelayMessage('Cleared custom proxy relay.');
+      notify('Cleared custom source proxy relay.', 'neutral');
+      return;
+    }
+    setRelayBusy(true);
+    setRelayMessage(null);
+    try {
+      const check = await testSourceRelayUrl(trimmed);
+      if (!check.ok) {
+        setRelayMessage(check.message);
+        notify(check.message, 'error');
+        return;
+      }
+      const saved = setSourceRelayUrl(check.normalized);
+      setRelayInput(saved);
+      setRelayMessage(check.message);
+      notify('Source proxy relay saved! Reload Discover to browse sources.', 'success');
+    } finally {
+      setRelayBusy(false);
+    }
+  };
 
   const offlineList = useMemo(() => Object.values(offlineChapters), [offlineChapters]);
   const totalOfflineBytes = useMemo(
@@ -480,6 +517,60 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
             </button>
           )}
         </div>
+      </section>
+
+      {/* 6. Source Proxy Relay (for static GitHub Pages web hosting) */}
+      <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-[#F4F4F5] flex items-center gap-2">
+            <Globe className="h-4 w-4 text-[#E4E4E7]" />
+            <span>Source Proxy Relay</span>
+          </h2>
+          <p className="mt-0.5 text-xs text-[#A1A1AA] leading-relaxed">
+            {onStaticGitHub
+              ? 'Static GitHub Pages cannot directly call MangaDex because of browser CORS limits. Paste your free Cloudflare Worker or Vercel deployment URL below to unlock all live sources here.'
+              : 'Optional relay URL for routing live catalog requests when hosted on a static site. Leave blank on Vercel, self-hosted servers, or Android APK.'}
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2.5 sm:flex-row">
+          <input
+            type="url"
+            value={relayInput}
+            onChange={(e) => setRelayInput(e.target.value)}
+            placeholder="https://your-mudai-proxy.workers.dev"
+            aria-label="Source Proxy Relay URL"
+            className="liquid-glass-subtle min-h-[44px] flex-1 rounded-xl px-3.5 font-mono text-xs text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none min-w-0"
+          />
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={relayBusy}
+              onClick={() => void handleSaveRelay()}
+              className="liquid-glass-accent min-h-[44px] rounded-xl px-4 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap"
+            >
+              {relayBusy ? 'Testing...' : 'Test & Save'}
+            </button>
+            {relayInput.trim() && (
+              <button
+                type="button"
+                disabled={relayBusy}
+                onClick={() => {
+                  setRelayInput('');
+                  setSourceRelayUrl('');
+                  setRelayMessage('Cleared custom proxy relay.');
+                }}
+                className="liquid-glass-subtle min-h-[44px] rounded-xl px-3.5 text-xs font-medium text-[#A1A1AA] hover:text-white whitespace-nowrap"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        {relayMessage && (
+          <p className="text-xs text-[#D4D4D8] leading-relaxed">{relayMessage}</p>
+        )}
       </section>
 
       {/* Subtle Version 1.0 Footer */}

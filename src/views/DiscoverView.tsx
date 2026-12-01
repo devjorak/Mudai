@@ -144,6 +144,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         const merged: Series[] = [];
         const seenIds = new Set<string>();
         let failures = 0;
+        let firstErrorMessage = '';
         for (const outcome of settled) {
           if (outcome.status === 'fulfilled') {
             for (const item of outcome.value) {
@@ -154,11 +155,17 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             }
           } else {
             failures += 1;
+            if (!firstErrorMessage && outcome.reason instanceof Error && outcome.reason.message) {
+              firstErrorMessage = outcome.reason.message;
+            }
           }
         }
         setResults(merged);
         if (merged.length === 0 && failures === targets.length) {
-          setError('Could not reach enabled sources. Check your connection or open Offline Downloads.');
+          setError(
+            firstErrorMessage ||
+              'Could not reach enabled sources. Check your connection or open Offline Downloads.',
+          );
         }
       } else {
         const adapter = resolveAdapter(activeSource, extensions);
