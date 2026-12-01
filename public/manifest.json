@@ -1,10 +1,10 @@
 {
-  "id": "./index.html",
+  "id": "./",
   "name": "Mudai",
   "short_name": "Mudai",
-  "version": "1.0",
+  "version": "1.0.1",
   "description": "A manhwa and manga reader with a dark mode, offline chapters, and sync.",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

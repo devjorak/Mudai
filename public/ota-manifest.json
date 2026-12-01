@@ -1,17 +1,16 @@
 {
-  "appVersion": "1.0.0",
-  "webBuildId": "2026.11.30.2",
-  "nativeVersionCode": 1,
+  "appVersion": "1.0.1",
+  "webBuildId": "2026.12.01.1",
+  "nativeVersionCode": 2,
   "updateType": "release",
-  "releaseTitle": "Mudai v1.0.0 — Production Release",
-  "publishedAt": "2026-11-30",
-  "apkDownloadUrl": "https://github.com/devjorak/mudai/releases/latest/download/mudai-latest.apk",
-  "releaseNotes": "Clean Mihon-style extension repositories with live extension push updates and detailed hotfix changelogs.",
+  "releaseTitle": "Mudai v1.0.1 — Standalone PWA & Android Ready",
+  "publishedAt": "2026-12-01",
+  "releaseNotes": "Full standalone PWA build for GitHub Pages and bundled offline-first Android Studio project with live sources and native image proxying.",
   "changes": [
-    "Clean Mihon-style launch with zero pre-installed sources — add any compatible extension repo yourself",
-    "Live extension store sync with version tracking, Update Available badges, and one-tap Update All",
-    "Hotfix and online push updates now show a clear What Changed changelog before updating",
-    "Upgraded Reader Chat with Liquid Glass animations, send limits, and placement beside Profile"
+    "Removed all in-app GitHub links for a clean, standalone app experience",
+    "Added direct and native Android source transport so all catalogs, chapters, and pages work on GitHub Pages and inside the APK",
+    "Bundled web build directly into Android Studio assets for instant offline startup with zero URL errors",
+    "Hardened PWA manifest, service worker caching, and GitHub Pages SPA routing"
   ],
   "forceReload": false
 }

@@ -13,6 +13,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -21,8 +22,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val LOCAL_HOST = "appassets.androidplatform.net"
+        private const val MAX_IMAGE_BYTES = 15 * 1024 * 1024
+        private const val MAX_FETCH_BYTES = 4 * 1024 * 1024
+        private val MANGADEX_IMAGE_HOST_REGEX =
+            Regex("^(uploads\\.mangadex\\.org|[a-z0-9-]+\\.mangadex\\.network)$", RegexOption.IGNORE_CASE)
+    }
 
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -78,7 +92,6 @@ class MainActivity : AppCompatActivity() {
             webView.loadUrl(BuildConfig.MUDAI_APP_URL)
         }
 
-        // Check for instant online push updates on launch
         checkOtaUpdates(forcePrompt = false)
     }
 
@@ -125,6 +138,23 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(MudaiNativeBridge(), "MudaiNative")
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val uri = request?.url ?: return null
+                if (!uri.host.equals(LOCAL_HOST, ignoreCase = true)) {
+                    return null
+                }
+
+                val path = uri.path.orEmpty()
+                if (path == "/api/mangadex/image") {
+                    return proxyMangaDexImage(uri.getQueryParameter("url").orEmpty())
+                }
+
+                return serveBundledAsset(path)
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
@@ -133,14 +163,14 @@ class MainActivity : AppCompatActivity() {
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 val host = uri.host.orEmpty()
 
-                // Keep Mudai app & Firebase auth popups inside WebView; hand off Ko-fi / GitHub / mailto externally
                 if (scheme == "mailto" || scheme == "tel") {
                     openExternal(uri)
                     return true
                 }
 
                 val isInternalHost =
-                    host == appHost ||
+                    host.equals(LOCAL_HOST, ignoreCase = true) ||
+                        host == appHost ||
                         host.endsWith(".firebaseapp.com") ||
                         host.endsWith(".google.com") ||
                         host.endsWith(".gstatic.com") ||
@@ -174,6 +204,139 @@ class MainActivity : AppCompatActivity() {
                     false
                 }
             }
+        }
+    }
+
+    private fun serveBundledAsset(rawPath: String): WebResourceResponse {
+        val cleaned = rawPath.trimStart('/').substringBefore('?').substringBefore('#')
+        if (cleaned.contains("..")) {
+            return WebResourceResponse(
+                "text/plain",
+                "utf-8",
+                403,
+                "Forbidden",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                ByteArrayInputStream("Forbidden".toByteArray())
+            )
+        }
+
+        val targetPath = if (cleaned.isEmpty()) "index.html" else cleaned
+        val assetStream = openAssetOrFallback(targetPath)
+        if (assetStream != null) {
+            val (resolvedPath, stream) = assetStream
+            val mimeType = guessMimeType(resolvedPath)
+            val encoding = if (mimeType.startsWith("text/") || mimeType == "application/javascript" || mimeType == "application/json" || mimeType == "image/svg+xml") {
+                "utf-8"
+            } else {
+                null
+            }
+            val headers = mapOf(
+                "Access-Control-Allow-Origin" to "*",
+                "Cache-Control" to "no-cache"
+            )
+            return WebResourceResponse(mimeType, encoding, 200, "OK", headers, stream)
+        }
+
+        return WebResourceResponse(
+            "text/plain",
+            "utf-8",
+            404,
+            "Not Found",
+            mapOf("Access-Control-Allow-Origin" to "*"),
+            ByteArrayInputStream("Asset not found".toByteArray())
+        )
+    }
+
+    private fun openAssetOrFallback(relativePath: String): Pair<String, java.io.InputStream>? {
+        val candidates = mutableListOf(relativePath)
+        if (!relativePath.contains('.')) {
+            candidates.add("index.html")
+        }
+        for (candidate in candidates) {
+            try {
+                return candidate to assets.open("www/$candidate")
+            } catch (_: Exception) {
+                // Try next candidate
+            }
+        }
+        return null
+    }
+
+    private fun proxyMangaDexImage(rawUrl: String): WebResourceResponse {
+        if (rawUrl.isBlank() || rawUrl.length > 700) {
+            return WebResourceResponse("text/plain", "utf-8", 400, "Bad Request", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        }
+        var conn: HttpURLConnection? = null
+        return try {
+            val parsed = URL(rawUrl)
+            if (parsed.protocol.lowercase() != "https" || !MANGADEX_IMAGE_HOST_REGEX.matches(parsed.host)) {
+                return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            }
+            conn = (parsed.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 12000
+                readTimeout = 20000
+                instanceFollowRedirects = true
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "MudaiAndroid/${BuildConfig.VERSION_NAME}")
+                setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                return WebResourceResponse("text/plain", "utf-8", code, "Upstream Error", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            }
+            val contentType = (conn.contentType ?: "image/jpeg").substringBefore(';').trim()
+            if (!contentType.startsWith("image/")) {
+                return WebResourceResponse("text/plain", "utf-8", 415, "Unsupported Media Type", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            }
+            val bytes = readBoundedBytes(conn.inputStream, MAX_IMAGE_BYTES)
+            val headers = mapOf(
+                "Access-Control-Allow-Origin" to "*",
+                "Cache-Control" to "public, max-age=86400"
+            )
+            WebResourceResponse(contentType, null, 200, "OK", headers, ByteArrayInputStream(bytes))
+        } catch (_: Exception) {
+            WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun readBoundedBytes(stream: java.io.InputStream, maxBytes: Int): ByteArray {
+        stream.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(16384)
+            var total = 0
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw IllegalStateException("Response exceeds size limit")
+                }
+                out.write(buf, 0, read)
+            }
+            return out.toByteArray()
+        }
+    }
+
+    private fun guessMimeType(path: String): String {
+        val ext = path.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "html", "htm" -> "text/html"
+            "js", "mjs" -> "application/javascript"
+            "css" -> "text/css"
+            "json", "webmanifest" -> "application/json"
+            "svg" -> "image/svg+xml"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "ico" -> "image/x-icon"
+            "woff2" -> "font/woff2"
+            "woff" -> "font/woff"
+            "ttf" -> "font/ttf"
+            "wasm" -> "application/wasm"
+            else -> "application/octet-stream"
         }
     }
 
@@ -221,7 +384,6 @@ class MainActivity : AppCompatActivity() {
             context = this,
             forcePrompt = forcePrompt
         ) {
-            // Instant Web UI Push Update detected — clear WebView cache and load fresh assets
             webView.clearCache(true)
             webView.loadUrl(BuildConfig.MUDAI_APP_URL)
         }
@@ -247,12 +409,59 @@ class MainActivity : AppCompatActivity() {
         fun getNativeVersion(): String = BuildConfig.VERSION_NAME
 
         @JavascriptInterface
+        fun fetchUrl(rawUrl: String): String {
+            var conn: HttpURLConnection? = null
+            return try {
+                val parsed = URL(rawUrl.trim())
+                val proto = parsed.protocol.lowercase()
+                val host = parsed.host.lowercase()
+                if ((proto != "https" && proto != "http") ||
+                    host == "localhost" ||
+                    host == "127.0.0.1" ||
+                    host == "::1" ||
+                    host.endsWith(".local") ||
+                    host.endsWith(".internal")
+                ) {
+                    return JSONObject()
+                        .put("ok", false)
+                        .put("status", 403)
+                        .put("error", "URL host is not permitted.")
+                        .toString()
+                }
+
+                conn = (parsed.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10000
+                    readTimeout = 15000
+                    instanceFollowRedirects = true
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "MudaiAndroid/${BuildConfig.VERSION_NAME}")
+                    setRequestProperty("Accept", "application/json, text/plain, */*")
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val bytes = if (stream != null) readBoundedBytes(stream, MAX_FETCH_BYTES) else ByteArray(0)
+                val body = String(bytes, Charsets.UTF_8)
+                JSONObject()
+                    .put("ok", code in 200..299)
+                    .put("status", code)
+                    .put("body", body)
+                    .toString()
+            } catch (e: Exception) {
+                JSONObject()
+                    .put("ok", false)
+                    .put("status", 502)
+                    .put("error", e.message ?: "Network error")
+                    .toString()
+            } finally {
+                conn?.disconnect()
+            }
+        }
+
+        @JavascriptInterface
         fun showUnityInterstitial() {
             runOnUiThread {
-                // Unity Ads Interstitial Hook:
-                // After adding com.unity3d.ads:unity-ads to app/build.gradle.kts and initializing
-                // UnityAds in onCreate(), uncomment the line below with your Placement ID:
-                // UnityAds.show(this@MainActivity, "Interstitial_Android")
+                // Unity Ads / AdMob Interstitial Hook:
+                // Initialize your ad SDK in onCreate() and trigger your interstitial here.
             }
         }
     }

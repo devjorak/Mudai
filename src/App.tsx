@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
+import mudaiLogoImg from './assets/images/mudai_logo_1795991004306.jpg';
 import {AnimatePresence, MotionConfig, motion} from 'motion/react';
 import {
   Bell,
@@ -95,7 +96,7 @@ const MudaiLogoMark: React.FC<{compact?: boolean}> = ({compact = false}) => (
   <span className="inline-flex items-center gap-2.5 min-w-0">
     <span className="h-8 w-8 shrink-0 overflow-hidden rounded-xl bg-[#F7F6F2] ring-1 ring-white/20 shadow-[0_6px_16px_rgba(0,0,0,0.5)]">
       <img
-        src="/src/assets/images/mudai_logo_1795991004306.jpg"
+        src={mudaiLogoImg}
         alt="Mudai"
         className="h-full w-full object-cover"
       />

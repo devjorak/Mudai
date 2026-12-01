@@ -1,15 +1,12 @@
 export const APP_VERSION = '1.0.0';
-export const OTA_WEB_BUILD_ID = '2026.11.30.2';
-export const CURRENT_RELEASE_TITLE = 'Mudai v1.0.0 — Production Release';
+export const OTA_WEB_BUILD_ID = '2026.12.01.1';
+export const CURRENT_RELEASE_TITLE = 'Mudai v1.0.0 — Standalone & PWA Release';
 export const CURRENT_RELEASE_CHANGES: string[] = [
-  'Clean Mihon-style launch with zero pre-installed sources — add any compatible extension repo yourself',
+  'Installable PWA for GitHub Pages, iOS Safari, Android Chrome, and Desktop with offline caching',
+  '100% standalone Android Studio build ready with bundled local assets and native bridge',
   'Live extension store sync with version tracking, Update Available badges, and one-tap Update All',
-  'Hotfix and online push updates now show a clear What Changed changelog before updating',
-  'Upgraded Reader Chat with Liquid Glass animations, send limits, and placement beside Profile',
+  'Upgraded Reader Chat with Liquid Glass animations, send limits, and clean app-only About sheet',
 ];
-export const GITHUB_PROFILE_URL = 'https://github.com/devjorak';
-export const ANDROID_APK_URL =
-  'https://github.com/devjorak/mudai/releases/latest/download/mudai-latest.apk';
 export const MAX_DAILY_ADS = 3;
 export const SIGNED_IN_MAX_DAILY_ADS = 3;
 export const GUEST_MAX_DAILY_ADS = 10;

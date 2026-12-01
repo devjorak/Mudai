@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {AnimatePresence, motion} from 'motion/react';
+import mudaiLogoImg from '../assets/images/mudai_logo_1795991004306.jpg';
 import {
   ArrowRight,
   AtSign,
@@ -267,7 +268,7 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                 {!isOnboardingStep && (
                   <div className="h-11 w-11 shrink-0 overflow-hidden rounded-2xl bg-[#F7F6F2] ring-1 ring-white/25 shadow-[0_10px_24px_rgba(0,0,0,0.6)]">
                     <img
-                      src="/src/assets/images/mudai_logo_1795991004306.jpg"
+                      src={mudaiLogoImg}
                       alt="Mudai"
                       className="h-full w-full object-cover"
                     />

@@ -24,12 +24,12 @@ const LAST_SEEN_BUILD_KEY = 'mudai_last_seen_build_v1';
 const FALLBACK_CURRENT_MANIFEST: OtaManifestPayload = {
   appVersion: APP_VERSION,
   webBuildId: OTA_WEB_BUILD_ID,
-  nativeVersionCode: 1,
+  nativeVersionCode: 2,
   updateType: 'release',
   releaseTitle: CURRENT_RELEASE_TITLE,
-  publishedAt: '2026-11-30',
+  publishedAt: '2026-12-01',
   releaseNotes:
-    'Clean Mihon-style extension repositories with live extension push updates and detailed hotfix changelogs.',
+    'Standalone PWA and Android Studio build with clean extension repositories, offline caching, and zero external repo links.',
   changes: CURRENT_RELEASE_CHANGES,
 };
 
@@ -87,12 +87,18 @@ export function usePWAInstall() {
   const [isAndroid, setIsAndroid] = useState(false);
 
   useEffect(() => {
+    const userAgent = window.navigator.userAgent.toLowerCase();
+    const isNativeAndroidApp =
+      Boolean((window as unknown as {MudaiNative?: unknown}).MudaiNative) ||
+      userAgent.includes('mudaiandroid') ||
+      window.location.hostname === 'appassets.androidplatform.net';
+
     const isStandalone =
+      isNativeAndroidApp ||
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as {standalone?: boolean}).standalone === true;
     setIsInstalled(isStandalone);
 
-    const userAgent = window.navigator.userAgent.toLowerCase();
     setIsIOS(/iphone|ipad|ipod/.test(userAgent));
     setIsAndroid(/android/.test(userAgent));
 
@@ -260,6 +266,7 @@ function ensureSwRegistered() {
   if (
     host === 'localhost' ||
     host === '127.0.0.1' ||
+    host === 'appassets.androidplatform.net' ||
     host.startsWith('ais-dev-') ||
     host.startsWith('ais-pre-')
   ) {

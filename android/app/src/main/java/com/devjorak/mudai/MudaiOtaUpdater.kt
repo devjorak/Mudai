@@ -12,16 +12,8 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 /**
- * Online Push Update (OTA) Engine for Mudai Android.
- *
- * Layer 1 (Instant Web UI & Hotfix Push Updates):
- *   Polls ota-manifest.json on launch/resume. When `webBuildId` changes on your server,
- *   shows a clear "What Changed" dialog with your hotfix notes and refreshes the WebView cache
- *   live — zero APK reinstall needed.
- *
- * Layer 2 (Native APK Push Updates):
- *   When `nativeVersionCode` > BuildConfig.VERSION_CODE, shows the release changelog and
- *   prompts the user cleanly to download the latest standalone APK from GitHub Releases.
+ * Optional Online Update Checker for Mudai Android.
+ * Runs silently only when BuildConfig.OTA_MANIFEST_URL is configured.
  */
 object MudaiOtaUpdater {
     private const val PREFS_NAME = "mudai_ota_prefs"
@@ -45,9 +37,14 @@ object MudaiOtaUpdater {
         forcePrompt: Boolean = false,
         onWebPushUpdateAvailable: (OtaManifest) -> Unit
     ) {
+        val manifestEndpoint = BuildConfig.OTA_MANIFEST_URL.trim()
+        if (manifestEndpoint.isBlank()) {
+            return
+        }
+
         thread(name = "mudai-ota-check") {
             try {
-                val url = URL("${BuildConfig.OTA_MANIFEST_URL}?t=${System.currentTimeMillis()}")
+                val url = URL("$manifestEndpoint?t=${System.currentTimeMillis()}")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 6000
                     readTimeout = 6000
@@ -93,9 +90,9 @@ object MudaiOtaUpdater {
                 val savedWebBuild = prefs.getString(KEY_LAST_WEB_BUILD, null)
                 val mainHandler = Handler(Looper.getMainLooper())
 
-                // 1. Check Native APK upgrade first
                 val dismissedCode = prefs.getInt(KEY_DISMISSED_NATIVE_CODE, 0)
                 if (manifest.nativeVersionCode > BuildConfig.VERSION_CODE &&
+                    manifest.apkDownloadUrl.isNotBlank() &&
                     (forcePrompt || manifest.nativeVersionCode > dismissedCode)
                 ) {
                     mainHandler.post {
@@ -104,7 +101,6 @@ object MudaiOtaUpdater {
                     return@thread
                 }
 
-                // 2. Check Instant Web / Hotfix Push Update (OTA)
                 if (manifest.webBuildId.isNotBlank()) {
                     if (savedWebBuild == null) {
                         prefs.edit().putString(KEY_LAST_WEB_BUILD, manifest.webBuildId).apply()
@@ -118,7 +114,7 @@ object MudaiOtaUpdater {
                     }
                 }
             } catch (_: Exception) {
-                // Offline or unreachable — Mudai continues seamlessly with offline cache
+                // Offline or unreachable — Mudai continues seamlessly with bundled offline assets
             }
         }
     }

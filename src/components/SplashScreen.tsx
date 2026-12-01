@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {motion} from 'motion/react';
+import mudaiLogoImg from '../assets/images/mudai_logo_1795991004306.jpg';
 
 interface SplashScreenProps {
   onDone: () => void;
@@ -63,7 +64,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({onDone}) => {
       >
         <div className="h-28 w-28 sm:h-32 sm:w-32 overflow-hidden rounded-[28px] bg-[#F7F6F2] shadow-[0_24px_56px_rgba(0,0,0,0.92),0_0_40px_-8px_rgba(255,255,255,0.22)] ring-1 ring-white/25">
           <img
-            src="/src/assets/images/mudai_logo_1795991004306.jpg"
+            src={mudaiLogoImg}
             alt="Mudai logo"
             className="h-full w-full object-cover"
           />

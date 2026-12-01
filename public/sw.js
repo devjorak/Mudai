@@ -1,18 +1,21 @@
-/* Mudai Service Worker — Version 1.0 (PWABuilder & GitHub Pages Ready) */
-const CORE_CACHE = 'mudai-core-v1.0.3';
-const RUNTIME_CACHE = 'mudai-runtime-v1.0.3';
+/* Mudai Service Worker — Version 1.0.1 (PWA & GitHub Pages Ready) */
+const CORE_CACHE = 'mudai-core-v1.0.4';
+const RUNTIME_CACHE = 'mudai-runtime-v1.0.4';
 
 function isDevPreviewHost() {
   const host = (self.location && self.location.hostname) || '';
   return (
     host === 'localhost' ||
     host === '127.0.0.1' ||
+    host === 'appassets.androidplatform.net' ||
     host.startsWith('ais-dev-') ||
     host.startsWith('ais-pre-')
   );
 }
 
 const CORE_ASSETS = [
+  './',
+  './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -35,6 +38,7 @@ const ONLINE_ONLY_HOSTS = [
   'googleadservices.com',
   'doubleclick.net',
   'adservice.google.com',
+  'api.mangadex.org',
 ];
 
 function isDevServerAsset(url) {

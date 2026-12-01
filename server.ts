@@ -5,6 +5,15 @@ import path from 'node:path';
 import express from 'express';
 import type {Request, Response} from 'express';
 import {createServer as createViteServer} from 'vite';
+import {
+  genericRuntimeChapterPages,
+  genericRuntimeSearch,
+  genericRuntimeSeriesAndChapters,
+  isPlaceholderRepoEntry,
+  type EngineFetcher,
+  type ImageUrlRewriter,
+} from './src/services/genericSourceEngine.ts';
+import type {SearchFilters} from './src/types/reader.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
@@ -12,12 +21,24 @@ const MANGADEX_API = 'https://api.mangadex.org';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MANGADEX_IMAGE_HOST_REGEX = /^(uploads\.mangadex\.org|[a-z0-9-]+\.mangadex\.network)$/i;
 
-interface CachedTags {
-  fetchedAt: number;
-  data: unknown;
-}
+let tagsCache: {fetchedAt: number; data: unknown} | null = null;
 
-let tagsCache: CachedTags | null = null;
+async function fetchMangaDexJson(url: string, timeoutMs = 10000): Promise<globalThis.Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      signal: controller.signal,
+      redirect: 'error',
+      headers: {
+        'User-Agent': 'MudaiReaderPWA/1.0',
+        Accept: 'application/json',
+      },
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function isPrivateIp(ip: string): boolean {
   if (net.isIPv4(ip)) {
@@ -83,22 +104,108 @@ async function validatePublicUrl(rawUrl: string): Promise<URL> {
   return parsed;
 }
 
-async function fetchWithTimeout(url: string, timeoutMs = 10000): Promise<globalThis.Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, {
-      signal: controller.signal,
-      redirect: 'error',
-      headers: {
-        'User-Agent': 'ModularReaderPWA/1.0',
-        Accept: 'application/json',
-      },
-    });
-  } finally {
-    clearTimeout(timer);
+/**
+ * SSRF-safe fetch that follows up to 5 HTTP redirects while re-validating every hop
+ * against private IP / localhost rules.
+ */
+async function fetchWithSafeRedirects(
+  rawUrl: string,
+  options: {
+    method?: 'GET' | 'POST';
+    timeoutMs?: number;
+    accept?: string;
+    referer?: string;
+    requireHttps?: boolean;
+  } = {},
+): Promise<{response: globalThis.Response; finalUrl: string}> {
+  const {
+    method = 'GET',
+    timeoutMs = 11000,
+    accept = 'application/json, text/plain, */*',
+    referer,
+    requireHttps = false,
+  } = options;
+  let currentUrl = rawUrl;
+
+  for (let hop = 0; hop <= 5; hop++) {
+    const safeUrl = await validatePublicUrl(currentUrl);
+    if (requireHttps && safeUrl.protocol !== 'https:') {
+      throw new Error('Only HTTPS URLs are permitted.');
+    }
+
+    const headers: Record<string, string> = {
+      'User-Agent':
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36 MudaiReader/1.0',
+      Accept: accept,
+      'Accept-Language': 'en-US,en;q=0.9',
+    };
+    if (referer) {
+      headers.Referer = referer;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: globalThis.Response;
+    try {
+      response = await fetch(safeUrl.toString(), {
+        method,
+        signal: controller.signal,
+        redirect: 'manual',
+        headers,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) {
+        return {response, finalUrl: safeUrl.toString()};
+      }
+      currentUrl = new URL(location, safeUrl).toString();
+      continue;
+    }
+
+    return {response, finalUrl: safeUrl.toString()};
   }
+
+  throw new Error('Too many redirects while fetching remote URL.');
 }
+
+const serverEngineFetcher: EngineFetcher = async (url, opts) => {
+  const {response, finalUrl} = await fetchWithSafeRedirects(url, {
+    method: opts?.method || 'GET',
+    timeoutMs: 11000,
+    accept: opts?.accept || 'text/html,application/json,*/*;q=0.8',
+    referer: opts?.referer,
+  });
+  const text = await response.text();
+  if (text.length > 6 * 1024 * 1024) {
+    return {
+      ok: false,
+      status: 413,
+      body: '',
+      finalUrl,
+      contentType: response.headers.get('content-type') || '',
+    };
+  }
+  return {
+    ok: response.ok,
+    status: response.status,
+    body: text,
+    finalUrl,
+    contentType: response.headers.get('content-type') || '',
+  };
+};
+
+const serverImageRewriter: ImageUrlRewriter = (imageUrl, refererOrigin) => {
+  if (!imageUrl || imageUrl.startsWith('/') || imageUrl.startsWith('data:')) return imageUrl;
+  const params = new URLSearchParams({url: imageUrl});
+  if (refererOrigin) {
+    params.set('ref', refererOrigin);
+  }
+  return `/api/proxy/image?${params.toString()}`;
+};
 
 async function startServer() {
   const app = express();
@@ -114,16 +221,16 @@ async function startServer() {
         res.json(tagsCache.data);
         return;
       }
-      const upstream = await fetchWithTimeout(`${MANGADEX_API}/manga/tag`, 9000);
+      const upstream = await fetchMangaDexJson(`${MANGADEX_API}/manga/tag`, 9000);
       if (!upstream.ok) {
-        res.status(upstream.status).json({error: 'Failed to load MangaDex tags.'});
+        res.status(upstream.status).json({error: 'Failed to load catalog tags.'});
         return;
       }
       const data = await upstream.json();
       tagsCache = {fetchedAt: Date.now(), data};
       res.json(data);
     } catch {
-      res.status(502).json({error: 'Unable to reach MangaDex tags service.'});
+      res.status(502).json({error: 'Unable to reach catalog tags service.'});
     }
   });
 
@@ -156,19 +263,16 @@ async function startServer() {
         params.set('order[followedCount]', 'desc');
       }
 
-      if (format === 'manhwa') {
-        params.append('originalLanguage[]', 'ko');
-      } else if (format === 'manga') {
-        params.append('originalLanguage[]', 'ja');
-      }
+      if (format === 'manhwa') params.append('originalLanguage[]', 'ko');
+      else if (format === 'manga') params.append('originalLanguage[]', 'ja');
 
-      for (const tagId of tagIds) {
-        params.append('includedTags[]', tagId);
-      }
+      for (const tagId of tagIds) params.append('includedTags[]', tagId);
 
       if (author) {
-        const authorParams = new URLSearchParams({name: author, limit: '5'});
-        const authorRes = await fetchWithTimeout(`${MANGADEX_API}/author?${authorParams.toString()}`, 7000);
+        const authorRes = await fetchMangaDexJson(
+          `${MANGADEX_API}/author?${new URLSearchParams({name: author, limit: '5'}).toString()}`,
+          7000,
+        );
         if (authorRes.ok) {
           const authorJson = (await authorRes.json()) as {data?: Array<{id: string}>};
           const authorIds = (authorJson.data || []).map((a) => a.id).filter((id) => UUID_REGEX.test(id));
@@ -176,19 +280,16 @@ async function startServer() {
             res.json({data: [], total: 0});
             return;
           }
-          for (const id of authorIds) {
-            params.append('authors[]', id);
-          }
+          for (const id of authorIds) params.append('authors[]', id);
         }
       }
 
-      const upstream = await fetchWithTimeout(`${MANGADEX_API}/manga?${params.toString()}`, 10000);
+      const upstream = await fetchMangaDexJson(`${MANGADEX_API}/manga?${params.toString()}`, 10000);
       if (!upstream.ok) {
         res.status(upstream.status).json({error: 'MangaDex catalog query failed.'});
         return;
       }
-      const data = await upstream.json();
-      res.json(data);
+      res.json(await upstream.json());
     } catch {
       res.status(502).json({error: 'MangaDex is currently unreachable.'});
     }
@@ -211,7 +312,7 @@ async function startServer() {
         params.set('includeFuturePublishAt', '0');
         params.append('contentRating[]', 'safe');
         params.append('contentRating[]', 'suggestive');
-        const upstream = await fetchWithTimeout(
+        const upstream = await fetchMangaDexJson(
           `${MANGADEX_API}/manga/${id}/feed?${params.toString()}`,
           10000,
         );
@@ -246,15 +347,13 @@ async function startServer() {
         }
         const extraPages = await Promise.all(extraOffsets.map((off) => fetchFeedPage(off)));
         for (const page of extraPages) {
-          if (page.ok) {
-            combined.push(...page.data);
-          }
+          if (page.ok) combined.push(...page.data);
         }
       }
 
       res.json({data: combined, total});
     } catch {
-      res.status(502).json({error: 'Unable to fetch chapters from MangaDex.'});
+      res.status(502).json({error: 'Unable to fetch chapters from source.'});
     }
   });
 
@@ -265,13 +364,12 @@ async function startServer() {
       return;
     }
     try {
-      const upstream = await fetchWithTimeout(`${MANGADEX_API}/at-home/server/${chapterId}`, 10000);
+      const upstream = await fetchMangaDexJson(`${MANGADEX_API}/at-home/server/${chapterId}`, 10000);
       if (!upstream.ok) {
         res.status(upstream.status).json({error: 'Failed to resolve chapter server.'});
         return;
       }
-      const data = await upstream.json();
-      res.json(data);
+      res.json(await upstream.json());
     } catch {
       res.status(502).json({error: 'Unable to resolve chapter pages.'});
     }
@@ -279,7 +377,7 @@ async function startServer() {
 
   app.get('/api/mangadex/image', async (req: Request, res: Response) => {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
-    if (!rawUrl || rawUrl.length > 600) {
+    if (!rawUrl || rawUrl.length > 700) {
       res.status(400).json({error: 'Missing or invalid image URL.'});
       return;
     }
@@ -295,7 +393,7 @@ async function startServer() {
         const upstream = await fetch(parsed.toString(), {
           signal: controller.signal,
           redirect: 'error',
-          headers: {'User-Agent': 'ModularReaderPWA/1.0'},
+          headers: {'User-Agent': 'MudaiReaderPWA/1.0'},
         });
         if (!upstream.ok) {
           res.status(upstream.status).end();
@@ -319,36 +417,6 @@ async function startServer() {
       }
     } catch {
       res.status(502).end();
-    }
-  });
-
-  app.post('/api/extensions/fetch', async (req: Request, res: Response) => {
-    const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
-    if (!rawUrl || rawUrl.length > 500) {
-      res.status(400).json({error: 'A valid extension catalog URL is required.'});
-      return;
-    }
-    try {
-      const safeUrl = await validatePublicUrl(rawUrl);
-      const upstream = await fetchWithTimeout(safeUrl.toString(), 8000);
-      if (!upstream.ok) {
-        res.status(upstream.status).json({error: `Extension returned HTTP ${upstream.status}.`});
-        return;
-      }
-      const text = await upstream.text();
-      if (text.length > 1024 * 1024) {
-        res.status(413).json({error: 'Extension catalog payload exceeds 1MB limit.'});
-        return;
-      }
-      const parsed = JSON.parse(text) as {name?: unknown; language?: unknown; series?: unknown};
-      if (!Array.isArray(parsed.series)) {
-        res.status(422).json({error: 'Extension JSON must include a "series" array.'});
-        return;
-      }
-      res.json(parsed);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to load custom extension.';
-      res.status(400).json({error: message});
     }
   });
 
@@ -379,7 +447,7 @@ async function startServer() {
       for (const tagId of tagIds) params.append('includedTags[]', tagId);
 
       if (author) {
-        const authorRes = await fetchWithTimeout(
+        const authorRes = await fetchMangaDexJson(
           `${MANGADEX_API}/author?${new URLSearchParams({name: author, limit: '5'}).toString()}`,
           7000,
         );
@@ -394,13 +462,12 @@ async function startServer() {
         }
       }
 
-      const upstream = await fetchWithTimeout(`${MANGADEX_API}/manga?${params.toString()}`, 10000);
+      const upstream = await fetchMangaDexJson(`${MANGADEX_API}/manga?${params.toString()}`, 10000);
       if (!upstream.ok) {
         res.status(upstream.status).json({error: 'Asura Scans catalog query failed.'});
         return;
       }
-      const data = await upstream.json();
-      res.json(data);
+      res.json(await upstream.json());
     } catch {
       res.status(502).json({error: 'Asura Scans source is currently unreachable.'});
     }
@@ -435,7 +502,7 @@ async function startServer() {
       for (const tagId of tagIds) params.append('includedTags[]', tagId);
 
       if (author) {
-        const authorRes = await fetchWithTimeout(
+        const authorRes = await fetchMangaDexJson(
           `${MANGADEX_API}/author?${new URLSearchParams({name: author, limit: '5'}).toString()}`,
           7000,
         );
@@ -450,13 +517,12 @@ async function startServer() {
         }
       }
 
-      const upstream = await fetchWithTimeout(`${MANGADEX_API}/manga?${params.toString()}`, 10000);
+      const upstream = await fetchMangaDexJson(`${MANGADEX_API}/manga?${params.toString()}`, 10000);
       if (!upstream.ok) {
         res.status(upstream.status).json({error: 'Comix catalog query failed.'});
         return;
       }
-      const data = await upstream.json();
-      res.json(data);
+      res.json(await upstream.json());
     } catch {
       res.status(502).json({error: 'Comix source is currently unreachable.'});
     }
@@ -471,14 +537,7 @@ async function startServer() {
 
     const PRESET_CONFIGS: Record<
       string,
-      {
-        langs?: string[];
-        orderKey: string;
-        demographics?: string[];
-        tagNames?: string[];
-        status?: string;
-        offset?: number;
-      }
+      {langs?: string[]; orderKey: string; demographics?: string[]; tagNames?: string[]; offset?: number}
     > = {
       asura: {langs: ['ko'], orderKey: 'order[latestUploadedChapter]'},
       comix: {orderKey: 'order[rating]'},
@@ -497,7 +556,6 @@ async function startServer() {
     };
 
     const cfg = PRESET_CONFIGS[presetId] ?? {orderKey: 'order[followedCount]'};
-
     try {
       const title = typeof req.query.title === 'string' ? req.query.title.trim().slice(0, 120) : '';
       const author = typeof req.query.author === 'string' ? req.query.author.trim().slice(0, 100) : '';
@@ -517,20 +575,14 @@ async function startServer() {
       params.append('availableTranslatedLanguage[]', 'en');
       params.set('hasAvailableChapters', 'true');
 
-      if (format === 'manhwa') {
-        params.append('originalLanguage[]', 'ko');
-      } else if (format === 'manga') {
-        params.append('originalLanguage[]', 'ja');
-      } else if (cfg.langs?.length) {
+      if (format === 'manhwa') params.append('originalLanguage[]', 'ko');
+      else if (format === 'manga') params.append('originalLanguage[]', 'ja');
+      else if (cfg.langs?.length) {
         for (const lang of cfg.langs) params.append('originalLanguage[]', lang);
       }
 
       if (cfg.demographics?.length && !title) {
         for (const demo of cfg.demographics) params.append('publicationDemographic[]', demo);
-      }
-
-      if (cfg.status && !title) {
-        params.append('status[]', cfg.status);
       }
 
       if (title) {
@@ -540,26 +592,22 @@ async function startServer() {
         params.set(cfg.orderKey, 'desc');
       }
 
-      // Resolve preset tagNames from cached tags if user didn't pass explicit tags
       const combinedTagIds = [...userTagIds];
       if (!title && combinedTagIds.length === 0 && cfg.tagNames?.length) {
         if (!tagsCache || Date.now() - tagsCache.fetchedAt >= 3600_000) {
-          const tagRes = await fetchWithTimeout(`${MANGADEX_API}/manga/tag`, 7000).catch(() => null);
-          if (tagRes?.ok) {
-            tagsCache = {fetchedAt: Date.now(), data: await tagRes.json()};
-          }
+          const tagRes = await fetchMangaDexJson(`${MANGADEX_API}/manga/tag`, 7000).catch(() => null);
+          if (tagRes?.ok) tagsCache = {fetchedAt: Date.now(), data: await tagRes.json()};
         }
-        const tagData = (tagsCache?.data as {data?: Array<{id: string; attributes?: {name?: {en?: string}}}>})?.data || [];
+        const tagList = ((tagsCache?.data as {data?: Array<{id: string; attributes?: {name?: Record<string, string>}}>})?.data) || [];
         for (const wanted of cfg.tagNames) {
-          const found = tagData.find((t) => t.attributes?.name?.en?.toLowerCase() === wanted.toLowerCase());
-          if (found?.id) combinedTagIds.push(found.id);
+          const hit = tagList.find((t) => t.attributes?.name?.en?.toLowerCase() === wanted.toLowerCase());
+          if (hit?.id) combinedTagIds.push(hit.id);
         }
       }
-
-      for (const tagId of combinedTagIds) params.append('includedTags[]', tagId);
+      for (const tagId of combinedTagIds.slice(0, 8)) params.append('includedTags[]', tagId);
 
       if (author) {
-        const authorRes = await fetchWithTimeout(
+        const authorRes = await fetchMangaDexJson(
           `${MANGADEX_API}/author?${new URLSearchParams({name: author, limit: '5'}).toString()}`,
           7000,
         );
@@ -574,18 +622,180 @@ async function startServer() {
         }
       }
 
-      const upstream = await fetchWithTimeout(`${MANGADEX_API}/manga?${params.toString()}`, 10000);
+      const upstream = await fetchMangaDexJson(`${MANGADEX_API}/manga?${params.toString()}`, 10000);
       if (!upstream.ok) {
-        res.status(upstream.status).json({error: `Extension "${presetId}" catalog query failed.`});
+        res.status(upstream.status).json({error: 'Preset source catalog query failed.'});
         return;
       }
-      const data = await upstream.json();
-      res.json(data);
+      res.json(await upstream.json());
     } catch {
-      res.status(502).json({error: `Extension "${presetId}" is currently unreachable.`});
+      res.status(502).json({error: 'Source is currently unreachable.'});
     }
   });
 
+  // Generic SSRF-safe image proxy for user-added source covers & chapter pages (with optional Referer)
+  app.get('/api/proxy/image', async (req: Request, res: Response) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    const rawRef = typeof req.query.ref === 'string' ? req.query.ref.trim() : '';
+    if (!rawUrl || rawUrl.length > 900) {
+      res.status(400).json({error: 'Missing or invalid image URL.'});
+      return;
+    }
+    try {
+      let safeReferer: string | undefined;
+      if (rawRef && rawRef.length <= 300) {
+        try {
+          const refParsed = await validatePublicUrl(rawRef);
+          safeReferer = `${refParsed.origin}/`;
+        } catch {
+          safeReferer = undefined;
+        }
+      }
+
+      const {response: upstream} = await fetchWithSafeRedirects(rawUrl, {
+        timeoutMs: 15000,
+        accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+        referer: safeReferer,
+      });
+      if (!upstream.ok) {
+        res.status(upstream.status).end();
+        return;
+      }
+      const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+      if (!contentType.startsWith('image/') && !contentType.includes('octet-stream')) {
+        res.status(415).json({error: 'Upstream resource is not an image.'});
+        return;
+      }
+      const arrayBuffer = await upstream.arrayBuffer();
+      if (arrayBuffer.byteLength > 15 * 1024 * 1024) {
+        res.status(413).json({error: 'Image exceeds maximum size.'});
+        return;
+      }
+      res.setHeader('Content-Type', contentType.startsWith('image/') ? contentType : 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(Buffer.from(arrayBuffer));
+    } catch {
+      res.status(502).end();
+    }
+  });
+
+  // Fetch any user-supplied Custom JSON catalog manifest
+  app.post('/api/extensions/fetch', async (req: Request, res: Response) => {
+    const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+    if (!rawUrl || rawUrl.length > 500) {
+      res.status(400).json({error: 'A valid extension catalog URL is required.'});
+      return;
+    }
+    try {
+      const {response: upstream} = await fetchWithSafeRedirects(rawUrl, {timeoutMs: 10000});
+      if (!upstream.ok) {
+        res.status(upstream.status).json({error: `Source returned HTTP ${upstream.status}.`});
+        return;
+      }
+      const text = await upstream.text();
+      if (text.length > 4 * 1024 * 1024) {
+        res.status(413).json({error: 'Extension catalog payload exceeds 4MB limit.'});
+        return;
+      }
+      const parsed = JSON.parse(text) as {name?: unknown; language?: unknown; series?: unknown};
+      if (!Array.isArray(parsed.series)) {
+        res.status(422).json({error: 'Catalog JSON must include a "series" array.'});
+        return;
+      }
+      res.json(parsed);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to load custom extension.';
+      res.status(400).json({error: message});
+    }
+  });
+
+  // Generic protocol-driven extension runtime: Search / Browse
+  app.post('/api/extensions/runtime/search', async (req: Request, res: Response) => {
+    const endpointUrl = typeof req.body?.endpointUrl === 'string' ? req.body.endpointUrl.trim() : '';
+    const sourceId = typeof req.body?.sourceId === 'string' ? req.body.sourceId.trim() : 'ext';
+    const rawFilters = (req.body?.filters || {}) as Partial<SearchFilters>;
+    if (!endpointUrl || endpointUrl.length > 500) {
+      res.status(400).json({error: 'A valid source endpoint URL is required.'});
+      return;
+    }
+    try {
+      await validatePublicUrl(endpointUrl);
+      const filters: SearchFilters = {
+        query: typeof rawFilters.query === 'string' ? rawFilters.query.slice(0, 120) : '',
+        author: typeof rawFilters.author === 'string' ? rawFilters.author.slice(0, 80) : '',
+        genres: Array.isArray(rawFilters.genres)
+          ? rawFilters.genres.filter((g): g is string => typeof g === 'string').slice(0, 8)
+          : [],
+        format:
+          rawFilters.format === 'manhwa' || rawFilters.format === 'manga'
+            ? rawFilters.format
+            : 'all',
+        sourceId,
+      };
+      const series = await genericRuntimeSearch({
+        endpointUrl,
+        sourceId,
+        filters,
+        fetcher: serverEngineFetcher,
+        rewriteImage: serverImageRewriter,
+      });
+      res.json({series});
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to load catalog from source.',
+      });
+    }
+  });
+
+  // Generic protocol-driven extension runtime: Series Detail + Chapters
+  app.post('/api/extensions/runtime/series', async (req: Request, res: Response) => {
+    const seriesId = typeof req.body?.seriesId === 'string' ? req.body.seriesId.trim() : '';
+    const sourceId = typeof req.body?.sourceId === 'string' ? req.body.sourceId.trim() : 'ext';
+    const language = typeof req.body?.language === 'string' ? req.body.language.trim() : 'en';
+    if (!seriesId || seriesId.length > 900) {
+      res.status(400).json({error: 'A valid series reference is required.'});
+      return;
+    }
+    try {
+      const result = await genericRuntimeSeriesAndChapters({
+        seriesId,
+        sourceId,
+        language,
+        fetcher: serverEngineFetcher,
+        rewriteImage: serverImageRewriter,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to load series chapters.',
+      });
+    }
+  });
+
+  // Generic protocol-driven extension runtime: Chapter Pages
+  app.post('/api/extensions/runtime/pages', async (req: Request, res: Response) => {
+    const chapterId = typeof req.body?.chapterId === 'string' ? req.body.chapterId.trim() : '';
+    const dataSaver = Boolean(req.body?.dataSaver);
+    if (!chapterId || chapterId.length > 900) {
+      res.status(400).json({error: 'A valid chapter reference is required.'});
+      return;
+    }
+    try {
+      const pages = await genericRuntimeChapterPages({
+        chapterId,
+        dataSaver,
+        fetcher: serverEngineFetcher,
+        rewriteImage: serverImageRewriter,
+      });
+      res.json({pages});
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to load chapter pages.',
+      });
+    }
+  });
+
+  // Strictly validate any user-supplied HTTPS extension repository URL
   app.post('/api/extensions/validate-store', async (req: Request, res: Response) => {
     const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
     if (!rawUrl || rawUrl.length > 500) {
@@ -595,17 +805,18 @@ async function startServer() {
     try {
       const safeUrl = await validatePublicUrl(rawUrl);
       if (safeUrl.protocol !== 'https:') {
-        res.status(400).json({error: 'Strict mode requires HTTPS extension repository URLs.'});
+        res.status(400).json({error: 'Extension repository URLs must use HTTPS.'});
         return;
       }
       const lowerPath = safeUrl.pathname.toLowerCase();
       const isRepoIndex =
         lowerPath.endsWith('index.pb') ||
         lowerPath.endsWith('index.min.json') ||
-        lowerPath.endsWith('.json');
+        lowerPath.endsWith('.json') ||
+        lowerPath.endsWith('/');
       if (!isRepoIndex) {
         res.status(422).json({
-          error: 'Strict repo URL must point to an index.pb, index.min.json, or JSON catalog manifest.',
+          error: 'Repository URL must point to an index.min.json, index.json, index.pb, or JSON manifest.',
         });
         return;
       }
@@ -617,11 +828,12 @@ async function startServer() {
       });
     } catch (err) {
       res.status(400).json({
-        error: err instanceof Error ? err.message : 'Repository URL failed strict security validation.',
+        error: err instanceof Error ? err.message : 'Repository URL failed security validation.',
       });
     }
   });
 
+  // Live sync any user-supplied extension repository manifest (standard JSON repo or catalog)
   app.post('/api/extensions/sync-repo', async (req: Request, res: Response) => {
     const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
     if (!rawUrl || rawUrl.length > 500) {
@@ -635,37 +847,61 @@ async function startServer() {
         return;
       }
 
-      // If user supplied a Mihon/Keiyoushi index.pb URL, fetch its sibling index.min.json for live versions
       const candidateUrls: string[] = [];
       const rawStr = safeUrl.toString();
-      if (safeUrl.pathname.toLowerCase().endsWith('index.pb')) {
+      const lowerPath = safeUrl.pathname.toLowerCase();
+      if (lowerPath.endsWith('index.pb')) {
         candidateUrls.push(rawStr.replace(/index\.pb$/i, 'index.min.json'));
+        candidateUrls.push(rawStr.replace(/index\.pb$/i, 'index.json'));
+      } else if (lowerPath.endsWith('/')) {
+        candidateUrls.push(`${rawStr}index.min.json`);
+        candidateUrls.push(`${rawStr}index.json`);
       } else {
         candidateUrls.push(rawStr);
       }
 
       let rawJson: unknown = null;
+      let resolvedEndpoint = rawStr;
+      let lastStatusError = '';
+
       for (const candidate of candidateUrls) {
         try {
-          const checked = await validatePublicUrl(candidate);
-          const upstream = await fetchWithTimeout(checked.toString(), 9000);
-          if (!upstream.ok) continue;
+          const {response: upstream} = await fetchWithSafeRedirects(candidate, {
+            timeoutMs: 10000,
+            requireHttps: true,
+          });
+          if (!upstream.ok) {
+            lastStatusError = `Repository returned HTTP ${upstream.status}.`;
+            continue;
+          }
           const text = await upstream.text();
-          if (text.length > 4 * 1024 * 1024) continue;
+          if (text.length > 6 * 1024 * 1024) {
+            lastStatusError = 'Repository manifest exceeds size limit.';
+            continue;
+          }
           rawJson = JSON.parse(text);
+          resolvedEndpoint = candidate;
           break;
-        } catch {
-          // Try next candidate or fall back cleanly
+        } catch (err) {
+          lastStatusError = err instanceof Error ? err.message : 'Unable to parse repository JSON.';
         }
       }
 
       if (!rawJson) {
-        res.json({
-          ok: true,
-          fetchedAt: Date.now(),
-          parsedFromRemote: false,
-          repoName: '',
-          packages: [],
+        if (lowerPath.endsWith('.pb')) {
+          res.json({
+            ok: true,
+            fetchedAt: Date.now(),
+            parsedFromRemote: false,
+            repoName: '',
+            packages: [],
+          });
+          return;
+        }
+        res.status(422).json({
+          error:
+            lastStatusError ||
+            'Could not read a valid JSON index from this URL. Make sure it points to an index.min.json or JSON manifest.',
         });
         return;
       }
@@ -679,80 +915,124 @@ async function startServer() {
         endpointUrl: string;
         description?: string;
         changelog?: string;
-        nsfw?: boolean;
       }
 
       const parsedPackages: ParsedRepoPkg[] = [];
+      const seenSlugs = new Set<string>();
       let repoName = '';
 
-      // Format A: Standard Mihon / Tachiyomi / Keiyoushi / Yuzono index.min.json (top-level array)
+      // Format A: Standard top-level array repository manifest (index.min.json)
       if (Array.isArray(rawJson)) {
+        const prioritized: ParsedRepoPkg[] = [];
+        const secondary: ParsedRepoPkg[] = [];
+
         for (const item of rawJson) {
           if (!item || typeof item !== 'object') continue;
           const obj = item as Record<string, unknown>;
-          const lang = String(obj.lang || 'en').toLowerCase();
-          if (lang !== 'en' && lang !== 'all') continue;
-          const isNsfw = Number(obj.nsfw || 0) === 1;
-          if (isNsfw) continue;
+          if (Number(obj.nsfw || 0) === 1) continue;
 
+          const pkgLang = String(obj.lang || obj.language || 'en').toLowerCase();
           const version = String(obj.version || '1.0.0').trim();
           const pkgId = String(obj.pkg || '').trim();
-          const changelog = typeof obj.changelog === 'string' ? obj.changelog.trim().slice(0, 220) : undefined;
+          const changelog =
+            typeof obj.changelog === 'string' ? obj.changelog.trim().slice(0, 220) : undefined;
           const rawName = String(obj.name || '')
-            .replace(/^(?:Tachiyomi|Mihon|Keiyoushi):\s*/i, '')
+            .replace(/^[A-Za-z0-9_-]{3,20}:\s+/i, '')
             .trim();
-          const sources = Array.isArray(obj.sources) ? obj.sources : [];
-          const firstSource =
-            sources.length > 0 && sources[0] && typeof sources[0] === 'object'
-              ? (sources[0] as Record<string, unknown>)
-              : null;
-          const sourceName = String(firstSource?.name || rawName || '').trim();
-          const baseUrl = String(firstSource?.baseUrl || '').trim();
-          if (!sourceName) continue;
 
-          const slug = sourceName
+          const sources = Array.isArray(obj.sources) ? obj.sources : [];
+          const sourceObjects =
+            sources.length > 0
+              ? sources.filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+              : [{name: rawName, lang: pkgLang, baseUrl: obj.endpointUrl || obj.url || ''}];
+
+          for (const src of sourceObjects) {
+            const sourceName = String(src.name || rawName || '').trim();
+            const baseUrl = String(src.baseUrl || obj.endpointUrl || obj.url || '').trim();
+            const lang = String(src.lang || pkgLang || 'en').toLowerCase();
+
+            // Strictly filter out dummy placeholder entries like "Outdated App" or missing baseUrls
+            if (isPlaceholderRepoEntry(sourceName, baseUrl)) continue;
+
+            const slug = sourceName
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '_')
+              .replace(/^_+|_+$/g, '')
+              .slice(0, 48);
+            if (!slug || seenSlugs.has(slug)) continue;
+            seenSlugs.add(slug);
+
+            const entry: ParsedRepoPkg = {
+              id: slug,
+              pkg: pkgId || undefined,
+              name: sourceName,
+              language: lang === 'all' ? 'en' : lang,
+              version,
+              endpointUrl: baseUrl,
+              changelog,
+            };
+
+            if (lang === 'en' || lang === 'all') {
+              prioritized.push(entry);
+            } else {
+              secondary.push(entry);
+            }
+          }
+        }
+
+        parsedPackages.push(...prioritized, ...secondary);
+        if (parsedPackages.length > 250) {
+          parsedPackages.length = 250;
+        }
+      } else if (typeof rawJson === 'object' && rawJson !== null) {
+        const obj = rawJson as Record<string, unknown>;
+        if (typeof obj.name === 'string') repoName = obj.name.trim().slice(0, 100);
+
+        // Format B: Direct JSON catalog ({ name, series: [...] }) added as a store
+        if (Array.isArray(obj.series)) {
+          const catalogName = repoName || safeUrl.hostname;
+          const slug = catalogName
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, '_')
             .replace(/^_+|_+$/g, '')
-            .slice(0, 40);
-          if (!slug) continue;
-
+            .slice(0, 48);
           parsedPackages.push({
-            id: slug,
-            pkg: pkgId,
-            name: sourceName,
-            language: lang === 'all' ? 'en' : lang,
-            version,
-            endpointUrl: baseUrl || rawStr,
-            changelog,
+            id: slug || `catalog_${Date.now()}`,
+            name: catalogName,
+            language: String(obj.language || 'en').toLowerCase(),
+            version: String(obj.version || '1.0.0').trim(),
+            endpointUrl: resolvedEndpoint,
+            description: `JSON catalog (${obj.series.length} titles).`,
           });
-          if (parsedPackages.length >= 80) break;
-        }
-      } else if (typeof rawJson === 'object' && rawJson !== null) {
-        // Format B: Custom Mudai extension store manifest ({ name, packages: [...] })
-        const obj = rawJson as Record<string, unknown>;
-        if (typeof obj.name === 'string') repoName = obj.name.trim().slice(0, 100);
-        const list = Array.isArray(obj.packages)
-          ? obj.packages
-          : Array.isArray(obj.extensions)
-            ? obj.extensions
-            : [];
-        for (const entry of list) {
-          if (!entry || typeof entry !== 'object') continue;
-          const p = entry as Record<string, unknown>;
-          const name = String(p.name || '').trim();
-          if (!name) continue;
-          const id = String(p.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '_')).slice(0, 48);
-          parsedPackages.push({
-            id,
-            name,
-            language: String(p.language || p.lang || 'en').toLowerCase(),
-            version: String(p.version || '1.0.0').trim(),
-            endpointUrl: String(p.endpointUrl || p.baseUrl || p.url || rawStr).trim(),
-            description: typeof p.description === 'string' ? p.description.trim().slice(0, 200) : undefined,
-            changelog: typeof p.changelog === 'string' ? p.changelog.trim().slice(0, 220) : undefined,
-          });
-          if (parsedPackages.length >= 80) break;
+        } else {
+          // Format C: Mudai extension repository manifest ({ name, packages: [...] })
+          const list = Array.isArray(obj.packages)
+            ? obj.packages
+            : Array.isArray(obj.extensions)
+              ? obj.extensions
+              : [];
+          for (const entry of list) {
+            if (!entry || typeof entry !== 'object') continue;
+            const p = entry as Record<string, unknown>;
+            const name = String(p.name || '').trim();
+            const endpoint = String(p.endpointUrl || p.baseUrl || p.url || '').trim();
+            if (isPlaceholderRepoEntry(name, endpoint)) continue;
+            const id = String(p.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '_')).slice(0, 48);
+            if (!id || seenSlugs.has(id)) continue;
+            seenSlugs.add(id);
+            parsedPackages.push({
+              id,
+              name,
+              language: String(p.language || p.lang || 'en').toLowerCase(),
+              version: String(p.version || '1.0.0').trim(),
+              endpointUrl: endpoint,
+              description:
+                typeof p.description === 'string' ? p.description.trim().slice(0, 200) : undefined,
+              changelog:
+                typeof p.changelog === 'string' ? p.changelog.trim().slice(0, 220) : undefined,
+            });
+            if (parsedPackages.length >= 250) break;
+          }
         }
       }
 

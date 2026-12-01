@@ -2,7 +2,6 @@ import React, {useMemo} from 'react';
 import {AnimatePresence, motion} from 'motion/react';
 import {
   Cookie,
-  Download,
   ExternalLink,
   FileText,
   KeyRound,
@@ -11,13 +10,12 @@ import {
   Smartphone,
   X,
 } from 'lucide-react';
+import mudaiLogoImg from '../assets/images/mudai_logo_1795991004306.jpg';
 import {useApp} from '../context/AppContext';
 import {useAppUpdate} from '../hooks/usePWAInstall';
 import {createMacAppMotion, MAC_BACKDROP_TRANSITION} from '../services/macMotion';
 import {
-  ANDROID_APK_URL,
   APP_VERSION,
-  GITHUB_PROFILE_URL,
   getCookieCheckoutUrl,
 } from '../services/supportService';
 
@@ -98,7 +96,7 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
               >
                 <span aria-hidden="true" className="liquid-cover-sheen" />
                 <img
-                  src="/src/assets/images/mudai_logo_1795991004306.jpg"
+                  src={mudaiLogoImg}
                   alt="Mudai App Icon"
                   className="h-full w-full rounded-[24px] object-cover"
                 />
@@ -112,7 +110,7 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
               </div>
             </motion.div>
 
-            {/* Developer Info (clean single link on devjorak) */}
+            {/* Developer Info */}
             <motion.div
               initial={{opacity: 0, y: 8}}
               animate={{opacity: 1, y: 0}}
@@ -121,15 +119,7 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
             >
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[#71717A]">Developer</span>
-                <a
-                  href={GITHUB_PROFILE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="liquid-hover-group inline-flex items-center gap-1.5 font-semibold text-[#F5F7FA] hover:text-white transition-colors"
-                >
-                  <span className="liquid-hover-glow">devjorak</span>
-                  <ExternalLink className="h-3 w-3 text-[#71717A]" />
-                </a>
+                <span className="font-semibold text-[#F5F7FA]">devjorak</span>
               </div>
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[#71717A]">Release</span>
@@ -187,16 +177,6 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
                   <span>Email Dev</span>
                 </a>
               </div>
-
-              <a
-                href={ANDROID_APK_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="liquid-glass-subtle w-full min-h-[40px] rounded-xl px-4 text-xs font-medium text-[#E4E4E7] hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Download Android APK</span>
-              </a>
 
               <div className="grid grid-cols-2 gap-2">
                 {needRefresh ? (

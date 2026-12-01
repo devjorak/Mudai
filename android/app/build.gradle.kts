@@ -11,24 +11,27 @@ android {
         applicationId = "com.devjorak.mudai"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
-        // Live hosted Mudai URL — pushing web updates here immediately updates every Android user (OTA)
+        // 100% standalone bundled web app served directly from app/src/main/assets/www/
+        // Runs fully offline with zero "URL not found" errors.
         buildConfigField(
             "String",
             "MUDAI_APP_URL",
-            "\"https://ais-pre-6fkiidasdrnjfnjbnjmwaa-591783217576.asia-northeast1.run.app/\""
+            "\"https://appassets.androidplatform.net/index.html\""
         )
+        // Optional: once your GitHub Pages site is live, you can point this at
+        // "https://devjorak.github.io/mudai/ota-manifest.json" for update notifications.
         buildConfigField(
             "String",
             "OTA_MANIFEST_URL",
-            "\"https://ais-pre-6fkiidasdrnjfnjbnjmwaa-591783217576.asia-northeast1.run.app/ota-manifest.json\""
+            "\"\""
         )
         buildConfigField(
             "String",
             "APK_DOWNLOAD_URL",
-            "\"https://github.com/devjorak/mudai/releases/latest/download/mudai-latest.apk\""
+            "\"\""
         )
     }
 
