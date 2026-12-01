@@ -168,6 +168,17 @@ function withBuiltInMudaiStore(stores: ExtensionStoreRepo[]): ExtensionStoreRepo
   return [{...BUILTIN_MUDAI_STORE}, ...external];
 }
 
+const DEPRECATED_MUDAI_EXT_IDS = new Set([
+  'mudai_prime',
+  'mudai_fresh',
+  'mudai_completed',
+  'mudai_action',
+  'mudai_dark',
+  'mudai_isekai',
+  'mudai_romance',
+  'mudai_scifi',
+]);
+
 function withBuiltInMudaiCatalog(
   catalog: Record<string, StoreCatalogPackage[]>,
 ): Record<string, StoreCatalogPackage[]> {
@@ -351,6 +362,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     loadJson(STORAGE_KEYS.extensions, DEFAULT_EXTENSIONS).filter(
       (e) =>
         e.id !== 'curated' &&
+        !DEPRECATED_MUDAI_EXT_IDS.has(e.id) &&
         (e.type === 'local' || !isPlaceholderRepoEntry(e.name, e.endpointUrl)),
     ),
   );
@@ -990,6 +1002,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                   const endpointUrl = String(d.endpointUrl || '');
                   if (
                     id === 'curated' ||
+                    DEPRECATED_MUDAI_EXT_IDS.has(id) ||
                     rawType === 'builtin' ||
                     (rawType !== 'local' && isPlaceholderRepoEntry(name, endpointUrl))
                   ) {

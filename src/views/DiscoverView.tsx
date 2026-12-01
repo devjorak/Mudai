@@ -19,7 +19,11 @@ import {triggerFeedback} from '../services/feedbackService';
 import {
   ALL_GENRES,
   getDisplayTitle,
+  getSourceRelayUrl,
+  isStaticGitHubHost,
   resolveAdapter,
+  setSourceRelayUrl,
+  testSourceRelayUrl,
 } from '../services/sourceRegistry';
 import type {Series, SeriesFormat} from '../types/reader';
 
@@ -76,6 +80,9 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   const [results, setResults] = useState<Series[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [relayInput, setRelayInput] = useState(() => getSourceRelayUrl());
+  const [connectingRelay, setConnectingRelay] = useState(false);
+  const [relayNotice, setRelayNotice] = useState<string | null>(null);
 
   // Close expanded search tray when tapping outside or pressing Escape
   useEffect(() => {
@@ -597,10 +604,65 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           ))}
         </div>
       ) : error ? (
-        <div className="liquid-glass rounded-3xl p-10 text-center">
-          <p className="text-base font-semibold text-[#F5F7FA]">Source unavailable</p>
-          <p className="mt-1.5 text-sm text-[#94A3B8]">{error}</p>
-          <div className="mt-5 flex items-center justify-center gap-3">
+        <div className="liquid-glass rounded-3xl p-8 sm:p-10 text-center space-y-4">
+          <div className="space-y-1.5 max-w-md mx-auto">
+            <p className="text-base font-semibold text-[#F5F7FA]">Source unavailable</p>
+            <p className="text-sm text-[#94A3B8] leading-relaxed">{error}</p>
+          </div>
+
+          {isStaticGitHubHost() && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!relayInput.trim() || connectingRelay) return;
+                setConnectingRelay(true);
+                setRelayNotice(null);
+                try {
+                  const check = await testSourceRelayUrl(relayInput);
+                  if (!check.ok) {
+                    setRelayNotice(check.message);
+                    return;
+                  }
+                  setSourceRelayUrl(check.normalized);
+                  setRelayInput(check.normalized);
+                  setRelayNotice('Connected! Loading catalog...');
+                  await runSearch();
+                } finally {
+                  setConnectingRelay(false);
+                }
+              }}
+              className="mx-auto max-w-md space-y-2.5 pt-1 text-left"
+            >
+              <label
+                htmlFor="discover-relay-url"
+                className="block text-xs font-medium text-[#CBD5E1]"
+              >
+                Paste your Vercel Mudai URL to enable live sources on GitHub Pages
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="discover-relay-url"
+                  type="url"
+                  value={relayInput}
+                  onChange={(e) => setRelayInput(e.target.value)}
+                  placeholder="https://your-mudai-app.vercel.app"
+                  className="liquid-glass-subtle min-h-[44px] flex-1 rounded-xl px-3.5 text-sm text-[#F5F7FA] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={connectingRelay || !relayInput.trim()}
+                  className="liquid-glass-accent min-h-[44px] rounded-xl px-4 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap"
+                >
+                  {connectingRelay ? 'Connecting...' : 'Connect & Retry'}
+                </button>
+              </div>
+              {relayNotice && (
+                <p className="text-xs text-[#CBD5E1]">{relayNotice}</p>
+              )}
+            </form>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <button
               type="button"
               onClick={() => void runSearch()}
