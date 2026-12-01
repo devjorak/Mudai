@@ -43,8 +43,11 @@ import {
 } from '../services/offlineStore';
 import {isPlaceholderRepoEntry} from '../services/genericSourceEngine';
 import {
+  BUILTIN_MUDAI_STORE,
+  BUILTIN_MUDAI_STORE_ID,
   DEFAULT_EXTENSIONS,
   DEFAULT_EXTENSION_STORES,
+  MUDAI_OFFICIAL_PACKAGES,
   compareSemver,
   fetchCustomExtensionManifest,
   resolveAdapter,
@@ -160,6 +163,20 @@ function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
+function withBuiltInMudaiStore(stores: ExtensionStoreRepo[]): ExtensionStoreRepo[] {
+  const external = stores.filter((s) => s.id !== BUILTIN_MUDAI_STORE_ID && !s.isBuiltIn);
+  return [{...BUILTIN_MUDAI_STORE}, ...external];
+}
+
+function withBuiltInMudaiCatalog(
+  catalog: Record<string, StoreCatalogPackage[]>,
+): Record<string, StoreCatalogPackage[]> {
+  return {
+    ...catalog,
+    [BUILTIN_MUDAI_STORE_ID]: MUDAI_OFFICIAL_PACKAGES,
+  };
+}
+
 export interface ToastItem {
   id: string;
   message: string;
@@ -259,6 +276,7 @@ interface AppContextValue {
   toggleExtensionEnabled: (sourceId: string) => Promise<void>;
   toggleExtensionPinned: (sourceId: string) => Promise<void>;
   installStorePackage: (pkg: StoreCatalogPackage) => Promise<void>;
+  installStorePackagesBatch: (pkgs: StoreCatalogPackage[], storeName?: string) => Promise<number>;
   uninstallExtension: (sourceId: string) => Promise<void>;
   syncAllExtensionStores: (
     silent?: boolean,
@@ -337,7 +355,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     ),
   );
   const [extensionStores, setExtensionStores] = useState<ExtensionStoreRepo[]>(() =>
-    loadJson(STORAGE_KEYS.stores, DEFAULT_EXTENSION_STORES),
+    withBuiltInMudaiStore(loadJson(STORAGE_KEYS.stores, DEFAULT_EXTENSION_STORES)),
   );
   const [storePackagesByStoreId, setStorePackagesByStoreId] = useState<
     Record<string, StoreCatalogPackage[]>
@@ -349,7 +367,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         ? list.filter((pkg) => !isPlaceholderRepoEntry(pkg.name, pkg.endpointUrl))
         : [];
     }
-    return cleaned;
+    return withBuiltInMudaiCatalog(cleaned);
   });
   const [syncingStores, setSyncingStores] = useState(false);
   const [settings, setSettings] = useState<ReaderSettings>(() => ({
@@ -964,7 +982,6 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
               } else {
                 didInitialExtMerge = true;
                 const cloudMap = new Map<string, SourceExtension>();
-                for (const def of DEFAULT_EXTENSIONS) cloudMap.set(def.id, {...def});
                 snap.forEach((docSnap) => {
                   const d = docSnap.data();
                   const id = String(d.sourceId || docSnap.id);
@@ -1020,13 +1037,19 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             (snap) => {
               if (snap.empty && !didInitialStoresMerge) {
                 didInitialStoresMerge = true;
-                void Promise.all(storesRef.current.map((s) => syncStoreToCloud(user.uid, s)));
+                void Promise.all(
+                  storesRef.current
+                    .filter((s) => !s.isBuiltIn && s.id !== BUILTIN_MUDAI_STORE_ID)
+                    .map((s) => syncStoreToCloud(user.uid, s)),
+                );
+                setExtensionStores((prev) => withBuiltInMudaiStore(prev));
               } else {
                 didInitialStoresMerge = true;
                 const list: ExtensionStoreRepo[] = [];
                 snap.forEach((docSnap) => {
                   const d = docSnap.data();
                   const id = String(d.storeId || docSnap.id);
+                  if (id === BUILTIN_MUDAI_STORE_ID) return;
                   const preset = DEFAULT_EXTENSION_STORES.find((p) => p.id === id);
                   list.push({
                     id,
@@ -1038,7 +1061,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                     addedAt: d.createdAt?.toMillis?.() ?? Date.now(),
                   });
                 });
-                setExtensionStores(list);
+                setExtensionStores(withBuiltInMudaiStore(list));
               }
             },
             (err) => {
@@ -2010,6 +2033,62 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     [user, syncExtensionToCloud, notify],
   );
 
+  const installStorePackagesBatch = useCallback(
+    async (pkgs: StoreCatalogPackage[], storeName = 'Mudai'): Promise<number> => {
+      const existingById = new Map(extensionsRef.current.map((e) => [e.id, e]));
+      const toInstall: SourceExtension[] = [];
+      const now = Date.now();
+
+      for (let i = 0; i < pkgs.length; i++) {
+        const pkg = pkgs[i];
+        const existing = existingById.get(pkg.id);
+        if (existing && existing.enabled) continue;
+        toInstall.push(
+          existing
+            ? {
+                ...existing,
+                name: pkg.name || existing.name,
+                endpointUrl: pkg.endpointUrl || existing.endpointUrl,
+                storeId: pkg.storeId || existing.storeId,
+                version: pkg.version,
+                description: pkg.description || existing.description,
+                enabled: true,
+              }
+            : {
+                id: pkg.id,
+                name: pkg.name,
+                type: pkg.type,
+                endpointUrl: pkg.endpointUrl,
+                language: pkg.language,
+                storeId: pkg.storeId,
+                version: pkg.version,
+                description: pkg.description,
+                enabled: true,
+                pinned: Boolean(pkg.featured),
+                addedAt: now + i,
+              },
+        );
+      }
+
+      if (toInstall.length === 0) {
+        notify(`All ${storeName} sources are already installed and active.`);
+        return 0;
+      }
+
+      const installIds = new Set(toInstall.map((e) => e.id));
+      setExtensions((prev) => [...prev.filter((e) => !installIds.has(e.id)), ...toInstall]);
+      if (user) {
+        await Promise.all(toInstall.map((ext) => syncExtensionToCloud(user.uid, ext)));
+      }
+      notify(
+        `Installed ${toInstall.length} ${storeName} ${toInstall.length === 1 ? 'source' : 'sources'}.`,
+        'success',
+      );
+      return toInstall.length;
+    },
+    [user, syncExtensionToCloud, notify],
+  );
+
   const uninstallExtension = useCallback(
     async (sourceId: string) => {
       const target = extensionsRef.current.find((e) => e.id === sourceId);
@@ -2065,10 +2144,12 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         }
 
         if (storesSynced > 0) {
-          setStorePackagesByStoreId(nextCatalog);
+          setStorePackagesByStoreId(withBuiltInMudaiCatalog(nextCatalog));
           setExtensionStores((prev) =>
-            prev.map((s) =>
-              syncedTimestamps[s.id] ? {...s, lastSyncedAt: syncedTimestamps[s.id]} : s,
+            withBuiltInMudaiStore(
+              prev.map((s) =>
+                syncedTimestamps[s.id] ? {...s, lastSyncedAt: syncedTimestamps[s.id]} : s,
+              ),
             ),
           );
         }
@@ -2217,11 +2298,15 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const removeExtensionStore = useCallback(
     async (storeId: string) => {
-      setExtensionStores((prev) => prev.filter((s) => s.id !== storeId));
+      if (storeId === BUILTIN_MUDAI_STORE_ID) {
+        notify('Mudai is the official built-in store and stays pinned.');
+        return;
+      }
+      setExtensionStores((prev) => withBuiltInMudaiStore(prev.filter((s) => s.id !== storeId)));
       setStorePackagesByStoreId((prev) => {
         const next = {...prev};
         delete next[storeId];
-        return next;
+        return withBuiltInMudaiCatalog(next);
       });
       if (user) {
         const id = sanitizeFirestoreId(storeId);
@@ -2565,6 +2650,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       toggleExtensionEnabled,
       toggleExtensionPinned,
       installStorePackage,
+      installStorePackagesBatch,
       uninstallExtension,
       syncAllExtensionStores,
       updateExtension,
@@ -2641,6 +2727,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       toggleExtensionEnabled,
       toggleExtensionPinned,
       installStorePackage,
+      installStorePackagesBatch,
       uninstallExtension,
       syncAllExtensionStores,
       updateExtension,

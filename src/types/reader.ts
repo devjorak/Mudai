@@ -107,6 +107,8 @@ export interface ExtensionStoreRepo {
   description: string;
   addedAt: number;
   lastSyncedAt?: number;
+  isBuiltIn?: boolean;
+  creator?: string;
 }
 
 export interface StoreCatalogPackage {
@@ -122,6 +124,7 @@ export interface StoreCatalogPackage {
   category: 'manhwa' | 'manga' | 'multi' | 'offline';
   tags: string[];
   hasScanlators?: boolean;
+  featured?: boolean;
   changelog?: string;
   updatedAt?: number;
 }

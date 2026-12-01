@@ -548,8 +548,28 @@ async function startServer() {
 
     const PRESET_CONFIGS: Record<
       string,
-      {langs?: string[]; orderKey: string; demographics?: string[]; tagNames?: string[]; offset?: number}
+      {
+        langs?: string[];
+        orderKey: string;
+        demographics?: string[];
+        tagNames?: string[];
+        statuses?: string[];
+        offset?: number;
+      }
     > = {
+      // Built-in Mudai Official Store Channels (by devjorak)
+      mudai_prime: {orderKey: 'order[followedCount]'},
+      mudai_manhwa: {langs: ['ko'], orderKey: 'order[followedCount]'},
+      mudai_manga: {langs: ['ja'], orderKey: 'order[rating]'},
+      mudai_action: {langs: ['ko', 'ja'], orderKey: 'order[followedCount]', tagNames: ['action']},
+      mudai_dark: {orderKey: 'order[followedCount]', tagNames: ['psychological']},
+      mudai_romance: {orderKey: 'order[followedCount]', tagNames: ['romance']},
+      mudai_isekai: {orderKey: 'order[followedCount]', tagNames: ['isekai']},
+      mudai_scifi: {orderKey: 'order[rating]', tagNames: ['sci-fi']},
+      mudai_fresh: {orderKey: 'order[latestUploadedChapter]'},
+      mudai_completed: {orderKey: 'order[rating]', statuses: ['completed']},
+
+      // Keiyoushi & Cursed Yūzōnō Compatible Presets
       asura: {langs: ['ko'], orderKey: 'order[latestUploadedChapter]'},
       comix: {orderKey: 'order[rating]'},
       reaper: {langs: ['ko'], orderKey: 'order[followedCount]', tagNames: ['fantasy']},
@@ -594,6 +614,10 @@ async function startServer() {
 
       if (cfg.demographics?.length && !title) {
         for (const demo of cfg.demographics) params.append('publicationDemographic[]', demo);
+      }
+
+      if (cfg.statuses?.length && !title) {
+        for (const st of cfg.statuses) params.append('status[]', st);
       }
 
       if (title) {

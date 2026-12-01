@@ -151,6 +151,12 @@ class MainActivity : AppCompatActivity() {
                 if (path == "/api/mangadex/image") {
                     return proxyMangaDexImage(uri.getQueryParameter("url").orEmpty())
                 }
+                if (path == "/api/proxy/image") {
+                    return proxyGenericImage(
+                        uri.getQueryParameter("url").orEmpty(),
+                        uri.getQueryParameter("ref").orEmpty()
+                    )
+                }
 
                 return serveBundledAsset(path)
             }
@@ -294,6 +300,61 @@ class MainActivity : AppCompatActivity() {
                 "Cache-Control" to "public, max-age=86400"
             )
             WebResourceResponse(contentType, null, 200, "OK", headers, ByteArrayInputStream(bytes))
+        } catch (_: Exception) {
+            WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun proxyGenericImage(rawUrl: String, rawRef: String): WebResourceResponse {
+        if (rawUrl.isBlank() || rawUrl.length > 900) {
+            return WebResourceResponse("text/plain", "utf-8", 400, "Bad Request", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        }
+        var conn: HttpURLConnection? = null
+        return try {
+            val parsed = URL(rawUrl)
+            val proto = parsed.protocol.lowercase()
+            val host = parsed.host.lowercase()
+            if ((proto != "https" && proto != "http") ||
+                host == "localhost" ||
+                host == "127.0.0.1" ||
+                host == "::1" ||
+                host.endsWith(".local") ||
+                host.endsWith(".internal")
+            ) {
+                return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            }
+            conn = (parsed.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 12000
+                readTimeout = 20000
+                instanceFollowRedirects = true
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "MudaiAndroid/${BuildConfig.VERSION_NAME}")
+                setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                if (rawRef.isNotBlank() && rawRef.length <= 300) {
+                    try {
+                        val refUrl = URL(rawRef)
+                        if (refUrl.protocol.lowercase() == "https" || refUrl.protocol.lowercase() == "http") {
+                            setRequestProperty("Referer", "${refUrl.protocol}://${refUrl.host}/")
+                        }
+                    } catch (_: Exception) {
+                        // Ignore invalid referer
+                    }
+                }
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                return WebResourceResponse("text/plain", "utf-8", code, "Upstream Error", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            }
+            val contentType = (conn.contentType ?: "image/jpeg").substringBefore(';').trim()
+            val resolvedType = if (contentType.startsWith("image/")) contentType else "image/jpeg"
+            val bytes = readBoundedBytes(conn.inputStream, MAX_IMAGE_BYTES)
+            val headers = mapOf(
+                "Access-Control-Allow-Origin" to "*",
+                "Cache-Control" to "public, max-age=86400"
+            )
+            WebResourceResponse(resolvedType, null, 200, "OK", headers, ByteArrayInputStream(bytes))
         } catch (_: Exception) {
             WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", emptyMap(), ByteArrayInputStream(ByteArray(0)))
         } finally {

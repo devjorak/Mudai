@@ -54,6 +54,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
     toggleExtensionEnabled,
     toggleExtensionPinned,
     installStorePackage,
+    installStorePackagesBatch,
     uninstallExtension,
     syncAllExtensionStores,
     updateExtension,
@@ -77,6 +78,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
   const [storeSearchById, setStoreSearchById] = useState<Record<string, string>>({});
   const [storeCategoryById, setStoreCategoryById] = useState<Record<string, StoreCategoryFilter>>({});
   const [installingIds, setInstallingIds] = useState<Record<string, boolean>>({});
+  const [batchInstallingStoreId, setBatchInstallingStoreId] = useState<string | null>(null);
 
   // Scanlator filter input
   const [scanlatorInput, setScanlatorInput] = useState('');
@@ -167,6 +169,18 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
         delete next[pkg.id];
         return next;
       });
+    }
+  };
+
+  const handleInstallAllFromStore = async (storeId: string, storeName: string) => {
+    const pkgs = getStorePackages(storeId).filter((p) => p.category !== 'offline');
+    if (pkgs.length === 0) return;
+    triggerFeedback('pop');
+    setBatchInstallingStoreId(storeId);
+    try {
+      await installStorePackagesBatch(pkgs, storeName);
+    } finally {
+      setBatchInstallingStoreId(null);
     }
   };
 
@@ -623,9 +637,17 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                 </div>
               ) : (
                 extensionStores.map((store) => {
+                  const isBuiltInStore = Boolean(store.isBuiltIn);
                   const isExpanded = expandedStoreId === store.id;
                   const allStorePackages = getStorePackages(store.id);
                   const installedInStore = allStorePackages.filter((p) => installedIds.has(p.id)).length;
+                  const installableOnlinePkgs = allStorePackages.filter(
+                    (p) => p.category !== 'offline',
+                  );
+                  const remainingOnlineCount = installableOnlinePkgs.filter(
+                    (p) => !installedIds.has(p.id),
+                  ).length;
+                  const isBatchInstalling = batchInstallingStoreId === store.id;
                   const storeSearch = storeSearchById[store.id] || '';
                   const storeCategory = storeCategoryById[store.id] || 'all';
 
@@ -654,16 +676,24 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                   });
 
                   let hostLabel = store.repoUrl;
-                  try {
-                    hostLabel = new URL(store.repoUrl).hostname;
-                  } catch {
-                    // keep raw
+                  if (isBuiltInStore) {
+                    hostLabel = `Built-in · Official Store by ${store.creator || 'devjorak'}`;
+                  } else {
+                    try {
+                      hostLabel = new URL(store.repoUrl).hostname;
+                    } catch {
+                      // keep raw
+                    }
                   }
 
                   return (
                     <div
                       key={store.id}
-                      className="liquid-glass-interactive overflow-hidden rounded-3xl"
+                      className={`liquid-glass-interactive overflow-hidden rounded-3xl ${
+                        isBuiltInStore
+                          ? 'border border-white/22 shadow-[0_22px_48px_-20px_rgba(255,255,255,0.14)]'
+                          : ''
+                      }`}
                     >
                       {/* Store Header Row */}
                       <div className="p-4 sm:p-5">
@@ -675,19 +705,31 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                             }
                             className="flex min-w-0 flex-1 items-start gap-3.5 text-left group"
                           >
-                            <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-white/12 bg-white/[0.06] text-[#E2E8F0] group-hover:border-white/20 group-hover:text-white transition-colors">
-                              <Tag className="h-4 w-4" />
-                            </span>
+                            {isBuiltInStore ? (
+                              <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-gradient-to-b from-white/20 to-white/[0.06] text-base font-bold tracking-tight text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]">
+                                M
+                              </span>
+                            ) : (
+                              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-white/12 bg-white/[0.06] text-[#E2E8F0] group-hover:border-white/20 group-hover:text-white transition-colors">
+                                <Tag className="h-4 w-4" />
+                              </span>
+                            )}
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                 <h3 className="truncate text-base font-semibold text-[#F5F7FA]">
                                   {store.name}
                                 </h3>
-                                <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
-                                  {allStorePackages.length} extensions · {installedInStore} installed
+                                <span className="font-mono text-[11px] text-[#A1A1AA] tabular-nums">
+                                  {allStorePackages.length} {isBuiltInStore ? 'sources' : 'extensions'} · {installedInStore} installed
                                 </span>
                               </div>
-                              <p className="mt-0.5 truncate font-mono text-xs text-[#64748B]">
+                              <p
+                                className={`mt-0.5 truncate text-xs ${
+                                  isBuiltInStore
+                                    ? 'text-[#CBD5E1]'
+                                    : 'font-mono text-[#64748B]'
+                                }`}
+                              >
                                 {hostLabel}
                               </p>
                             </div>
@@ -713,53 +755,92 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                         </div>
 
                         {/* Store Action Strip */}
-                        <div className="mt-3 flex items-center justify-between gap-3 pt-1">
-                          <p className="hidden sm:block truncate text-xs text-[#94A3B8]">
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 pt-1">
+                          <p className="min-w-0 flex-1 text-xs text-[#94A3B8] leading-relaxed">
                             {store.description}
                           </p>
-                          <div className="ml-auto flex items-center gap-1">
-                            {store.websiteUrl && (
-                              <a
-                                href={store.websiteUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                aria-label={`Open ${store.name} website`}
-                                title="Website"
-                                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#CBD5E1] hover:bg-white/8 hover:text-white transition-colors"
-                              >
-                                <Globe className="h-[18px] w-[18px]" />
-                              </a>
+                          <div className="ml-auto flex items-center gap-1.5 shrink-0">
+                            {isBuiltInStore ? (
+                              <>
+                                {onBrowseSource && installedInStore > 0 && (
+                                  <motion.button
+                                    type="button"
+                                    whileTap={{scale: 0.96}}
+                                    onClick={() => onBrowseSource('all')}
+                                    className="liquid-glass-subtle inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium text-[#E4E4E7] hover:text-white transition-colors whitespace-nowrap"
+                                  >
+                                    <Compass className="h-3.5 w-3.5" />
+                                    <span>Browse</span>
+                                  </motion.button>
+                                )}
+                                {remainingOnlineCount > 0 ? (
+                                  <motion.button
+                                    type="button"
+                                    whileTap={{scale: 0.96}}
+                                    disabled={isBatchInstalling}
+                                    onClick={() => void handleInstallAllFromStore(store.id, store.name)}
+                                    className="liquid-glass-accent inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <Download className="h-3.5 w-3.5" />
+                                    <span>
+                                      {isBatchInstalling
+                                        ? 'Installing...'
+                                        : `Install All (${remainingOnlineCount})`}
+                                    </span>
+                                  </motion.button>
+                                ) : (
+                                  <span className="inline-flex min-h-[38px] items-center gap-1.5 px-2 text-xs font-medium text-[#D4D4D8] whitespace-nowrap">
+                                    <Check className="h-3.5 w-3.5 text-white" />
+                                    <span>All active</span>
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                {store.websiteUrl && (
+                                  <a
+                                    href={store.websiteUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={`Open ${store.name} website`}
+                                    title="Website"
+                                    className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#CBD5E1] hover:bg-white/8 hover:text-white transition-colors"
+                                  >
+                                    <Globe className="h-[18px] w-[18px]" />
+                                  </a>
+                                )}
+                                {store.communityUrl && (
+                                  <a
+                                    href={store.communityUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={`Open ${store.name} community`}
+                                    title="Community / Repo"
+                                    className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#CBD5E1] hover:bg-white/8 hover:text-white transition-colors"
+                                  >
+                                    <MessageSquare className="h-[18px] w-[18px]" />
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyUrl(store.repoUrl, store.name)}
+                                  aria-label={`Copy ${store.name} repository URL`}
+                                  title="Copy repo URL"
+                                  className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#CBD5E1] hover:bg-white/8 hover:text-white transition-colors"
+                                >
+                                  <Copy className="h-[18px] w-[18px]" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void removeExtensionStore(store.id)}
+                                  aria-label={`Delete ${store.name} store`}
+                                  title="Remove store"
+                                  className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#D4D4D8] hover:bg-white/10 hover:text-white transition-colors"
+                                >
+                                  <Trash2 className="h-[18px] w-[18px]" />
+                                </button>
+                              </>
                             )}
-                            {store.communityUrl && (
-                              <a
-                                href={store.communityUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                aria-label={`Open ${store.name} community`}
-                                title="Community / Repo"
-                                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#CBD5E1] hover:bg-white/8 hover:text-white transition-colors"
-                              >
-                                <MessageSquare className="h-[18px] w-[18px]" />
-                              </a>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyUrl(store.repoUrl, store.name)}
-                              aria-label={`Copy ${store.name} repository URL`}
-                              title="Copy repo URL"
-                              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#CBD5E1] hover:bg-white/8 hover:text-white transition-colors"
-                            >
-                              <Copy className="h-[18px] w-[18px]" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void removeExtensionStore(store.id)}
-                              aria-label={`Delete ${store.name} store`}
-                              title="Remove store"
-                              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#D4D4D8] hover:bg-white/10 hover:text-white transition-colors"
-                            >
-                              <Trash2 className="h-[18px] w-[18px]" />
-                            </button>
                           </div>
                         </div>
                       </div>
@@ -862,7 +943,8 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                                           <span className="text-sm font-semibold text-[#F5F7FA]">
                                             {pkg.name}
                                           </span>
-                                          <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
+                                          <span className="font-mono text-[11px] text-[#71717A] tabular-nums">
+                                            {pkg.featured ? 'Core · ' : ''}
                                             {pendingUpdate
                                               ? `v${pendingUpdate.currentVersion} → v${pendingUpdate.latestVersion}`
                                               : `v${pkg.version}`}{' '}

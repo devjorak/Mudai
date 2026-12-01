@@ -2,6 +2,10 @@
   "installCommand": "npm install --legacy-peer-deps",
   "rewrites": [
     {
+      "source": "/api/(.*)",
+      "destination": "/api/index?__path=$1"
+    },
+    {
       "source": "/((?!api/|assets/|manifest\\.webmanifest|sw\\.js|workbox-|ota-manifest\\.json|favicon\\.ico).*)",
       "destination": "/index.html"
     }

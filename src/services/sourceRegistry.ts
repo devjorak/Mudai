@@ -26,11 +26,185 @@ export const ALL_GENRES = [
   'Thriller',
 ];
 
-// Production release starts completely clean like Mihon / Tachiyomi:
-// zero pre-installed extension stores and zero pre-installed extensions.
-export const DEFAULT_EXTENSION_STORES: ExtensionStoreRepo[] = [];
+export const BUILTIN_MUDAI_STORE_ID = 'store_mudai_official';
+
+export const BUILTIN_MUDAI_STORE: ExtensionStoreRepo = {
+  id: BUILTIN_MUDAI_STORE_ID,
+  name: 'Mudai',
+  repoUrl: 'https://mudai.app/official-store',
+  websiteUrl: '',
+  communityUrl: '',
+  description:
+    'Built-in flagship source hub crafted by devjorak — instant HD manhwa & manga channels, completed binge vault, and zero setup.',
+  addedAt: 0,
+  isBuiltIn: true,
+  creator: 'devjorak',
+};
+
+export const DEFAULT_EXTENSION_STORES: ExtensionStoreRepo[] = [BUILTIN_MUDAI_STORE];
+
+export const MUDAI_OFFICIAL_PACKAGES: StoreCatalogPackage[] = [
+  {
+    id: 'mudai_prime',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai Prime',
+    type: 'store_pkg',
+    language: 'en',
+    version: '2.0.0',
+    endpointUrl: 'https://mudai.app/sources/prime',
+    description: 'Flagship multi-format catalog combining the most-followed manhwa and manga worldwide.',
+    formats: 'Manhwa & Manga',
+    category: 'multi',
+    tags: ['Official', 'Most Followed', 'HD'],
+    hasScanlators: true,
+    featured: true,
+  },
+  {
+    id: 'mudai_manhwa',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai Manhwa',
+    type: 'store_pkg',
+    language: 'en',
+    version: '2.0.0',
+    endpointUrl: 'https://mudai.app/sources/manhwa',
+    description: 'Full-color Korean long-strip manhwa and webtoons tuned for seamless vertical reading.',
+    formats: 'Manhwa · Long Strip',
+    category: 'manhwa',
+    tags: ['Korean', 'Full Color', 'Long Strip'],
+    hasScanlators: true,
+    featured: true,
+  },
+  {
+    id: 'mudai_manga',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai Manga',
+    type: 'store_pkg',
+    language: 'en',
+    version: '2.0.0',
+    endpointUrl: 'https://mudai.app/sources/manga',
+    description: 'Top-rated Japanese manga across shounen, seinen, and classic serialized masterpieces.',
+    formats: 'Manga · Paged',
+    category: 'manga',
+    tags: ['Japanese', 'Top Rated', 'High-Res'],
+    hasScanlators: true,
+    featured: true,
+  },
+  {
+    id: 'mudai_fresh',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai Fresh Drops',
+    type: 'store_pkg',
+    language: 'en',
+    version: '2.0.0',
+    endpointUrl: 'https://mudai.app/sources/fresh',
+    description: 'Live stream of the newest English chapter drops updated across active scanlators.',
+    formats: 'Manhwa & Manga',
+    category: 'multi',
+    tags: ['Latest Chapters', 'Daily', 'Live'],
+    hasScanlators: true,
+  },
+  {
+    id: 'mudai_completed',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai Completed Vault',
+    type: 'store_pkg',
+    language: 'en',
+    version: '2.0.0',
+    endpointUrl: 'https://mudai.app/sources/completed',
+    description: 'Top-rated finished series ready to binge straight from Chapter 1 to the finale.',
+    formats: 'Manhwa & Manga',
+    category: 'multi',
+    tags: ['Completed', 'Binge Ready', 'Top Rated'],
+    hasScanlators: true,
+  },
+  {
+    id: 'mudai_action',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai Action & Murim',
+    type: 'store_pkg',
+    language: 'en',
+    version: '2.0.0',
+    endpointUrl: 'https://mudai.app/sources/action',
+    description: 'High-octane dungeon, regressor, martial arts, and battle series in English.',
+    formats: 'Manhwa & Manga',
+    category: 'multi',
+    tags: ['Action', 'Murim', 'Dungeon'],
+    hasScanlators: true,
+  },
+  {
+    id: 'mudai_dark',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai Dark Fantasy',
+    type: 'store_pkg',
+    language: 'en',
+    version: '2.0.0',
+    endpointUrl: 'https://mudai.app/sources/dark',
+    description: 'Psychological thrillers, dark fantasy epics, and high-stakes survival stories.',
+    formats: 'Manhwa & Manga',
+    category: 'multi',
+    tags: ['Dark Fantasy', 'Psychological', 'Thriller'],
+    hasScanlators: true,
+  },
+  {
+    id: 'mudai_isekai',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai Isekai',
+    type: 'store_pkg',
+    language: 'en',
+    version: '2.0.0',
+    endpointUrl: 'https://mudai.app/sources/isekai',
+    description: 'Portal fantasy, reincarnation, villainess, and second-chance worlds.',
+    formats: 'Manhwa & Manga',
+    category: 'multi',
+    tags: ['Isekai', 'Fantasy', 'Reincarnation'],
+    hasScanlators: true,
+  },
+  {
+    id: 'mudai_romance',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai Romance & Drama',
+    type: 'store_pkg',
+    language: 'en',
+    version: '2.0.0',
+    endpointUrl: 'https://mudai.app/sources/romance',
+    description: 'Character-driven romance, drama, josei, and slice-of-life favorites.',
+    formats: 'Manhwa & Manga',
+    category: 'multi',
+    tags: ['Romance', 'Drama', 'Slice of Life'],
+    hasScanlators: true,
+  },
+  {
+    id: 'mudai_scifi',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai Sci-Fi & Mecha',
+    type: 'store_pkg',
+    language: 'en',
+    version: '2.0.0',
+    endpointUrl: 'https://mudai.app/sources/scifi',
+    description: 'Cyberpunk futures, mecha battles, and speculative science fiction.',
+    formats: 'Manga & Manhwa',
+    category: 'multi',
+    tags: ['Sci-Fi', 'Mecha', 'Cyberpunk'],
+    hasScanlators: true,
+  },
+  {
+    id: 'local',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Local Device Packs',
+    type: 'local',
+    language: 'en',
+    version: '1.1.0',
+    endpointUrl: 'local://indexeddb',
+    description: 'Import image chapters directly from your device for 100% offline reading.',
+    formats: 'Local Offline',
+    category: 'offline',
+    tags: ['Offline', 'Local Files'],
+    hasScanlators: false,
+  },
+];
 
 export const STORE_PACKAGES_CATALOG: StoreCatalogPackage[] = [
+  ...MUDAI_OFFICIAL_PACKAGES,
   // Keiyoushi Extension Store Packages
   {
     id: 'asura',
@@ -260,7 +434,21 @@ export const STORE_PACKAGES_CATALOG: StoreCatalogPackage[] = [
   },
 ];
 
-export const DEFAULT_EXTENSIONS: SourceExtension[] = [];
+export const DEFAULT_EXTENSIONS: SourceExtension[] = MUDAI_OFFICIAL_PACKAGES.filter(
+  (pkg) => pkg.featured,
+).map((pkg, idx) => ({
+  id: pkg.id,
+  name: pkg.name,
+  type: pkg.type,
+  endpointUrl: pkg.endpointUrl,
+  language: pkg.language,
+  storeId: pkg.storeId,
+  version: pkg.version,
+  description: pkg.description,
+  enabled: true,
+  pinned: true,
+  addedAt: idx + 1,
+}));
 
 /**
  * Compares two dotted version strings (e.g. "1.4.52" vs "1.4.48").
@@ -334,6 +522,8 @@ function normalizeRelayBase(raw: string): string {
   }
 }
 
+const DEFAULT_GITHUB_PAGES_RELAY = 'https://mudai.vercel.app';
+
 export function getSourceRelayUrl(): string {
   if (typeof window !== 'undefined') {
     try {
@@ -349,7 +539,12 @@ export function getSourceRelayUrl(): string {
   const envBase =
     (import.meta as unknown as {env?: Record<string, string | undefined>}).env
       ?.VITE_API_BASE_URL || '';
-  return normalizeRelayBase(envBase);
+  const normalizedEnv = normalizeRelayBase(envBase);
+  if (normalizedEnv) return normalizedEnv;
+  if (isStaticGitHubHost()) {
+    return DEFAULT_GITHUB_PAGES_RELAY;
+  }
+  return '';
 }
 
 export function setSourceRelayUrl(raw: string): string {
@@ -598,6 +793,14 @@ function parseRepoIndexJson(
 export async function syncExtensionStoreRepo(
   store: ExtensionStoreRepo,
 ): Promise<{packages: StoreCatalogPackage[]; parsedFromRemote: boolean; fetchedAt: number}> {
+  if (store.id === BUILTIN_MUDAI_STORE_ID || store.isBuiltIn) {
+    const now = Date.now();
+    return {
+      packages: MUDAI_OFFICIAL_PACKAGES.map((pkg) => ({...pkg, updatedAt: now})),
+      parsedFromRemote: true,
+      fetchedAt: now,
+    };
+  }
   let fetchedAt = Date.now();
   let parsedFromRemote = false;
   let remoteList: Array<{
@@ -872,6 +1075,7 @@ async function queryMangaDexDirect(options: {
   format?: string;
   langs?: string[];
   demographics?: string[];
+  statuses?: string[];
   tagIds?: string[];
   orderKey?: string;
   offset?: number;
@@ -898,6 +1102,10 @@ async function queryMangaDexDirect(options: {
 
   if (options.demographics?.length && !options.title) {
     for (const demo of options.demographics) params.append('publicationDemographic[]', demo);
+  }
+
+  if (options.statuses?.length && !options.title) {
+    for (const status of options.statuses) params.append('status[]', status);
   }
 
   if (options.title) {
@@ -936,10 +1144,24 @@ const CLIENT_PRESET_CONFIGS: Record<
     langs?: string[];
     orderKey: string;
     demographics?: string[];
+    statuses?: string[];
     tagNames?: string[];
     offset?: number;
   }
 > = {
+  // Built-in Mudai Official Store Channels (by devjorak)
+  mudai_prime: {orderKey: 'order[followedCount]'},
+  mudai_manhwa: {langs: ['ko'], orderKey: 'order[followedCount]'},
+  mudai_manga: {langs: ['ja'], orderKey: 'order[rating]'},
+  mudai_action: {langs: ['ko', 'ja'], orderKey: 'order[followedCount]', tagNames: ['action']},
+  mudai_dark: {orderKey: 'order[followedCount]', tagNames: ['psychological']},
+  mudai_romance: {orderKey: 'order[followedCount]', tagNames: ['romance']},
+  mudai_isekai: {orderKey: 'order[followedCount]', tagNames: ['isekai']},
+  mudai_scifi: {orderKey: 'order[rating]', tagNames: ['sci-fi']},
+  mudai_fresh: {orderKey: 'order[latestUploadedChapter]'},
+  mudai_completed: {orderKey: 'order[rating]', statuses: ['completed']},
+
+  // Keiyoushi & Cursed Yūzōnō Compatible Presets
   asura: {langs: ['ko'], orderKey: 'order[latestUploadedChapter]'},
   comix: {orderKey: 'order[rating]'},
   reaper: {langs: ['ko'], orderKey: 'order[followedCount]', tagNames: ['fantasy']},
@@ -1581,6 +1803,7 @@ export function createStorePresetAdapter(ext: SourceExtension): SourceAdapter {
           format: filters.format,
           langs: cfg.langs,
           demographics: cfg.demographics,
+          statuses: cfg.statuses,
           tagIds: combinedTags,
           orderKey: cfg.orderKey,
           offset: cfg.offset,
