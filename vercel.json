@@ -1,11 +1,8 @@
 {
+  "installCommand": "npm install --legacy-peer-deps",
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": "/api/$1"
-    },
-    {
-      "source": "/((?!assets/|manifest\\.webmanifest|sw\\.js|workbox-|ota-manifest\\.json|favicon\\.ico).*)",
+      "source": "/((?!api/|assets/|manifest\\.webmanifest|sw\\.js|workbox-|ota-manifest\\.json|favicon\\.ico).*)",
       "destination": "/index.html"
     }
   ]
