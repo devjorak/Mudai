@@ -230,7 +230,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       {/* Shelf Filters + Local Filter Search & Sort */}
       <section aria-label="Library shelves" className="space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-1">
+          <div className="liquid-segment-track inline-flex items-center gap-0.5 rounded-full p-[3px] overflow-x-auto no-scrollbar max-w-full">
             {filterTabs.map((tab) => {
               const active = activeFilter === tab.id;
               return (
@@ -239,22 +239,26 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   type="button"
                   whileTap={{scale: 0.96}}
                   onClick={() => setActiveFilter(tab.id)}
-                  className={`relative min-h-[38px] rounded-xl px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    active ? 'text-white font-semibold' : 'text-[#94A3B8] hover:text-white'
+                  className={`relative min-h-[36px] rounded-full px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    active ? 'text-white font-semibold' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="library-shelf-glow"
-                      transition={{type: 'spring', stiffness: 420, damping: 32, mass: 0.78}}
-                      className="liquid-nav-lens-center inset-0 rounded-xl"
+                      transition={{type: 'spring', stiffness: 460, damping: 34, mass: 0.72}}
+                      className="liquid-segment-thumb inset-0 rounded-full"
                     />
                   )}
-                  <span className="relative z-10 inline-flex items-center">
+                  <span
+                    className={`relative z-10 inline-flex items-center ${
+                      active ? 'liquid-segment-label-active' : ''
+                    }`}
+                  >
                     {tab.label}
                     <span
                       className={`ml-1.5 font-mono tabular-nums ${
-                        active ? 'text-white/85' : 'text-[#64748B]'
+                        active ? 'text-white/85' : 'text-[#71717A]'
                       }`}
                     >
                       {tab.count}

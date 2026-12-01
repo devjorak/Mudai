@@ -303,34 +303,43 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
     <div className="relative space-y-6 pb-20">
       {/* Top Bar: Liquid Glass Segmented Switcher + Refresh */}
       <div className="flex items-center justify-between gap-3">
-        <div className="liquid-glass-subtle inline-flex rounded-2xl p-1 overflow-x-auto no-scrollbar">
+        <div className="liquid-segment-track inline-flex items-center gap-0.5 rounded-full p-[3px] overflow-x-auto no-scrollbar">
           {subTabs.map((tab) => {
             const active = subTab === tab.id;
             return (
-              <button
+              <motion.button
                 key={tab.id}
                 type="button"
+                whileTap={{scale: 0.96}}
                 onClick={() => setSubTab(tab.id)}
-                className={`relative min-h-[40px] rounded-xl px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  active ? 'text-white' : 'text-[#94A3B8] hover:text-white'
+                className={`relative min-h-[38px] rounded-full px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  active ? 'text-white' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="sources-subtab-pill"
                     transition={SPRING_SNAPPY}
-                    className="liquid-nav-lens inset-0 rounded-xl"
+                    className="liquid-segment-thumb inset-0 rounded-full"
                   />
                 )}
-                <span className="relative z-10 inline-flex items-center gap-1.5">
+                <span
+                  className={`relative z-10 inline-flex items-center gap-1.5 ${
+                    active ? 'liquid-segment-label-active' : ''
+                  }`}
+                >
                   <span>{tab.label}</span>
                   {tab.count > 0 && (
-                    <span className="font-mono text-[11px] tabular-nums opacity-80">
+                    <span
+                      className={`font-mono text-[11px] tabular-nums ${
+                        active ? 'text-white/85' : 'text-[#71717A]'
+                      }`}
+                    >
                       {tab.count}
                     </span>
                   )}
                 </span>
-              </button>
+              </motion.button>
             );
           })}
         </div>

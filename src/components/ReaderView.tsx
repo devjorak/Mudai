@@ -25,6 +25,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {useApp} from '../context/AppContext';
+import {LiquidSegmentedControl, LiquidSwitch} from './LiquidControls';
 import {triggerFeedback, useFeedbackPrefs} from '../services/feedbackService';
 import {getOfflineChapterPages} from '../services/offlineStore';
 import {getDisplayTitle, resolveAdapter} from '../services/sourceRegistry';
@@ -902,7 +903,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Exit reader"
-              className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl text-[#F5F7FA] hover:bg-white/10 transition-colors shrink-0"
+              className="liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#F5F7FA] shrink-0"
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
@@ -911,7 +912,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               onClick={() => setChapterListOpen(true)}
               aria-label="Open chapter list"
-              className="min-w-0 rounded-xl px-2 py-1 text-left hover:bg-white/[0.08] transition-colors group"
+              className="liquid-hud-btn min-w-0 rounded-xl px-2.5 py-1 text-left group"
             >
               <h2 className="truncate text-sm font-semibold text-[#F4F4F5]">
                 {getDisplayTitle(series, settings.preferEnglishTitles)}
@@ -931,39 +932,31 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <div className="liquid-glass-subtle hidden md:flex items-center rounded-xl p-1">
-              {(
-                [
-                  ['long_strip', 'Strip'],
-                  ['long_strip_gap', 'Strip + Gap'],
-                  ['rtl', 'RTL'],
-                  ['ltr', 'LTR'],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => handleSwitchMode(value, false, false)}
-                  className={`min-h-[32px] rounded-lg px-2.5 text-xs font-medium transition-all whitespace-nowrap ${
-                    mode === value
-                      ? 'liquid-glass-accent text-white'
-                      : 'text-[#A1A1AA] hover:text-white'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <LiquidSegmentedControl
+              variant="pill"
+              size="sm"
+              layoutId="reader-hud-mode-lens"
+              ariaLabel="Reading mode"
+              value={mode}
+              onChange={(val) => handleSwitchMode(val, false, false)}
+              className="hidden md:inline-flex"
+              options={[
+                {value: 'long_strip', label: 'Strip'},
+                {value: 'long_strip_gap', label: 'Strip + Gap'},
+                {value: 'rtl', label: 'RTL'},
+                {value: 'ltr', label: 'LTR'},
+              ]}
+            />
 
             <button
               type="button"
               onClick={() => void toggleFavorite(series)}
               aria-label={isFavorited ? 'Remove from favorites' : 'Save to favorites'}
-              className={`flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl transition-colors ${
+              className={`liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full ${
                 isFavorited
-                  ? 'text-white bg-white/15'
-                  : 'text-[#D4D4D8] hover:bg-white/10 hover:text-white'
+                  ? 'liquid-hud-btn-active'
+                  : 'text-[#D4D4D8] hover:text-white'
               }`}
             >
               <Heart className={`h-4 w-4 ${isFavorited ? 'fill-current' : ''}`} />
@@ -973,7 +966,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               onClick={() => setChapterListOpen(true)}
               aria-label="Chapters"
-              className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl text-[#D4D4D8] hover:bg-white/10 hover:text-white transition-colors"
+              className="liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#D4D4D8] hover:text-white"
             >
               <List className="h-4 w-4" />
             </button>
@@ -982,10 +975,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               onClick={() => setSettingsOpen((v) => !v)}
               aria-label="Reader display settings"
-              className={`flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl transition-all ${
+              className={`liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full ${
                 settingsOpen
-                  ? 'liquid-glass-accent text-white'
-                  : 'text-[#F4F4F5] hover:bg-white/10'
+                  ? 'liquid-hud-btn-active'
+                  : 'text-[#F4F4F5] hover:text-white'
               }`}
             >
               <SlidersHorizontal className="h-4 w-4" />
@@ -1503,60 +1496,42 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
               <div>
                 <p className="text-xs font-medium text-[#A1A1AA] mb-2">Reading Direction</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      ['long_strip', 'Long Strip'],
-                      ['long_strip_gap', 'Long Strip (Gaps)'],
-                      ['rtl', 'Manga RTL'],
-                      ['ltr', 'Comic LTR'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => handleSwitchMode(val, true, true)}
-                      className={`min-h-[44px] rounded-xl px-3 text-xs font-semibold transition-all whitespace-nowrap ${
-                        mode === val
-                          ? 'liquid-glass-accent text-white'
-                          : 'liquid-glass-subtle text-[#A1A1AA] hover:text-white'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <LiquidSegmentedControl
+                  variant="grid"
+                  gridClassName="grid-cols-2"
+                  layoutId="reader-sheet-mode-lens"
+                  ariaLabel="Reading direction"
+                  value={mode}
+                  onChange={(val) => handleSwitchMode(val, true, true)}
+                  options={[
+                    {value: 'long_strip', label: 'Long Strip'},
+                    {value: 'long_strip_gap', label: 'Strip + Gap'},
+                    {value: 'rtl', label: 'Manga RTL'},
+                    {value: 'ltr', label: 'Comic LTR'},
+                  ]}
+                />
               </div>
 
               {!isStripMode && (
                 <div>
                   <p className="text-xs font-medium text-[#94A3B8] mb-2">Page Scaling</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(
-                      [
-                        ['fit_height', 'Fit Screen'],
-                        ['fit_width', 'Fit Width'],
-                        ['original', 'Original'],
-                      ] as const
-                    ).map(([val, label]) => (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => {
-                          setZoomFit(val);
-                          resetZoom();
-                          void updateSettings({defaultZoomFit: val});
-                        }}
-                        className={`min-h-[44px] rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
-                          zoomFit === val
-                            ? 'liquid-glass-accent text-white'
-                            : 'liquid-glass-subtle text-[#94A3B8] hover:text-white'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                  <LiquidSegmentedControl
+                    variant="grid"
+                    gridClassName="grid-cols-3"
+                    layoutId="reader-sheet-zoom-lens"
+                    ariaLabel="Page scaling"
+                    value={zoomFit}
+                    onChange={(val) => {
+                      setZoomFit(val);
+                      resetZoom();
+                      void updateSettings({defaultZoomFit: val});
+                    }}
+                    options={[
+                      {value: 'fit_height', label: 'Fit Screen'},
+                      {value: 'fit_width', label: 'Fit Width'},
+                      {value: 'original', label: 'Original'},
+                    ]}
+                  />
                 </div>
               )}
 
@@ -1600,21 +1575,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       Keep a subtle page counter visible even when controls hide.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={comfort.alwaysShowPage}
-                    onClick={() => updateComfort({alwaysShowPage: !comfort.alwaysShowPage})}
-                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                      comfort.alwaysShowPage ? 'liquid-prism-fill' : 'bg-white/15'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
-                        comfort.alwaysShowPage ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
+                  <LiquidSwitch
+                    checked={comfort.alwaysShowPage}
+                    onChange={(next) => updateComfort({alwaysShowPage: next})}
+                    ariaLabel="Always Show Page Number"
+                  />
                 </div>
 
                 {isStripMode && (
@@ -1625,21 +1590,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         Tap bottom of screen to glide down, top to glide up, center for HUD.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={comfort.tapEdgeScroll}
-                      onClick={() => updateComfort({tapEdgeScroll: !comfort.tapEdgeScroll})}
-                      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                        comfort.tapEdgeScroll ? 'liquid-prism-fill' : 'bg-white/15'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
-                          comfort.tapEdgeScroll ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
+                    <LiquidSwitch
+                      checked={comfort.tapEdgeScroll}
+                      onChange={(next) => updateComfort({tapEdgeScroll: next})}
+                      ariaLabel="Tap Edges to Scroll"
+                    />
                   </div>
                 )}
 
@@ -1651,21 +1606,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         Load lighter compressed pages for faster cellular reading.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={settings.dataSaver}
-                      onClick={() => void updateSettings({dataSaver: !settings.dataSaver})}
-                      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                        settings.dataSaver ? 'liquid-prism-fill' : 'bg-white/15'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
-                          settings.dataSaver ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
+                    <LiquidSwitch
+                      checked={settings.dataSaver}
+                      onChange={(next) => void updateSettings({dataSaver: next})}
+                      ariaLabel="Data Saver Mode"
+                    />
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-4">
@@ -1678,21 +1623,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={soundEnabled}
-                    onClick={() => setSoundEnabled(!soundEnabled)}
-                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                      soundEnabled ? 'liquid-prism-fill' : 'bg-white/15'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
-                        soundEnabled ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
+                  <LiquidSwitch
+                    checked={soundEnabled}
+                    onChange={setSoundEnabled}
+                    ariaLabel="Click Sound Effects"
+                  />
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
@@ -1705,28 +1640,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={hapticsEnabled}
-                    onClick={() => setHapticsEnabled(!hapticsEnabled)}
-                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                      hapticsEnabled ? 'liquid-prism-fill' : 'bg-white/15'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
-                        hapticsEnabled ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
+                  <LiquidSwitch
+                    checked={hapticsEnabled}
+                    onChange={setHapticsEnabled}
+                    ariaLabel="Haptic Vibration"
+                  />
                 </div>
               </div>
 
               <button
                 type="button"
                 onClick={() => setSettingsOpen(false)}
-                className="liquid-glass-subtle min-h-[44px] w-full rounded-xl text-sm font-semibold text-white hover:bg-white/15 transition-colors"
+                className="liquid-glass-accent min-h-[44px] w-full rounded-2xl text-sm font-semibold text-white"
               >
                 Done
               </button>
@@ -1803,7 +1728,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 type="button"
                 disabled={!hasPrevChapter}
                 onClick={() => switchChapter(currentChapterIndex - 1)}
-                className="min-h-[42px] rounded-xl px-3 text-xs font-medium text-[#F4F4F5] hover:bg-white/10 disabled:opacity-35 transition-colors whitespace-nowrap"
+                className="liquid-hud-btn min-h-[40px] rounded-full px-3.5 text-xs font-medium text-[#F4F4F5] disabled:opacity-35 whitespace-nowrap"
               >
                 Prev Ch
               </button>
@@ -1811,7 +1736,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 type="button"
                 disabled={!hasNextChapter}
                 onClick={() => switchChapter(currentChapterIndex + 1)}
-                className="min-h-[42px] rounded-xl px-3 text-xs font-medium text-[#F4F4F5] hover:bg-white/10 disabled:opacity-35 transition-colors whitespace-nowrap"
+                className="liquid-hud-btn min-h-[40px] rounded-full px-3.5 text-xs font-medium text-[#F4F4F5] disabled:opacity-35 whitespace-nowrap"
               >
                 Next Ch
               </button>
@@ -1830,10 +1755,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     setAutoScrollSpeed((prev) => ((prev + 1) % 4) as AutoScrollSpeed)
                   }
                   aria-label="Toggle smooth auto scroll"
-                  className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-all whitespace-nowrap ${
+                  className={`liquid-hud-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap ${
                     autoScrollSpeed > 0
-                      ? 'liquid-glass-accent text-white'
-                      : 'text-[#CBD5E1] hover:bg-white/10 hover:text-white'
+                      ? 'liquid-hud-btn-active'
+                      : 'text-[#CBD5E1] hover:text-white'
                   }`}
                 >
                   {autoScrollSpeed > 0 ? (
@@ -1858,7 +1783,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 onClick={() => adjustZoom(-0.25)}
                 disabled={zoom <= 1}
                 aria-label="Zoom out"
-                className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl text-[#F5F7FA] hover:bg-white/10 disabled:opacity-35 transition-colors"
+                className="liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#F5F7FA] disabled:opacity-35"
               >
                 <ZoomOut className="h-4 w-4" />
               </button>
@@ -1867,7 +1792,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 onClick={resetZoom}
                 disabled={zoom === 1}
                 aria-label="Reset zoom"
-                className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl text-[#94A3B8] hover:bg-white/10 hover:text-white disabled:opacity-35 transition-colors"
+                className="liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#94A3B8] hover:text-white disabled:opacity-35"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
@@ -1876,7 +1801,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 onClick={() => adjustZoom(0.25)}
                 disabled={zoom >= 3}
                 aria-label="Zoom in"
-                className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl text-[#F5F7FA] hover:bg-white/10 disabled:opacity-35 transition-colors"
+                className="liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#F5F7FA] disabled:opacity-35"
               >
                 <ZoomIn className="h-4 w-4" />
               </button>
@@ -1887,7 +1812,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     setZoomFit((prev) => (prev === 'fit_height' ? 'fit_width' : 'fit_height'))
                   }
                   aria-label="Toggle fit width or screen"
-                  className="hidden sm:flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl text-[#94A3B8] hover:bg-white/10 hover:text-white transition-colors"
+                  className="liquid-hud-btn hidden sm:flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#94A3B8] hover:text-white"
                 >
                   {zoomFit === 'fit_height' ? (
                     <Maximize2 className="h-4 w-4" />

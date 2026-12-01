@@ -313,23 +313,28 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     ].map((src) => {
                       const active = sourceId === src.id;
                       return (
-                        <button
+                        <motion.button
                           key={src.id}
                           type="button"
+                          whileTap={{scale: 0.96}}
                           onClick={() => setSourceId(src.id)}
-                          className={`relative min-h-[34px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                            active ? 'text-white font-semibold' : 'text-[#94A3B8] hover:text-white'
+                          className={`relative min-h-[34px] rounded-full px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                            active ? 'text-white font-semibold' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                           }`}
                         >
                           {active && (
                             <motion.span
                               layoutId="discover-source-glow"
                               transition={SPRING_GLOW}
-                              className="liquid-nav-lens-center inset-0 rounded-xl"
+                              className="liquid-segment-thumb inset-0 rounded-full"
                             />
                           )}
-                          <span className="relative z-10">{src.name}</span>
-                        </button>
+                          <span
+                            className={`relative z-10 ${active ? 'liquid-segment-label-active' : ''}`}
+                          >
+                            {src.name}
+                          </span>
+                        </motion.button>
                       );
                     })}
                   </div>
@@ -366,7 +371,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     )}
                   </div>
 
-                  <div className="inline-flex items-center rounded-2xl bg-white/[0.04] border border-white/[0.08] p-1">
+                  <div className="liquid-segment-track inline-flex items-center gap-0.5 rounded-full p-[3px]">
                     {(
                       [
                         ['all', 'All'],
@@ -376,23 +381,28 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     ).map(([val, label]) => {
                       const active = format === val;
                       return (
-                        <button
+                        <motion.button
                           key={val}
                           type="button"
+                          whileTap={{scale: 0.96}}
                           onClick={() => setFormat(val)}
-                          className={`relative flex-1 sm:flex-none min-h-[30px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-                            active ? 'text-white font-semibold' : 'text-[#94A3B8] hover:text-white'
+                          className={`relative flex-1 sm:flex-none min-h-[32px] rounded-full px-3.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                            active ? 'text-white font-semibold' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                           }`}
                         >
                           {active && (
                             <motion.span
                               layoutId="discover-format-glow"
                               transition={SPRING_GLOW}
-                              className="liquid-nav-lens-center inset-0 rounded-xl"
+                              className="liquid-segment-thumb inset-0 rounded-full"
                             />
                           )}
-                          <span className="relative z-10">{label}</span>
-                        </button>
+                          <span
+                            className={`relative z-10 ${active ? 'liquid-segment-label-active' : ''}`}
+                          >
+                            {label}
+                          </span>
+                        </motion.button>
                       );
                     })}
                   </div>

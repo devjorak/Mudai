@@ -418,13 +418,14 @@ export const ReaderChatDrawer: React.FC<ReaderChatDrawerProps> = ({
               </div>
             </div>
 
-            {/* Gliding Borderless Global vs Direct Messages Switcher */}
+            {/* Gliding 3D Liquid Glass Global vs Direct Messages Switcher */}
             <div className="px-4 py-2.5 border-b border-white/8">
-              <div className="liquid-glass-subtle grid grid-cols-2 rounded-2xl p-1">
-                <button
+              <div className="liquid-segment-track grid grid-cols-2 gap-0.5 rounded-full p-[3px]">
+                <motion.button
                   type="button"
+                  whileTap={{scale: 0.97}}
                   onClick={() => handleSwitchTab('global')}
-                  className={`relative inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                  className={`relative inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-colors ${
                     tab === 'global' ? 'text-white' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                   }`}
                 >
@@ -432,20 +433,25 @@ export const ReaderChatDrawer: React.FC<ReaderChatDrawerProps> = ({
                     <motion.span
                       layoutId="chat-tab-glow"
                       transition={SPRING_TAB}
-                      className="liquid-nav-lens-center inset-0 rounded-xl"
+                      className="liquid-segment-thumb inset-0 rounded-full"
                     />
                   )}
-                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                  <span
+                    className={`relative z-10 inline-flex items-center gap-1.5 ${
+                      tab === 'global' ? 'liquid-segment-label-active' : ''
+                    }`}
+                  >
                     <Globe
                       className={`h-3.5 w-3.5 ${tab === 'global' ? 'liquid-nav-icon-glow' : ''}`}
                     />
                     <span>Global Chat</span>
                   </span>
-                </button>
-                <button
+                </motion.button>
+                <motion.button
                   type="button"
+                  whileTap={{scale: 0.97}}
                   onClick={() => handleSwitchTab('dms')}
-                  className={`relative inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                  className={`relative inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-colors ${
                     tab === 'dms' ? 'text-white' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                   }`}
                 >
@@ -453,10 +459,14 @@ export const ReaderChatDrawer: React.FC<ReaderChatDrawerProps> = ({
                     <motion.span
                       layoutId="chat-tab-glow"
                       transition={SPRING_TAB}
-                      className="liquid-nav-lens-center inset-0 rounded-xl"
+                      className="liquid-segment-thumb inset-0 rounded-full"
                     />
                   )}
-                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                  <span
+                    className={`relative z-10 inline-flex items-center gap-1.5 ${
+                      tab === 'dms' ? 'liquid-segment-label-active' : ''
+                    }`}
+                  >
                     <Lock
                       className={`h-3.5 w-3.5 ${tab === 'dms' ? 'liquid-nav-icon-glow' : ''}`}
                     />
@@ -467,7 +477,7 @@ export const ReaderChatDrawer: React.FC<ReaderChatDrawerProps> = ({
                       </span>
                     )}
                   </span>
-                </button>
+                </motion.button>
               </div>
             </div>
 

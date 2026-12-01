@@ -1270,7 +1270,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
               </p>
             </div>
 
-            <div className="liquid-glass-subtle inline-flex items-center gap-1 rounded-xl p-1 overflow-x-auto no-scrollbar">
+            <div className="liquid-segment-track inline-flex items-center gap-0.5 rounded-full p-[3px] overflow-x-auto no-scrollbar">
               {(
                 [
                   ['all', 'All'],
@@ -1281,23 +1281,26 @@ export const StatsView: React.FC<StatsViewProps> = ({
               ).map(([val, label]) => {
                 const active = listFilter === val;
                 return (
-                  <button
+                  <motion.button
                     key={val}
                     type="button"
+                    whileTap={{scale: 0.96}}
                     onClick={() => setListFilter(val)}
-                    className={`relative min-h-[34px] rounded-lg px-3 text-xs font-medium transition-colors whitespace-nowrap ${
-                      active ? 'text-white' : 'text-[#94A3B8] hover:text-white'
+                    className={`relative min-h-[34px] rounded-full px-3.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                      active ? 'font-semibold text-white' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                     }`}
                   >
                     {active && (
                       <motion.span
                         layoutId="readlist-filter-pill"
-                        transition={{type: 'spring', stiffness: 420, damping: 32}}
-                        className="liquid-nav-lens inset-0 rounded-lg"
+                        transition={{type: 'spring', stiffness: 460, damping: 34, mass: 0.72}}
+                        className="liquid-segment-thumb inset-0 rounded-full"
                       />
                     )}
-                    <span className="relative z-10">{label}</span>
-                  </button>
+                    <span className={`relative z-10 ${active ? 'liquid-segment-label-active' : ''}`}>
+                      {label}
+                    </span>
+                  </motion.button>
                 );
               })}
             </div>

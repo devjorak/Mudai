@@ -16,6 +16,7 @@ import {
   Vibrate,
   Volume2,
 } from 'lucide-react';
+import {LiquidSegmentedControl, LiquidSwitch} from '../components/LiquidControls';
 import {InstallGuideModal} from '../components/PWAInstallButton';
 import {useApp} from '../context/AppContext';
 import {useAppUpdate, usePWAInstall} from '../hooks/usePWAInstall';
@@ -176,21 +177,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
                 <p className="text-sm font-medium text-[#F4F4F5]">{item.title}</p>
                 <p className="text-xs text-[#A1A1AA]">{item.desc}</p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={item.value}
-                onClick={() => void updateProfile({[item.key]: !item.value})}
-                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                  item.value ? 'liquid-prism-fill' : 'bg-white/15'
-                }`}
-              >
-                <span
-                  className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
-                    item.value ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
+              <LiquidSwitch
+                checked={item.value}
+                onChange={(next) => void updateProfile({[item.key]: next})}
+                ariaLabel={item.title}
+              />
             </div>
           ))}
         </div>
@@ -211,56 +202,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
         {/* Default Reading Mode */}
         <div>
           <p className="text-xs font-medium text-[#A1A1AA] mb-2">Default Reading Mode</p>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {(
-              [
-                ['long_strip', 'Long Strip'],
-                ['long_strip_gap', 'Strip (Gaps)'],
-                ['rtl', 'Manga RTL'],
-                ['ltr', 'Comic LTR'],
-              ] as Array<[ReadingMode, string]>
-            ).map(([mode, label]) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => void updateSettings({defaultReadingMode: mode})}
-                className={`min-h-[42px] rounded-xl px-3 text-xs font-semibold transition-all whitespace-nowrap ${
-                  settings.defaultReadingMode === mode
-                    ? 'liquid-glass-accent text-white'
-                    : 'liquid-glass-subtle text-[#A1A1AA] hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <LiquidSegmentedControl<ReadingMode>
+            variant="grid"
+            gridClassName="grid-cols-2 sm:grid-cols-4"
+            layoutId="settings-reading-mode-lens"
+            ariaLabel="Default reading mode"
+            value={settings.defaultReadingMode}
+            onChange={(mode) => void updateSettings({defaultReadingMode: mode})}
+            options={[
+              {value: 'long_strip', label: 'Long Strip'},
+              {value: 'long_strip_gap', label: 'Strip + Gap'},
+              {value: 'rtl', label: 'Manga RTL'},
+              {value: 'ltr', label: 'Comic LTR'},
+            ]}
+          />
         </div>
 
         {/* Default Zoom Fit */}
         <div>
           <p className="text-xs font-medium text-[#A1A1AA] mb-2">Default Page Zoom Fit</p>
-          <div className="grid grid-cols-3 gap-2">
-            {(
-              [
-                ['fit_width', 'Fit Width'],
-                ['fit_height', 'Fit Height'],
-                ['original', 'Original Size'],
-              ] as Array<[ZoomFit, string]>
-            ).map(([fit, label]) => (
-              <button
-                key={fit}
-                type="button"
-                onClick={() => void updateSettings({defaultZoomFit: fit})}
-                className={`min-h-[42px] rounded-xl px-3 text-xs font-semibold transition-all whitespace-nowrap ${
-                  settings.defaultZoomFit === fit
-                    ? 'liquid-glass-accent text-white'
-                    : 'liquid-glass-subtle text-[#A1A1AA] hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <LiquidSegmentedControl<ZoomFit>
+            variant="grid"
+            gridClassName="grid-cols-3"
+            layoutId="settings-zoom-fit-lens"
+            ariaLabel="Default page zoom fit"
+            value={settings.defaultZoomFit}
+            onChange={(fit) => void updateSettings({defaultZoomFit: fit})}
+            options={[
+              {value: 'fit_width', label: 'Fit Width'},
+              {value: 'fit_height', label: 'Fit Height'},
+              {value: 'original', label: 'Original Size'},
+            ]}
+          />
         </div>
 
         {/* English vs Original JP/KR Titles */}
@@ -271,23 +244,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
               On shows English titles. Off displays original Japanese &amp; Korean titles.
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.preferEnglishTitles}
-            onClick={() =>
-              void updateSettings({preferEnglishTitles: !settings.preferEnglishTitles})
-            }
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-              settings.preferEnglishTitles ? 'liquid-prism-fill' : 'bg-white/15'
-            }`}
-          >
-            <span
-              className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
-                settings.preferEnglishTitles ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
-          </button>
+          <LiquidSwitch
+            checked={settings.preferEnglishTitles}
+            onChange={(next) => void updateSettings({preferEnglishTitles: next})}
+            ariaLabel="English Titles"
+          />
         </div>
 
         {/* Data Saver */}
@@ -298,21 +259,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
               Prefer lighter compressed pages to save mobile bandwidth.
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.dataSaver}
-            onClick={() => void updateSettings({dataSaver: !settings.dataSaver})}
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-              settings.dataSaver ? 'liquid-prism-fill' : 'bg-white/15'
-            }`}
-          >
-            <span
-              className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
-                settings.dataSaver ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
-          </button>
+          <LiquidSwitch
+            checked={settings.dataSaver}
+            onChange={(next) => void updateSettings({dataSaver: next})}
+            ariaLabel="Data Saver Mode"
+          />
         </div>
       </section>
 
@@ -335,21 +286,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={soundEnabled}
-            onClick={() => setSoundEnabled(!soundEnabled)}
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-              soundEnabled ? 'liquid-prism-fill' : 'bg-white/15'
-            }`}
-          >
-            <span
-              className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
-                soundEnabled ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
-          </button>
+          <LiquidSwitch
+            checked={soundEnabled}
+            onChange={setSoundEnabled}
+            ariaLabel="Click Sound Effects"
+          />
         </div>
 
         <div className="flex items-center justify-between gap-4 border-t border-white/8 pt-4">
@@ -362,21 +303,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={hapticsEnabled}
-            onClick={() => setHapticsEnabled(!hapticsEnabled)}
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-              hapticsEnabled ? 'liquid-prism-fill' : 'bg-white/15'
-            }`}
-          >
-            <span
-              className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
-                hapticsEnabled ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
-          </button>
+          <LiquidSwitch
+            checked={hapticsEnabled}
+            onChange={setHapticsEnabled}
+            ariaLabel="Haptic Vibration"
+          />
         </div>
       </section>
 
@@ -402,23 +333,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
             </p>
           </div>
           {notificationPermission === 'granted' ? (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.notificationsEnabled}
-              onClick={() =>
-                void updateSettings({notificationsEnabled: !settings.notificationsEnabled})
-              }
-              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                settings.notificationsEnabled ? 'liquid-prism-fill' : 'bg-white/15'
-              }`}
-            >
-              <span
-                className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${
-                  settings.notificationsEnabled ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
+            <LiquidSwitch
+              checked={settings.notificationsEnabled}
+              onChange={(next) => void updateSettings({notificationsEnabled: next})}
+              ariaLabel="Release Notifications"
+            />
           ) : (
             <button
               type="button"
