@@ -38,9 +38,12 @@ import {
   clearAllOfflineData,
   deleteOfflineChapter,
   downloadChapterOffline,
+  importComicArchiveFile,
   listOfflineChapters,
   saveLocalPack,
+  type LocalPackRecord,
 } from '../services/offlineStore';
+import {getIncognitoMode, getSeriesNote, setSeriesNote} from '../services/readerEnhancements';
 import {isPlaceholderRepoEntry} from '../services/genericSourceEngine';
 import {
   BUILTIN_MUDAI_STORE,
@@ -311,6 +314,22 @@ interface AppContextValue {
     chapterTitle: string;
     files: File[];
   }) => Promise<Series>;
+  importComicArchive: (file: File) => Promise<{series: Series; pack: LocalPackRecord}>;
+  bulkMarkChaptersRead: (
+    series: Series,
+    chapterIds: string[],
+    markAsRead: boolean,
+    totalChapters?: number,
+  ) => Promise<void>;
+  migrateLibrarySeries: (
+    oldSeriesId: string,
+    newSeries: Series,
+    options?: {newChapters?: Chapter[]; keepOld?: boolean},
+  ) => Promise<void>;
+  importBackupLibrary: (
+    mergedLibrary: Record<string, LibraryItem>,
+    patchSettings?: Partial<ReaderSettings>,
+  ) => Promise<void>;
 
   downloadChapter: (series: Series, chapter: Chapter) => Promise<void>;
   removeDownloadedChapter: (chapterId: string) => Promise<void>;
@@ -1772,6 +1791,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       totalChapters?: number;
       completedChapter?: boolean;
     }) => {
+      if (getIncognitoMode()) return;
       const existing = libraryRef.current[params.series.id];
       const readSet = new Set(existing?.readChapterIds ?? []);
       if (params.completedChapter || (params.totalPages > 0 && params.pageIndex >= params.totalPages - 1)) {
@@ -1821,6 +1841,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       secondsDelta: number;
       chaptersDelta?: number;
     }) => {
+      if (getIncognitoMode()) return;
       if (params.pagesDelta <= 0 && params.secondsDelta <= 0 && !params.chaptersDelta) return;
       const dateKey = todayDateKey();
       const logId = sanitizeFirestoreId(`${dateKey}_${params.series.id}`);
@@ -2434,6 +2455,128 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     [addOrUpdateLibrary, notify],
   );
 
+  const importComicArchive = useCallback(
+    async (file: File): Promise<{series: Series; pack: LocalPackRecord}> => {
+      const pack = await importComicArchiveFile(file);
+      const coverUrl = pack.blobs[0] ? URL.createObjectURL(pack.blobs[0]) : '';
+      const series: Series = {
+        id: pack.seriesId,
+        sourceId: 'local',
+        title: pack.title,
+        author: pack.author,
+        format: pack.format,
+        status: 'completed',
+        genres: pack.genres,
+        coverUrl,
+        synopsis: `Imported CBZ/ZIP archive (${pack.blobs.length} pages).`,
+        chapterCount: 1,
+        updatedAt: new Date(pack.createdAt).toISOString(),
+      };
+      await addOrUpdateLibrary(series, {
+        shelf: 'reading',
+        totalChapters: Math.max(1, libraryRef.current[pack.seriesId]?.totalChapters ?? 1),
+        totalPages: pack.blobs.length,
+      });
+      notify(
+        `Imported "${pack.title}" Ch. ${pack.chapterNumber} (${pack.blobs.length} pages).`,
+        'success',
+      );
+      return {series, pack};
+    },
+    [addOrUpdateLibrary, notify],
+  );
+
+  const bulkMarkChaptersRead = useCallback(
+    async (
+      series: Series,
+      chapterIds: string[],
+      markAsRead: boolean,
+      totalChapters?: number,
+    ) => {
+      if (!chapterIds.length) return;
+      const existing = libraryRef.current[series.id];
+      const readSet = new Set(existing?.readChapterIds ?? []);
+      for (const id of chapterIds) {
+        if (markAsRead) readSet.add(id);
+        else readSet.delete(id);
+      }
+      await addOrUpdateLibrary(series, {
+        readChapterIds: Array.from(readSet).slice(-200),
+        totalChapters: totalChapters ?? existing?.totalChapters ?? series.chapterCount ?? 0,
+      });
+    },
+    [addOrUpdateLibrary],
+  );
+
+  const migrateLibrarySeries = useCallback(
+    async (
+      oldSeriesId: string,
+      newSeries: Series,
+      options?: {newChapters?: Chapter[]; keepOld?: boolean},
+    ) => {
+      const oldItem = libraryRef.current[oldSeriesId];
+      const targetNum = parseFloat(oldItem?.lastChapterNumber || '0');
+      const matchedReadIds: string[] = [];
+      let matchedLastCh: Chapter | undefined;
+
+      if (options?.newChapters?.length && !Number.isNaN(targetNum) && targetNum > 0) {
+        for (const ch of options.newChapters) {
+          const n = parseFloat(ch.number);
+          if (!Number.isNaN(n) && n <= targetNum) {
+            matchedReadIds.push(ch.id);
+            if (!matchedLastCh || n > parseFloat(matchedLastCh.number || '0')) {
+              matchedLastCh = ch;
+            }
+          }
+        }
+      }
+
+      await addOrUpdateLibrary(newSeries, {
+        shelf: oldItem?.shelf ?? 'reading',
+        rating: oldItem?.rating ?? 0,
+        isFavorite: oldItem?.isFavorite ?? false,
+        notificationsEnabled: oldItem?.notificationsEnabled ?? true,
+        lastChapterId: matchedLastCh?.id ?? '',
+        lastChapterNumber: matchedLastCh?.number ?? oldItem?.lastChapterNumber ?? '',
+        lastPage: 0,
+        totalChapters: options?.newChapters?.length ?? newSeries.chapterCount ?? 0,
+        readChapterIds: matchedReadIds.slice(-200),
+      });
+
+      // Carry over personal notes to migrated series
+      const existingNote = getSeriesNote(oldSeriesId);
+      if (existingNote && !getSeriesNote(newSeries.id)) {
+        setSeriesNote(newSeries.id, existingNote);
+      }
+
+      if (!options?.keepOld && oldSeriesId !== newSeries.id && oldItem) {
+        await removeFromLibrary(oldSeriesId);
+      }
+      notify(`Migrated "${newSeries.title}" to new source.`, 'success');
+    },
+    [addOrUpdateLibrary, removeFromLibrary, notify],
+  );
+
+  const importBackupLibrary = useCallback(
+    async (
+      mergedLibrary: Record<string, LibraryItem>,
+      patchSettings?: Partial<ReaderSettings>,
+    ) => {
+      setLibrary(mergedLibrary);
+      if (patchSettings) {
+        await updateSettings(patchSettings);
+      }
+      if (user) {
+        await Promise.all(
+          Object.values(mergedLibrary)
+            .slice(0, 100)
+            .map((item) => syncLibraryEntryToCloud(user.uid, item).catch(() => {})),
+        );
+      }
+    },
+    [user, updateSettings, syncLibraryEntryToCloud],
+  );
+
   const downloadChapter = useCallback(
     async (series: Series, chapter: Chapter) => {
       if (downloadProgress[chapter.id]) return;
@@ -2673,6 +2816,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       addCustomExtension,
       removeCustomExtension,
       importLocalImagePack,
+      importComicArchive,
+      bulkMarkChaptersRead,
+      migrateLibrarySeries,
+      importBackupLibrary,
       downloadChapter,
       removeDownloadedChapter,
       clearOfflineDownloads,
@@ -2750,6 +2897,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       addCustomExtension,
       removeCustomExtension,
       importLocalImagePack,
+      importComicArchive,
+      bulkMarkChaptersRead,
+      migrateLibrarySeries,
+      importBackupLibrary,
       downloadChapter,
       removeDownloadedChapter,
       clearOfflineDownloads,

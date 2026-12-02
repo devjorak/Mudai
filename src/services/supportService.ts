@@ -1,11 +1,11 @@
-export const APP_VERSION = '1.0.0';
-export const OTA_WEB_BUILD_ID = '2026.12.01.1';
-export const CURRENT_RELEASE_TITLE = 'Mudai v1.0.0 — Standalone & PWA Release';
+export const APP_VERSION = '1.3.0';
+export const OTA_WEB_BUILD_ID = '2026.12.01.3';
+export const CURRENT_RELEASE_TITLE = 'Mudai v1.3.0 — Mihon+ Pro Reader Release';
 export const CURRENT_RELEASE_CHANGES: string[] = [
-  'Installable PWA for GitHub Pages, iOS Safari, Android Chrome, and Desktop with offline caching',
-  '100% standalone Android Studio build ready with bundled local assets and native bridge',
-  'Live extension store sync with version tracking, Update Available badges, and one-tap Update All',
-  'Upgraded Reader Chat with Liquid Glass animations, send limits, and clean app-only About sheet',
+  'Dual-Page Spreads, OLED Color Filters, Contrast, Ambient Panel Glow, and live Chapter Reading ETA',
+  '1-Tap Source Migration, Cross-Source Failover, Release Cadence Predictions, and Pinned Panel Moments',
+  '3x Parallel Downloads, Local .CBZ/.ZIP Archive Import with ComicInfo.xml, and 24h Chapter Page Cache',
+  'Incognito Mode, Power Library Search, Bulk Multi-Select, Personal Series Notes, and JSON Merge Backups',
 ];
 export const MAX_DAILY_ADS = 3;
 export const SIGNED_IN_MAX_DAILY_ADS = 3;

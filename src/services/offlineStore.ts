@@ -1,3 +1,4 @@
+import {strFromU8, unzipSync} from 'fflate';
 import type {OfflineChapterMeta} from '../types/reader';
 
 const DB_NAME = 'modular_reader_offline_v1';
@@ -41,12 +42,23 @@ function openOfflineDb(): Promise<IDBDatabase> {
   });
 }
 
-async function fetchImageAsBlob(url: string): Promise<Blob> {
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch page image (${res.status})`);
+async function fetchImageAsBlob(url: string, retries = 1): Promise<Blob> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`Failed to fetch page image (${res.status})`);
+      }
+      return await res.blob();
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+      }
+    }
   }
-  return res.blob();
+  throw lastErr instanceof Error ? lastErr : new Error('Failed to fetch page image.');
 }
 
 async function fetchCoverAsDataUrl(url?: string): Promise<string | undefined> {
@@ -83,19 +95,30 @@ export async function downloadChapterOffline(params: {
   pageUrls: string[];
   onProgress?: (current: number, total: number) => void;
 }): Promise<OfflineChapterMeta> {
-  const blobs: Blob[] = [];
-  let totalBytes = 0;
   const total = params.pageUrls.length;
+  const orderedBlobs: Array<Blob | null> = new Array(total).fill(null);
+  let totalBytes = 0;
+  let completed = 0;
+  let nextIndex = 0;
+  const CONCURRENCY = Math.min(3, Math.max(1, total));
 
   const coverPromise = fetchCoverAsDataUrl(params.coverUrl);
 
-  for (let i = 0; i < total; i++) {
-    const blob = await fetchImageAsBlob(params.pageUrls[i]);
-    blobs.push(blob);
-    totalBytes += blob.size;
-    params.onProgress?.(i + 1, total);
-  }
+  const worker = async () => {
+    while (true) {
+      const idx = nextIndex++;
+      if (idx >= total) break;
+      const blob = await fetchImageAsBlob(params.pageUrls[idx], 1);
+      orderedBlobs[idx] = blob;
+      totalBytes += blob.size;
+      completed += 1;
+      params.onProgress?.(completed, total);
+    }
+  };
 
+  await Promise.all(Array.from({length: CONCURRENCY}, () => worker()));
+
+  const blobs = orderedBlobs.filter((b): b is Blob => b !== null);
   const coverDataUrl = await coverPromise;
 
   const record: StoredChapterRecord = {
@@ -219,8 +242,123 @@ export async function deleteLocalPack(id: string): Promise<void> {
   database.close();
 }
 
+function guessImageMime(filename: string): string | null {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.avif')) return 'image/avif';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  return null;
+}
+
+function readXmlTag(xml: string, tag: string): string {
+  const match = xml.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'));
+  return match ? match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim() : '';
+}
+
+/**
+ * In-memory CBZ / ZIP archive reader (Mihon zero-temp-file style).
+ * Auto-parses ComicInfo.xml when present and sorts pages with natural numeric order.
+ */
+export async function importComicArchiveFile(file: File): Promise<LocalPackRecord> {
+  const buffer = await file.arrayBuffer();
+  const entries = unzipSync(new Uint8Array(buffer));
+
+  const collator = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
+  const imagePaths: string[] = [];
+  let comicInfoXml = '';
+
+  for (const path of Object.keys(entries)) {
+    const normalized = path.replace(/\\/g, '/');
+    const base = normalized.split('/').pop() || '';
+    if (!base || normalized.startsWith('__MACOSX/') || base.startsWith('.')) continue;
+
+    if (base.toLowerCase() === 'comicinfo.xml') {
+      try {
+        comicInfoXml = strFromU8(entries[path]);
+      } catch {
+        // Ignore malformed XML
+      }
+      continue;
+    }
+
+    if (guessImageMime(base)) {
+      imagePaths.push(path);
+    }
+  }
+
+  imagePaths.sort((a, b) => collator.compare(a, b));
+  if (imagePaths.length === 0) {
+    throw new Error('No readable comic page images (.jpg, .png, .webp) found inside archive.');
+  }
+
+  const blobs: Blob[] = [];
+  let byteSize = 0;
+  for (const path of imagePaths) {
+    const bytes = entries[path];
+    const mime = guessImageMime(path) || 'image/jpeg';
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const blob = new Blob([copy], {type: mime});
+    blobs.push(blob);
+    byteSize += blob.size;
+  }
+
+  // Extract metadata from ComicInfo.xml or clean filename
+  const cleanBaseName = file.name.replace(/\.(cbz|zip)$/i, '').replace(/[_]+/g, ' ').trim();
+  const chMatch = cleanBaseName.match(/(?:ch(?:apter)?|ep(?:isode)?|#)\s*(\d+(?:\.\d+)?)/i);
+
+  const xmlSeries = comicInfoXml ? readXmlTag(comicInfoXml, 'Series') : '';
+  const xmlTitle = comicInfoXml ? readXmlTag(comicInfoXml, 'Title') : '';
+  const xmlNumber = comicInfoXml ? readXmlTag(comicInfoXml, 'Number') : '';
+  const xmlWriter = comicInfoXml ? readXmlTag(comicInfoXml, 'Writer') : '';
+  const xmlGenre = comicInfoXml ? readXmlTag(comicInfoXml, 'Genre') : '';
+  const xmlManga = comicInfoXml ? readXmlTag(comicInfoXml, 'Manga') : '';
+
+  const title = xmlSeries || cleanBaseName.replace(/(?:ch(?:apter)?|ep(?:isode)?|#)\s*\d+(?:\.\d+)?.*/i, '').trim() || cleanBaseName || 'Local Comic';
+  const chapterNumber = xmlNumber || chMatch?.[1] || '1';
+  const chapterTitle = xmlTitle || `Chapter ${chapterNumber}`;
+  const author = xmlWriter || 'Local Archive';
+  const format: 'manhwa' | 'manga' =
+    /yes/i.test(xmlManga) || /\bmanga\b/i.test(file.name) ? 'manga' : 'manhwa';
+  const genres = xmlGenre
+    ? xmlGenre
+        .split(/[,;]+/)
+        .map((g) => g.trim())
+        .filter(Boolean)
+        .slice(0, 6)
+    : ['Local CBZ'];
+
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 48);
+  const seriesId = `local_cbz_${slug || 'archive'}`;
+  const id = `${seriesId}_ch_${chapterNumber.replace(/[^a-zA-Z0-9._-]/g, '_')}_${Date.now()}`;
+
+  const pack: LocalPackRecord = {
+    id,
+    seriesId,
+    title,
+    author,
+    format,
+    genres,
+    chapterNumber,
+    chapterTitle,
+    blobs,
+    byteSize,
+    createdAt: Date.now(),
+  };
+
+  await saveLocalPack(pack);
+  return pack;
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
+

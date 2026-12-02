@@ -7,13 +7,18 @@ import {
   BellOff,
   Bookmark,
   BookmarkCheck,
+  CalendarClock,
   Check,
+  CheckCheck,
   Download,
+  Eye,
   EyeOff,
+  FileText,
   Filter,
   Heart,
   Languages,
   Play,
+  Repeat,
   Search,
   Star,
   Trash2,
@@ -22,6 +27,17 @@ import {
 import {useApp} from '../context/AppContext';
 import {createMacAppMotion, MAC_BACKDROP_TRANSITION} from '../services/macMotion';
 import {formatBytes} from '../services/offlineStore';
+import {
+  formatReleasePredictionLabel,
+  getBookmarkedChapters,
+  getPageMoments,
+  getSeriesNote,
+  predictNextRelease,
+  removePageMoment,
+  setSeriesNote,
+  toggleBookmarkedChapter,
+  type PageMomentPin,
+} from '../services/readerEnhancements';
 import {
   dedupeChaptersForReader,
   getDisplayTitle,
@@ -35,6 +51,7 @@ interface SeriesDetailModalProps {
   series: Series;
   onClose: () => void;
   onOpenReader: (series: Series, chapters: Chapter[], chapterId: string, initialPage?: number) => void;
+  onMigratedSeries?: (nextSeries: Series) => void;
 }
 
 const SHELVES: Array<{value: ShelfType; label: string}> = [
@@ -50,6 +67,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
   series,
   onClose,
   onOpenReader,
+  onMigratedSeries,
 }) => {
   const {
     library,
@@ -62,12 +80,15 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     downloadProgress,
     addOrUpdateLibrary,
     removeFromLibrary,
+    bulkMarkChaptersRead,
+    migrateLibrarySeries,
     toggleFavorite,
     toggleSeriesAlerts,
     setSeriesShelf,
     setSeriesRating,
     downloadChapter,
     removeDownloadedChapter,
+    notify,
   } = useApp();
 
   const [chapters, setChapters] = useState<Chapter[]>([]);
@@ -75,12 +96,39 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
   const [chapterError, setChapterError] = useState<string | null>(null);
   const [sortDesc, setSortDesc] = useState(true);
   const [chapterQuery, setChapterQuery] = useState('');
+  const [chapterFilter, setChapterFilter] = useState<'all' | 'unread' | 'bookmarked' | 'offline'>('all');
   const [downloadingAll, setDownloadingAll] = useState(false);
+  const [showBatchMenu, setShowBatchMenu] = useState(false);
+
+  // Personal notes, chapter bookmarks, and pinned page moments
+  const [seriesNote, setSeriesNoteState] = useState(() => getSeriesNote(series.id));
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [bookmarkedChapterIds, setBookmarkedChapterIds] = useState<string[]>(() =>
+    getBookmarkedChapters(series.id),
+  );
+  const [pageMoments, setPageMoments] = useState<PageMomentPin[]>(() => getPageMoments(series.id));
+
+  // Source Migration state
+  const [migrateOpen, setMigrateOpen] = useState(false);
+  const [migratingSearch, setMigratingSearch] = useState(false);
+  const [migrationCandidates, setMigrationCandidates] = useState<
+    Array<{series: Series; sourceName: string; chapters: Chapter[]}>
+  >([]);
+  const [migratingId, setMigratingId] = useState<string | null>(null);
 
   // Scanlator filtering controls
   const [selectedScanlator, setSelectedScanlator] = useState<string | null>(null);
   const [showBlockedHere, setShowBlockedHere] = useState(false);
   const [showScanlatorManager, setShowScanlatorManager] = useState(false);
+
+  useEffect(() => {
+    setSeriesNoteState(getSeriesNote(series.id));
+    setBookmarkedChapterIds(getBookmarkedChapters(series.id));
+    setPageMoments(getPageMoments(series.id));
+    setNotesOpen(false);
+    setMigrateOpen(false);
+    setMigrationCandidates([]);
+  }, [series.id]);
 
   const firstChapterRowRef = useRef<HTMLDivElement | null>(null);
   const macMotion = useMemo(() => createMacAppMotion(0.76), [series.id]);
@@ -195,9 +243,17 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     })[0];
   }, [visibleChaptersByScanlator]);
 
+  const bookmarkedSet = useMemo(() => new Set(bookmarkedChapterIds), [bookmarkedChapterIds]);
+  const readSet = useMemo(() => new Set(libEntry?.readChapterIds ?? []), [libEntry?.readChapterIds]);
+
+  const releasePrediction = useMemo(
+    () => (series.status === 'ongoing' ? predictNextRelease(series.id, chapters) : null),
+    [series.id, series.status, chapters],
+  );
+
   const sortedChapters = useMemo(() => {
     const q = chapterQuery.trim().toLowerCase();
-    const filtered = q
+    let filtered = q
       ? visibleChaptersByScanlator.filter(
           (c) =>
             c.number.toLowerCase().includes(q) ||
@@ -205,6 +261,14 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
             (c.scanlator?.toLowerCase().includes(q) ?? false),
         )
       : [...visibleChaptersByScanlator];
+
+    if (chapterFilter === 'unread') {
+      filtered = filtered.filter((c) => !readSet.has(c.id));
+    } else if (chapterFilter === 'bookmarked') {
+      filtered = filtered.filter((c) => bookmarkedSet.has(c.id));
+    } else if (chapterFilter === 'offline') {
+      filtered = filtered.filter((c) => Boolean(offlineChapters[c.id]));
+    }
 
     filtered.sort((a, b) => {
       const na = parseFloat(a.number);
@@ -217,7 +281,16 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
       return bPref - aPref;
     });
     return filtered;
-  }, [visibleChaptersByScanlator, sortDesc, chapterQuery, preferredSet]);
+  }, [
+    visibleChaptersByScanlator,
+    sortDesc,
+    chapterQuery,
+    chapterFilter,
+    readSet,
+    bookmarkedSet,
+    offlineChapters,
+    preferredSet,
+  ]);
 
   // Clean reader chapter sequence respecting active scanlator or preferred/blocked groups
   const buildReaderSequence = (clickedChapter: Chapter): Chapter[] => {
@@ -257,6 +330,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
 
   const handleJumpToChapterOne = () => {
     setChapterQuery('');
+    setChapterFilter('all');
     if (sortDesc) {
       setSortDesc(false);
       window.setTimeout(() => {
@@ -267,16 +341,125 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     }
   };
 
-  const handleDownloadAll = async () => {
-    if (downloadingAll || !sortedChapters.length) return;
+  const handleBatchDownload = async (mode: 'next5' | 'next10' | 'unread' | 'bookmarked') => {
+    setShowBatchMenu(false);
+    if (downloadingAll || !visibleChaptersByScanlator.length) return;
+    const asc = [...visibleChaptersByScanlator].sort((a, b) => {
+      const na = parseFloat(a.number);
+      const nb = parseFloat(b.number);
+      return !Number.isNaN(na) && !Number.isNaN(nb) ? na - nb : a.number.localeCompare(b.number);
+    });
+
+    let targets: Chapter[] = [];
+    if (mode === 'next5' || mode === 'next10') {
+      const limit = mode === 'next5' ? 5 : 10;
+      targets = asc.filter((c) => !readSet.has(c.id) && !offlineChapters[c.id]).slice(0, limit);
+      if (targets.length === 0) {
+        targets = asc.filter((c) => !offlineChapters[c.id]).slice(0, limit);
+      }
+    } else if (mode === 'unread') {
+      targets = asc.filter((c) => !readSet.has(c.id) && !offlineChapters[c.id]).slice(0, 20);
+    } else if (mode === 'bookmarked') {
+      targets = asc.filter((c) => bookmarkedSet.has(c.id) && !offlineChapters[c.id]).slice(0, 20);
+    }
+
+    if (targets.length === 0) {
+      notify('No matching chapters to download.');
+      return;
+    }
+
     setDownloadingAll(true);
     try {
-      const targets = sortedChapters.filter((c) => !offlineChapters[c.id]).slice(0, 10);
       for (const ch of targets) {
         await downloadChapter(series, ch);
       }
     } finally {
       setDownloadingAll(false);
+    }
+  };
+
+  // Toggle read/unread for a chapter AND auto-sync duplicate scanlator chapters of the same number (Mihon v0.18+)
+  const handleToggleChapterRead = (ch: Chapter) => {
+    const currentlyRead = readSet.has(ch.id);
+    const sameNumberIds = chapters
+      .filter((c) => c.number.trim() === ch.number.trim())
+      .map((c) => c.id);
+    const ids = sameNumberIds.length > 0 ? sameNumberIds : [ch.id];
+    void bulkMarkChaptersRead(series, ids, !currentlyRead, visibleChaptersByScanlator.length);
+  };
+
+  // Mark this chapter and all earlier chapters as read
+  const handleMarkPreviousRead = (ch: Chapter) => {
+    const targetNum = parseFloat(ch.number);
+    const prevIds = chapters
+      .filter((c) => {
+        const n = parseFloat(c.number);
+        if (!Number.isNaN(targetNum) && !Number.isNaN(n)) return n <= targetNum;
+        return c.number.localeCompare(ch.number) <= 0;
+      })
+      .map((c) => c.id);
+    void bulkMarkChaptersRead(series, prevIds, true, visibleChaptersByScanlator.length);
+    notify(`Marked through Ch. ${ch.number} as read.`, 'success');
+  };
+
+  // 1-Tap Source Migration search across other enabled extensions
+  const handleOpenSourceMigration = async () => {
+    setMigrateOpen((prev) => !prev);
+    if (migrateOpen) return;
+    const altSources = extensions.filter(
+      (e) => e.enabled && e.type !== 'local' && e.id !== series.sourceId,
+    );
+    if (altSources.length === 0) {
+      notify('Enable another source in Sources tab to migrate this title.', 'error');
+      return;
+    }
+    setMigratingSearch(true);
+    setMigrationCandidates([]);
+    try {
+      const results: Array<{series: Series; sourceName: string; chapters: Chapter[]}> = [];
+      const searchTerm = getDisplayTitle(series, true);
+      await Promise.allSettled(
+        altSources.slice(0, 5).map(async (ext) => {
+          const adapter = resolveAdapter(ext.id, extensions);
+          const found = await adapter.search({
+            query: searchTerm,
+            author: '',
+            genres: [],
+            format: 'all',
+            sourceId: ext.id,
+          });
+          for (const candidate of found.slice(0, 2)) {
+            let candChs: Chapter[] = [];
+            try {
+              candChs = await adapter.getChapters(candidate.id);
+            } catch {
+              // Keep candidate even if chapter prefetch fails
+            }
+            results.push({series: candidate, sourceName: ext.name, chapters: candChs});
+          }
+        }),
+      );
+      results.sort((a, b) => b.chapters.length - a.chapters.length);
+      setMigrationCandidates(results);
+    } finally {
+      setMigratingSearch(false);
+    }
+  };
+
+  const handleConfirmMigration = async (candidate: {
+    series: Series;
+    sourceName: string;
+    chapters: Chapter[];
+  }) => {
+    setMigratingId(candidate.series.id);
+    try {
+      await migrateLibrarySeries(series.id, candidate.series, {
+        newChapters: candidate.chapters,
+      });
+      setMigrateOpen(false);
+      onMigratedSeries?.(candidate.series);
+    } finally {
+      setMigratingId(null);
     }
   };
 
@@ -349,8 +532,17 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                 {series.year ? ` · ${series.year}` : ''}
               </p>
 
-              {/* Unboxed Genre Metadata */}
+              {/* Unboxed Genre Metadata + Smart Release Cadence Prediction */}
               <p className="mt-2 text-xs text-[#64748B]">{series.genres.join(' · ')}</p>
+              {releasePrediction && (
+                <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-[#D4D4D8]">
+                  <CalendarClock className="h-3.5 w-3.5 text-[#A1A1AA] shrink-0" />
+                  <span>{formatReleasePredictionLabel(releasePrediction)}</span>
+                  <span className="font-mono text-[11px] text-[#71717A] tabular-nums">
+                    (~{releasePrediction.medianIntervalDays}d cadence)
+                  </span>
+                </p>
+              )}
 
               <p className="mt-4 text-sm leading-relaxed text-[#CBD5E1]">{series.synopsis}</p>
 
@@ -435,6 +627,38 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                     <BellOff className="h-4 w-4" />
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setNotesOpen((v) => !v)}
+                  aria-label="Personal series notes"
+                  title="Personal series notes"
+                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
+                    notesOpen || seriesNote.trim()
+                      ? 'border-white/25 bg-white/14 text-white'
+                      : 'border-white/12 bg-white/[0.04] text-[#A1A1AA] hover:text-white'
+                  }`}
+                >
+                  <FileText className="h-4 w-4" />
+                  <span className="hidden sm:inline">Notes</span>
+                </button>
+
+                {series.sourceId !== 'local' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenSourceMigration()}
+                    aria-label="Migrate to another source"
+                    title="Migrate title to another source"
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
+                      migrateOpen
+                        ? 'border-white/25 bg-white/14 text-white'
+                        : 'border-white/12 bg-white/[0.04] text-[#A1A1AA] hover:text-white'
+                    }`}
+                  >
+                    <Repeat className="h-4 w-4" />
+                    <span className="hidden sm:inline">Migrate</span>
+                  </button>
+                )}
               </div>
 
               {/* Shelf & Score Selector */}
@@ -483,8 +707,151 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                   </label>
                 </div>
               )}
+
+              {/* Collapsible Personal Series Notes (Mihon v0.19+) */}
+              <AnimatePresence initial={false}>
+                {notesOpen && (
+                  <motion.div
+                    initial={{opacity: 0, height: 0}}
+                    animate={{opacity: 1, height: 'auto'}}
+                    exit={{opacity: 0, height: 0}}
+                    transition={{duration: 0.2, ease: EASE_FLOW}}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-semibold text-[#F4F4F5]">Personal Series Notes</p>
+                        <span className="font-mono text-[10px] text-[#71717A]">Saved automatically</span>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={seriesNote}
+                        onChange={(e) => {
+                          setSeriesNoteState(e.target.value);
+                          setSeriesNote(series.id, e.target.value);
+                        }}
+                        placeholder="Track character names, arc reminders, or where you paused..."
+                        className="w-full rounded-xl border border-white/10 bg-black/40 p-2.5 text-xs text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none resize-y"
+                      />
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* 1-Tap Source Migration Finder (Mihon signature feature!) */}
+              <AnimatePresence initial={false}>
+                {migrateOpen && (
+                  <motion.div
+                    initial={{opacity: 0, height: 0}}
+                    animate={{opacity: 1, height: 'auto'}}
+                    exit={{opacity: 0, height: 0}}
+                    transition={{duration: 0.22, ease: EASE_FLOW}}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-4 rounded-2xl border border-white/12 bg-white/[0.04] p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-xs font-semibold text-[#F5F7FA]">
+                            Migrate to Another Source
+                          </p>
+                          <p className="text-[11px] text-[#94A3B8]">
+                            Transfers your shelf, favorite, rating, notes, and chapter progress.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setMigrateOpen(false)}
+                          className="text-xs text-[#94A3B8] hover:text-white"
+                        >
+                          Close
+                        </button>
+                      </div>
+
+                      {migratingSearch ? (
+                        <div className="flex items-center gap-2 py-3 text-xs text-[#A1A1AA]">
+                          <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/20 border-t-white" />
+                          <span>Searching other enabled sources...</span>
+                        </div>
+                      ) : migrationCandidates.length === 0 ? (
+                        <p className="py-2 text-xs text-[#94A3B8]">
+                          No alternate matches found across your enabled extensions.
+                        </p>
+                      ) : (
+                        <div className="divide-y divide-white/8 max-h-56 overflow-y-auto">
+                          {migrationCandidates.map((cand) => (
+                            <div
+                              key={`${cand.series.sourceId}_${cand.series.id}`}
+                              className="flex items-center justify-between gap-3 py-2.5"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-semibold text-[#F4F4F5]">
+                                  {getDisplayTitle(cand.series, settings.preferEnglishTitles)}
+                                </p>
+                                <p className="text-[11px] text-[#A1A1AA]">
+                                  {cand.sourceName} ·{' '}
+                                  <span className="font-mono tabular-nums">
+                                    {cand.chapters.length} chapters
+                                  </span>
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={migratingId === cand.series.id}
+                                onClick={() => void handleConfirmMigration(cand)}
+                                className="liquid-glass-accent shrink-0 min-h-[34px] rounded-xl px-3 text-xs font-semibold text-white disabled:opacity-50"
+                              >
+                                {migratingId === cand.series.id ? 'Migrating...' : 'Migrate'}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
+
+          {/* Saved Page Moment Pins (Beyond Mihon!) */}
+          {pageMoments.length > 0 && (
+            <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 space-y-2">
+              <p className="text-xs font-semibold text-[#E4E4E7] flex items-center gap-1.5">
+                <Bookmark className="h-3.5 w-3.5" />
+                <span>Pinned Panel Moments ({pageMoments.length})</span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {pageMoments.map((pin) => {
+                  const targetCh = chapters.find((c) => c.id === pin.chapterId);
+                  return (
+                    <div
+                      key={pin.id}
+                      className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] pl-3 pr-1.5 py-1 text-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!targetCh) return;
+                          onOpenReader(series, buildReaderSequence(targetCh), targetCh.id, pin.pageIndex);
+                        }}
+                        className="font-mono text-[#F4F4F5] hover:underline tabular-nums"
+                      >
+                        Ch. {pin.chapterNumber} · Pg {pin.pageIndex + 1}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Remove pinned moment"
+                        onClick={() => setPageMoments(removePageMoment(series.id, pin.id))}
+                        className="p-1 text-[#71717A] hover:text-white"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Chapters Header, Scanlator Filter & Quick Navigation */}
           <div className="mt-8 space-y-3 border-b border-white/10 pb-3.5">
@@ -533,15 +900,38 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                     <span>Ch. {earliestChapter.number}</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={downloadingAll || !sortedChapters.length}
-                  onClick={() => void handleDownloadAll()}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 text-xs font-medium text-[#F4F4F5] hover:bg-white/[0.09] disabled:opacity-40 transition-colors whitespace-nowrap"
-                >
-                  <Download className="h-3.5 w-3.5 text-[#E4E4E7]" />
-                  <span>{downloadingAll ? 'Downloading...' : 'Download Offline'}</span>
-                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    disabled={downloadingAll || !visibleChaptersByScanlator.length}
+                    onClick={() => setShowBatchMenu((v) => !v)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 text-xs font-medium text-[#F4F4F5] hover:bg-white/[0.09] disabled:opacity-40 transition-colors whitespace-nowrap"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#E4E4E7]" />
+                    <span>{downloadingAll ? 'Downloading...' : 'Batch Download'}</span>
+                  </button>
+                  {showBatchMenu && (
+                    <div className="liquid-glass-modal absolute right-0 top-11 z-30 w-44 rounded-2xl p-1.5 shadow-2xl space-y-0.5">
+                      {(
+                        [
+                          ['next5', 'Next 5 unread'],
+                          ['next10', 'Next 10 unread'],
+                          ['unread', 'All unread (up to 20)'],
+                          ['bookmarked', 'Bookmarked chapters'],
+                        ] as const
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => void handleBatchDownload(mode)}
+                          className="flex min-h-[36px] w-full items-center rounded-xl px-3 text-left text-xs font-medium text-[#E4E4E7] hover:bg-white/10 hover:text-white transition-colors"
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => setSortDesc((v) => !v)}
@@ -551,6 +941,31 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                   <span>{sortDesc ? 'Newest' : 'Oldest'}</span>
                 </button>
               </div>
+            </div>
+
+            {/* Chapter Filter Chips (All / Unread / Bookmarked / Offline) */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['all', 'All'],
+                  ['unread', 'Unread'],
+                  ['bookmarked', `Bookmarked${bookmarkedChapterIds.length ? ` (${bookmarkedChapterIds.length})` : ''}`],
+                  ['offline', `Offline${downloadedCount ? ` (${downloadedCount})` : ''}`],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setChapterFilter(val)}
+                  className={`min-h-[32px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                    chapterFilter === val
+                      ? 'bg-white text-black'
+                      : 'bg-white/[0.04] text-[#A1A1AA] hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
             {/* Inline Quick Scanlator Switcher when multiple scanlators exist */}
@@ -784,7 +1199,8 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
           ) : (
             <div className="divide-y divide-white/[0.07]">
               {sortedChapters.map((ch) => {
-                const isRead = libEntry?.readChapterIds.includes(ch.id) ?? false;
+                const isRead = readSet.has(ch.id);
+                const isBookmarked = bookmarkedSet.has(ch.id);
                 const isCurrent = libEntry?.lastChapterId === ch.id;
                 const isFirstChapter = earliestChapter?.id === ch.id;
                 const offlineMeta = offlineChapters[ch.id];
@@ -794,7 +1210,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                   <div
                     key={ch.id}
                     ref={isFirstChapter ? firstChapterRowRef : undefined}
-                    className="flex min-h-[60px] items-center justify-between gap-3 py-2.5"
+                    className="flex min-h-[60px] items-center justify-between gap-2 py-2.5"
                   >
                     <button
                       type="button"
@@ -809,6 +1225,9 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                       className="liquid-hover-group flex min-w-0 flex-1 flex-col text-left py-1 group transition-transform duration-200 ease-out hover:translate-x-1"
                     >
                       <div className="flex items-center gap-2">
+                        {isBookmarked && (
+                          <Bookmark className="h-3.5 w-3.5 shrink-0 fill-white text-white" />
+                        )}
                         <span
                           className={`liquid-hover-glow font-mono text-sm font-semibold tabular-nums ${
                             isCurrent
@@ -843,7 +1262,49 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                       </p>
                     </button>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setBookmarkedChapterIds(toggleBookmarkedChapter(series.id, ch.id))
+                        }
+                        aria-label={isBookmarked ? `Remove bookmark on Ch. ${ch.number}` : `Bookmark Ch. ${ch.number}`}
+                        title={isBookmarked ? 'Remove chapter bookmark' : 'Bookmark chapter'}
+                        className={`flex min-h-[40px] min-w-[38px] items-center justify-center rounded-xl transition-colors ${
+                          isBookmarked
+                            ? 'text-white'
+                            : 'text-[#71717A] hover:bg-white/8 hover:text-white'
+                        }`}
+                      >
+                        <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? 'fill-current' : ''}`} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleChapterRead(ch)}
+                        aria-label={isRead ? `Mark Ch. ${ch.number} unread` : `Mark Ch. ${ch.number} read`}
+                        title={isRead ? 'Mark as unread' : 'Mark as read (syncs duplicates)'}
+                        className={`flex min-h-[40px] min-w-[38px] items-center justify-center rounded-xl transition-colors ${
+                          isRead
+                            ? 'text-[#A1A1AA] hover:bg-white/8 hover:text-white'
+                            : 'text-[#71717A] hover:bg-white/8 hover:text-white'
+                        }`}
+                      >
+                        {isRead ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+
+                      {!isRead && (
+                        <button
+                          type="button"
+                          onClick={() => handleMarkPreviousRead(ch)}
+                          aria-label={`Mark Ch. ${ch.number} and all previous as read`}
+                          title="Mark this & all previous chapters read"
+                          className="hidden sm:flex min-h-[40px] min-w-[38px] items-center justify-center rounded-xl text-[#71717A] hover:bg-white/8 hover:text-white transition-colors"
+                        >
+                          <CheckCheck className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+
                       {prog ? (
                         <span className="font-mono text-xs text-[#E4E4E7] tabular-nums px-2">
                           {prog.current}/{prog.total}
@@ -853,10 +1314,10 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                           type="button"
                           onClick={() => void removeDownloadedChapter(ch.id)}
                           aria-label={`Remove offline chapter ${ch.number}`}
-                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[#E4E4E7] hover:bg-white/12 hover:text-white transition-colors"
+                          className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#E4E4E7] hover:bg-white/12 hover:text-white transition-colors"
                           title="Downloaded (tap to remove)"
                         >
-                          <Check className="h-4 w-4 group-hover:hidden" />
+                          <Check className="h-4 w-4" />
                           <Trash2 className="h-3.5 w-3.5 ml-0.5 opacity-70" />
                         </button>
                       ) : (
@@ -864,7 +1325,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                           type="button"
                           onClick={() => void downloadChapter(series, ch)}
                           aria-label={`Download chapter ${ch.number} offline`}
-                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[#94A3B8] hover:bg-white/8 hover:text-white transition-colors"
+                          className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#94A3B8] hover:bg-white/8 hover:text-white transition-colors"
                         >
                           <Download className="h-4 w-4" />
                         </button>

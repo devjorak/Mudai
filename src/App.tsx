@@ -8,6 +8,7 @@ import {
   CloudOff,
   Compass,
   Cookie,
+  EyeOff,
   HardDrive,
   Layers,
   MessageCircle,
@@ -27,6 +28,7 @@ import {AppProvider, useApp} from './context/AppContext';
 import {triggerFeedback} from './services/feedbackService';
 import {createMacReaderMotion, recordMacLaunchOrigin} from './services/macMotion';
 import type {LocalPackRecord} from './services/offlineStore';
+import {getIncognitoMode, setIncognitoMode, subscribeIncognitoMode} from './services/readerEnhancements';
 import {dedupeChaptersForReader, resolveAdapter} from './services/sourceRegistry';
 import {APP_VERSION} from './services/supportService';
 import type {
@@ -157,6 +159,9 @@ const ReaderShell: React.FC = () => {
   const [startupAuthHandled, setStartupAuthHandled] = useState(false);
   const [forceUsernameModal, setForceUsernameModal] = useState(false);
   const [dismissedUsernamePromptUid, setDismissedUsernamePromptUid] = useState<string | null>(null);
+  const [incognitoActive, setIncognitoActive] = useState<boolean>(getIncognitoMode);
+
+  useEffect(() => subscribeIncognitoMode(setIncognitoActive), []);
 
   const unreadUpdates = useMemo(() => updates.filter((u) => !u.seen).length, [updates]);
   const downloadedCount = useMemo(() => Object.keys(offlineChapters).length, [offlineChapters]);
@@ -1004,6 +1009,20 @@ const ReaderShell: React.FC = () => {
               </motion.h1>
 
               <div className="flex items-center gap-2">
+                {incognitoActive && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIncognitoMode(false);
+                      notify('Incognito Mode turned off.');
+                    }}
+                    title="Incognito active — click to turn off"
+                    className="liquid-glass-subtle inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl border border-white/25 px-3 text-xs font-semibold text-[#F4F4F5] hover:bg-white/12 transition-colors"
+                  >
+                    <EyeOff className="h-3.5 w-3.5" />
+                    <span>Incognito</span>
+                  </button>
+                )}
                 <motion.button
                   type="button"
                   whileHover={{scale: 1.02}}
@@ -1239,6 +1258,7 @@ const ReaderShell: React.FC = () => {
               key={selectedSeries.id}
               series={selectedSeries}
               onClose={() => setSelectedSeries(null)}
+              onMigratedSeries={(nextSeries) => setSelectedSeries(nextSeries)}
               onOpenReader={(series, chapters, chapterId, initialPage) => {
                 handleOpenReader(series, chapters, chapterId, initialPage);
               }}

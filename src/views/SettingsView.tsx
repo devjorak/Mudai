@@ -1,10 +1,12 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   AtSign,
   Bell,
   Cloud,
   CloudOff,
   Download,
+  EyeOff,
+  FileSpreadsheet,
   Globe,
   HardDrive,
   Lock,
@@ -13,6 +15,7 @@ import {
   Sliders,
   Smartphone,
   Trash2,
+  Upload,
   User as UserIcon,
   Vibrate,
   Volume2,
@@ -23,6 +26,17 @@ import {useApp} from '../context/AppContext';
 import {useAppUpdate, usePWAInstall} from '../hooks/usePWAInstall';
 import {useFeedbackPrefs} from '../services/feedbackService';
 import {formatBytes} from '../services/offlineStore';
+import {
+  buildLibraryCsv,
+  buildMudaiBackupPayload,
+  clearChapterPagesCache,
+  downloadTextFile,
+  getChapterCacheCount,
+  getIncognitoMode,
+  parseAndMergeBackup,
+  setIncognitoMode,
+  subscribeIncognitoMode,
+} from '../services/readerEnhancements';
 import {
   getSourceRelayUrl,
   isStaticGitHubHost,
@@ -43,10 +57,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
     profile,
     updateProfile,
     signOutUser,
+    library,
+    readingLogs,
+    extensions,
+    extensionStores,
     settings,
     updateSettings,
     offlineChapters,
     clearOfflineDownloads,
+    importBackupLibrary,
     resetLibraryAndStats,
     notificationPermission,
     enablePushNotifications,
@@ -64,7 +83,68 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
   const [relayInput, setRelayInput] = useState(() => getSourceRelayUrl());
   const [relayBusy, setRelayBusy] = useState(false);
   const [relayMessage, setRelayMessage] = useState<string | null>(null);
+  const [incognito, setIncognito] = useState<boolean>(getIncognitoMode);
+  const [cachedChaptersCount, setCachedChaptersCount] = useState(() => getChapterCacheCount());
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
   const onStaticGitHub = isStaticGitHubHost();
+
+  useEffect(() => subscribeIncognitoMode(setIncognito), []);
+
+  const handleToggleIncognito = (next: boolean) => {
+    setIncognitoMode(next);
+    setIncognito(next);
+    notify(
+      next ? 'Incognito Mode enabled — reading history paused.' : 'Incognito Mode disabled.',
+    );
+  };
+
+  const handleExportBackup = () => {
+    const payload = buildMudaiBackupPayload({
+      library,
+      readingLogs,
+      settings,
+      extensionStores,
+      extensions,
+    });
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadTextFile(`mudai-backup-${stamp}.json`, JSON.stringify(payload, null, 2));
+    notify('Exported full Mudai backup (.json).', 'success');
+  };
+
+  const handleExportCsv = () => {
+    const items = Object.values(library);
+    if (items.length === 0) {
+      notify('Your library is empty — nothing to export yet.');
+      return;
+    }
+    const csv = buildLibraryCsv(items);
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadTextFile(`mudai-library-${stamp}.csv`, csv, 'text/csv;charset=utf-8');
+    notify(`Exported ${items.length} library titles to CSV.`, 'success');
+  };
+
+  const handleRestoreBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const result = parseAndMergeBackup(text, library);
+      await importBackupLibrary(result.mergedLibrary, result.settings);
+      notify(
+        `Merged backup: +${result.addedCount} added, ${result.updatedCount} merged safely.`,
+        'success',
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to restore backup.', 'error');
+    }
+  };
+
+  const handleClearChapterCache = () => {
+    clearChapterPagesCache();
+    setCachedChaptersCount(0);
+    notify('Cleared 24h chapter page cache.');
+  };
 
   const handleSaveRelay = async () => {
     const trimmed = relayInput.trim();
@@ -302,6 +382,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
             ariaLabel="Data Saver Mode"
           />
         </div>
+
+        {/* Incognito Mode */}
+        <div className="flex items-center justify-between gap-4 border-t border-white/8 pt-4">
+          <div className="flex items-start gap-2.5">
+            <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-[#D4D4D8]" />
+            <div>
+              <p className="text-sm font-medium text-[#F4F4F5]">Incognito Reading Mode</p>
+              <p className="text-xs text-[#A1A1AA]">
+                Pause saving reading history, last page position, and reading time stats.
+              </p>
+            </div>
+          </div>
+          <LiquidSwitch
+            checked={incognito}
+            onChange={handleToggleIncognito}
+            ariaLabel="Incognito Reading Mode"
+          />
+        </div>
       </section>
 
       {/* 3. Audio & Haptics */}
@@ -478,6 +576,68 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
                 </button>
               ))}
           </div>
+        </div>
+
+        {/* Full JSON Backup, Mihon-Style Safe Merge Restore & CSV Export */}
+        <div className="flex flex-col gap-3 border-t border-white/8 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-medium text-[#F4F4F5]">Backup &amp; Restore</p>
+            <p className="text-xs text-[#A1A1AA]">
+              Export your library, notes, bookmarks, and pins. Restoring safely merges without wiping progress.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => void handleRestoreBackupFile(e)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              className="liquid-glass-accent inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export JSON</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => backupInputRef.current?.click()}
+              className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] whitespace-nowrap"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>Merge Restore</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#D4D4D8] hover:text-white whitespace-nowrap"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>CSV</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 24-Hour Instant Chapter Cache */}
+        <div className="flex flex-col gap-3 border-t border-white/8 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-medium text-[#F4F4F5]">Chapter Page Cache (24h)</p>
+            <p className="font-mono text-xs text-[#A1A1AA] tabular-nums">
+              {cachedChaptersCount}{' '}
+              {cachedChaptersCount === 1 ? 'chapter' : 'chapters'} cached for instant reopen
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={cachedChaptersCount === 0}
+            onClick={handleClearChapterCache}
+            className="liquid-glass-subtle min-h-[40px] rounded-xl px-3.5 text-xs font-medium text-[#D4D4D8] hover:text-white disabled:opacity-40 whitespace-nowrap shrink-0"
+          >
+            Clear Cache
+          </button>
         </div>
 
         <div className="flex flex-col gap-3 border-t border-white/8 pt-4 sm:flex-row sm:items-center sm:justify-between">

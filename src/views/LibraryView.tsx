@@ -2,15 +2,22 @@ import React, {useMemo, useState} from 'react';
 import {motion} from 'motion/react';
 import {
   ArrowUpDown,
+  Check,
+  CheckSquare,
   Compass,
   HardDrive,
   Heart,
+  HelpCircle,
   Layers,
   Play,
   Search,
+  Shuffle,
+  Trash2,
+  X,
 } from 'lucide-react';
 import {CoverImage} from '../components/CoverImage';
 import {useApp} from '../context/AppContext';
+import {matchesLibraryPowerQuery} from '../services/readerEnhancements';
 import {getDisplayTitle} from '../services/sourceRegistry';
 import type {LibraryItem, Series, ShelfType} from '../types/reader';
 
@@ -23,7 +30,7 @@ interface LibraryViewProps {
 }
 
 type LibraryFilter = 'all' | 'favorites' | 'downloaded' | ShelfType;
-type SortKey = 'recent' | 'title' | 'unread';
+type SortKey = 'recent' | 'title' | 'unread' | 'random';
 
 function libraryItemToSeries(item: LibraryItem): Series {
   return {
@@ -50,12 +57,30 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onNavigateSources,
   onNavigateDownloads,
 }) => {
-  const {library, extensions, offlineChapters, settings} = useApp();
+  const {
+    library,
+    extensions,
+    offlineChapters,
+    settings,
+    setSeriesShelf,
+    removeFromLibrary,
+    notify,
+  } = useApp();
   const [activeFilter, setActiveFilter] = useState<LibraryFilter>('all');
   const [sortBy, setSortBy] = useState<SortKey>('recent');
+  const [randomSeed, setRandomSeed] = useState(() => Date.now());
   const [searchQuery, setSearchQuery] = useState('');
+  const [showQueryHelp, setShowQueryHelp] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   const allItems = useMemo(() => Object.values(library), [library]);
+
+  const sourceNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const ext of extensions) map.set(ext.id, ext.name);
+    return map;
+  }, [extensions]);
 
   const downloadedSeriesIds = useMemo(() => {
     const set = new Set<string>();
@@ -71,7 +96,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   }, [allItems]);
 
   const filteredItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     const list = allItems.filter((item) => {
       if (activeFilter === 'favorites' && !item.isFavorite) return false;
       if (activeFilter === 'downloaded' && !downloadedSeriesIds.has(item.seriesId)) return false;
@@ -83,33 +107,89 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       ) {
         return false;
       }
-      if (q) {
-        const hit =
-          item.title.toLowerCase().includes(q) ||
-          (item.englishTitle?.toLowerCase().includes(q) ?? false) ||
-          (item.originalTitle?.toLowerCase().includes(q) ?? false) ||
-          item.author.toLowerCase().includes(q) ||
-          item.genres.some((g) => g.toLowerCase().includes(q));
-        if (!hit) return false;
+      if (searchQuery.trim()) {
+        const displayTitle = getDisplayTitle(item, settings.preferEnglishTitles);
+        const srcName = sourceNameMap.get(item.sourceId) || item.sourceId;
+        if (!matchesLibraryPowerQuery(item, searchQuery, displayTitle, srcName)) {
+          return false;
+        }
       }
       return true;
     });
 
-    list.sort((a, b) => {
-      if (sortBy === 'title') {
-        return getDisplayTitle(a, settings.preferEnglishTitles).localeCompare(
-          getDisplayTitle(b, settings.preferEnglishTitles),
-        );
-      }
-      if (sortBy === 'unread') {
-        const unreadA = Math.max(0, a.totalChapters - a.readChapterIds.length);
-        const unreadB = Math.max(0, b.totalChapters - b.readChapterIds.length);
-        return unreadB - unreadA;
-      }
-      return b.updatedAt - a.updatedAt;
-    });
+    if (sortBy === 'random') {
+      const hash = (id: string) => {
+        let h = randomSeed % 100000;
+        for (let i = 0; i < id.length; i++) {
+          h = (h * 31 + id.charCodeAt(i)) % 2147483647;
+        }
+        return h;
+      };
+      list.sort((a, b) => hash(a.seriesId) - hash(b.seriesId));
+    } else {
+      list.sort((a, b) => {
+        if (sortBy === 'title') {
+          return getDisplayTitle(a, settings.preferEnglishTitles).localeCompare(
+            getDisplayTitle(b, settings.preferEnglishTitles),
+          );
+        }
+        if (sortBy === 'unread') {
+          const unreadA = Math.max(0, a.totalChapters - a.readChapterIds.length);
+          const unreadB = Math.max(0, b.totalChapters - b.readChapterIds.length);
+          return unreadB - unreadA;
+        }
+        return b.updatedAt - a.updatedAt;
+      });
+    }
     return list;
-  }, [allItems, activeFilter, downloadedSeriesIds, searchQuery, sortBy, settings.preferEnglishTitles]);
+  }, [
+    allItems,
+    activeFilter,
+    downloadedSeriesIds,
+    searchQuery,
+    sortBy,
+    randomSeed,
+    settings.preferEnglishTitles,
+    sourceNameMap,
+  ]);
+
+  const handlePickRandom = () => {
+    const pool = filteredItems.length > 0 ? filteredItems : allItems;
+    if (pool.length === 0) {
+      notify('Add titles to your library first.');
+      return;
+    }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    onSelectSeries(libraryItemToSeries(pick));
+  };
+
+  const toggleSelectItem = (seriesId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(seriesId)) next.delete(seriesId);
+      else next.add(seriesId);
+      return next;
+    });
+  };
+
+  const handleBulkMoveShelf = async (shelf: ShelfType) => {
+    const ids = Array.from(selectedIds);
+    for (const id of ids) {
+      const item = library[id];
+      if (item) await setSeriesShelf(libraryItemToSeries(item), shelf);
+    }
+    setSelectedIds(new Set());
+    setSelectMode(false);
+  };
+
+  const handleBulkRemove = async () => {
+    const ids = Array.from(selectedIds);
+    for (const id of ids) {
+      await removeFromLibrary(id);
+    }
+    setSelectedIds(new Set());
+    setSelectMode(false);
+  };
 
   const filterTabs: Array<{id: LibraryFilter; label: string; count: number}> = [
     {id: 'all', label: 'All', count: allItems.length},
@@ -269,36 +349,160 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             })}
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="liquid-search-bar liquid-hover-group flex flex-1 items-center gap-2.5 rounded-2xl px-3.5 lg:w-60">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="liquid-search-bar liquid-hover-group flex flex-1 items-center gap-2 rounded-2xl px-3.5 min-w-[200px] lg:w-64">
               <Search className="liquid-search-icon h-4 w-4 shrink-0 text-[#8A8A96]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter library..."
-                aria-label="Filter library"
+                placeholder="Filter (genre:action unread>0)..."
+                aria-label="Filter library with power search operators"
                 className="min-h-[44px] w-full bg-transparent text-sm text-[#F4F4F5] placeholder-[#7C7C88] focus:outline-none min-w-0"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear filter"
+                  className="text-[#71717A] hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowQueryHelp((v) => !v)}
+                aria-label="Search syntax help"
+                title="Power search operators"
+                className={`p-1 transition-colors ${
+                  showQueryHelp ? 'text-white' : 'text-[#71717A] hover:text-white'
+                }`}
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+              </button>
             </div>
 
             <motion.button
               type="button"
               whileTap={{scale: 0.96}}
-              onClick={() =>
+              onClick={() => {
+                if (sortBy === 'unread') setRandomSeed(Date.now());
                 setSortBy((prev) =>
-                  prev === 'recent' ? 'title' : prev === 'title' ? 'unread' : 'recent',
-                )
-              }
+                  prev === 'recent'
+                    ? 'title'
+                    : prev === 'title'
+                      ? 'unread'
+                      : prev === 'unread'
+                        ? 'random'
+                        : 'recent',
+                );
+              }}
               className="liquid-search-bar liquid-hover-group inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-medium text-[#CBD5E1] hover:text-white whitespace-nowrap shrink-0"
             >
               <ArrowUpDown className="liquid-search-icon h-3.5 w-3.5 text-[#94A3B8]" />
               <span className="liquid-hover-glow">
-                {sortBy === 'recent' ? 'Recent' : sortBy === 'title' ? 'A–Z' : 'Unread'}
+                {sortBy === 'recent'
+                  ? 'Recent'
+                  : sortBy === 'title'
+                    ? 'A–Z'
+                    : sortBy === 'unread'
+                      ? 'Unread'
+                      : 'Shuffle'}
               </span>
             </motion.button>
+
+            {allItems.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={handlePickRandom}
+                  title="Pick a random title from your library"
+                  aria-label="Pick a random title"
+                  className="liquid-search-bar inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-2xl px-3 text-xs font-medium text-[#CBD5E1] hover:text-white shrink-0"
+                >
+                  <Shuffle className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectMode((v) => !v);
+                    setSelectedIds(new Set());
+                  }}
+                  title="Bulk select titles"
+                  aria-label="Toggle multi-select mode"
+                  className={`liquid-search-bar inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-2xl px-3 text-xs font-medium transition-colors shrink-0 ${
+                    selectMode ? 'text-white ring-1 ring-white/30' : 'text-[#CBD5E1] hover:text-white'
+                  }`}
+                >
+                  <CheckSquare className="h-4 w-4" />
+                </button>
+              </>
+            )}
           </div>
         </div>
+
+        {/* Quiet Power Search Operator Guide */}
+        {showQueryHelp && (
+          <div className="liquid-glass-subtle rounded-2xl px-4 py-3 text-xs text-[#A1A1AA] flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <span className="font-semibold text-[#F4F4F5]">Power Search:</span>
+            <span className="font-mono text-[11px]">genre:action</span>
+            <span className="font-mono text-[11px]">author:oda</span>
+            <span className="font-mono text-[11px]">src:manhwa</span>
+            <span className="font-mono text-[11px]">unread&gt;0</span>
+            <span className="font-mono text-[11px]">fav:yes</span>
+            <span className="font-mono text-[11px]">-romance</span>
+            <span className="font-mono text-[11px]">solo OR tower</span>
+          </div>
+        )}
+
+        {/* Bulk Multi-Select Toolbar */}
+        {selectMode && (
+          <div className="liquid-glass rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+            <p className="font-mono text-xs font-semibold text-[#F4F4F5] tabular-nums">
+              {selectedIds.size} selected
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['reading', 'Reading'],
+                  ['plan_to_read', 'Plan'],
+                  ['completed', 'Completed'],
+                  ['on_hold', 'On Hold'],
+                ] as Array<[ShelfType, string]>
+              ).map(([shelf, label]) => (
+                <button
+                  key={shelf}
+                  type="button"
+                  disabled={selectedIds.size === 0}
+                  onClick={() => void handleBulkMoveShelf(shelf)}
+                  className="liquid-glass-subtle min-h-[34px] rounded-xl px-3 text-xs font-medium text-[#E4E4E7] hover:text-white disabled:opacity-40"
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={selectedIds.size === 0}
+                onClick={() => void handleBulkRemove()}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-white/12 px-3 text-xs font-semibold text-white hover:bg-white/20 disabled:opacity-40"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Remove</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectMode(false);
+                  setSelectedIds(new Set());
+                }}
+                className="min-h-[34px] px-2 text-xs text-[#A1A1AA] hover:text-white"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Cover Grid */}
         {filteredItems.length === 0 ? (
@@ -376,8 +580,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   whileHover={{y: -5}}
                   whileTap={{scale: 0.965}}
                   transition={{type: 'spring', stiffness: 440, damping: 28}}
-                  onClick={() => onSelectSeries(libraryItemToSeries(item))}
-                  className="liquid-hover-group group flex flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-2xl"
+                  onClick={() => {
+                    if (selectMode) toggleSelectItem(item.seriesId);
+                    else onSelectSeries(libraryItemToSeries(item));
+                  }}
+                  className={`liquid-hover-group group flex flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-2xl ${
+                    selectMode && selectedIds.has(item.seriesId)
+                      ? 'ring-2 ring-white/75 p-1 -m-1'
+                      : ''
+                  }`}
                 >
                   <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/24 transition-colors">
                     <span aria-hidden="true" className="liquid-cover-sheen" />
@@ -388,11 +599,23 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     />
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
 
-                    {/* Unread numeric counter (clean dark surface, tabular-nums) */}
-                    {unread > 0 && (
-                      <span className="absolute top-2.5 left-2.5 rounded-md bg-black/75 backdrop-blur-md border border-white/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#E4E4E7] tabular-nums">
-                        {unread} left
+                    {/* Unread numeric counter or Bulk Select check */}
+                    {selectMode ? (
+                      <span
+                        className={`absolute top-2.5 left-2.5 flex h-6 w-6 items-center justify-center rounded-lg border transition-colors ${
+                          selectedIds.has(item.seriesId)
+                            ? 'border-white bg-white text-black'
+                            : 'border-white/30 bg-black/75 text-transparent'
+                        }`}
+                      >
+                        <Check className="h-3.5 w-3.5" />
                       </span>
+                    ) : (
+                      unread > 0 && (
+                        <span className="absolute top-2.5 left-2.5 rounded-md bg-black/75 backdrop-blur-md border border-white/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#E4E4E7] tabular-nums">
+                          {unread} left
+                        </span>
+                      )
                     )}
 
                     {/* Subtle icon indicators for Favorite / Offline */}

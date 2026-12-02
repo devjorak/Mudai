@@ -4,6 +4,7 @@ import {
   Bell,
   BellOff,
   BellRing,
+  CalendarClock,
   CheckCheck,
   FileText,
   Layers,
@@ -13,6 +14,10 @@ import {
 import {CoverImage} from '../components/CoverImage';
 import {useApp} from '../context/AppContext';
 import {useAppUpdate} from '../hooks/usePWAInstall';
+import {
+  formatReleasePredictionLabel,
+  getAllCachedCadences,
+} from '../services/readerEnhancements';
 import {getDisplayTitle} from '../services/sourceRegistry';
 import type {ReleaseNotification, Series} from '../types/reader';
 
@@ -50,9 +55,32 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease, onOpenSo
 
   const [checking, setChecking] = useState(false);
   const [updatingExts, setUpdatingExts] = useState(false);
+  const [shelfFilter, setShelfFilter] = useState<'all' | 'reading' | 'favorites'>('all');
 
   const unreadCount = useMemo(() => updates.filter((u) => !u.seen).length, [updates]);
   const trackedTitles = useMemo(() => Object.values(library), [library]);
+
+  const filteredUpdates = useMemo(() => {
+    if (shelfFilter === 'all') return updates;
+    return updates.filter((u) => {
+      const lib = library[u.seriesId];
+      if (!lib) return false;
+      if (shelfFilter === 'favorites') return lib.isFavorite;
+      return lib.shelf === 'reading';
+    });
+  }, [updates, shelfFilter, library]);
+
+  const upcomingSchedule = useMemo(() => {
+    const cadences = getAllCachedCadences();
+    return trackedTitles
+      .filter((item) => item.shelf !== 'completed' && cadences[item.seriesId])
+      .map((item) => ({
+        item,
+        prediction: cadences[item.seriesId],
+      }))
+      .sort((a, b) => a.prediction.predictedNextAt - b.prediction.predictedNextAt)
+      .slice(0, 6);
+  }, [trackedTitles]);
 
   const handleCheck = async () => {
     setChecking(true);
@@ -195,17 +223,79 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease, onOpenSo
         </div>
       </section>
 
+      {/* Upcoming Predicted Releases Schedule (Mihon v0.21 smart cadence) */}
+      {upcomingSchedule.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between border-b border-white/8 pb-2.5">
+            <h3 className="text-sm font-semibold text-[#F5F7FA] flex items-center gap-2">
+              <CalendarClock className="h-4 w-4 text-[#D4D4D8]" />
+              <span>Upcoming Release Schedule</span>
+            </h3>
+            <span className="font-mono text-[11px] text-[#71717A]">Predicted from cadence</span>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {upcomingSchedule.map(({item, prediction}) => (
+              <div
+                key={item.seriesId}
+                className="liquid-glass-subtle flex items-center gap-3 rounded-2xl px-3.5 py-3"
+              >
+                <CoverImage
+                  src={item.coverUrl}
+                  alt={getDisplayTitle(item, settings.preferEnglishTitles)}
+                  className="h-12 w-9 shrink-0 rounded-lg border border-white/10"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-[#F4F4F5]">
+                    {getDisplayTitle(item, settings.preferEnglishTitles)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#D4D4D8]">
+                    {formatReleasePredictionLabel(prediction)}
+                  </p>
+                  <p className="font-mono text-[10px] text-[#71717A] tabular-nums">
+                    Last Ch. {prediction.lastChapterNumber} · ~{prediction.medianIntervalDays}d cycle
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Recent Releases Feed */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between border-b border-white/8 pb-2.5">
-          <h3 className="text-sm font-semibold text-[#F5F7FA]">
-            Recent Releases{' '}
-            {unreadCount > 0 && (
-              <span className="ml-1 font-mono text-xs text-[#D4D4D8] tabular-nums">
-                ({unreadCount} new)
-              </span>
-            )}
-          </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 pb-2.5">
+          <div className="flex items-center gap-3">
+            <h3 className="text-sm font-semibold text-[#F5F7FA]">
+              Recent Releases{' '}
+              {unreadCount > 0 && (
+                <span className="ml-1 font-mono text-xs text-[#D4D4D8] tabular-nums">
+                  ({unreadCount} new)
+                </span>
+              )}
+            </h3>
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  ['all', 'All'],
+                  ['reading', 'Reading'],
+                  ['favorites', 'Favorites'],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setShelfFilter(val)}
+                  className={`min-h-[28px] rounded-lg px-2.5 text-[11px] font-medium transition-colors ${
+                    shelfFilter === val
+                      ? 'bg-white text-black'
+                      : 'bg-white/[0.04] text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {unreadCount > 0 && (
             <button
@@ -219,15 +309,17 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease, onOpenSo
           )}
         </div>
 
-        {updates.length === 0 ? (
+        {filteredUpdates.length === 0 ? (
           <div className="liquid-glass rounded-3xl p-10 text-center">
             <p className="text-sm text-[#94A3B8]">
-              No chapter releases logged yet. Tap Check for Updates to scan your library sources.
+              {updates.length === 0
+                ? 'No chapter releases logged yet. Tap Check for Updates to scan your library sources.'
+                : 'No releases match this shelf filter.'}
             </p>
           </div>
         ) : (
           <div className="liquid-glass divide-y divide-white/8 rounded-3xl px-4 sm:px-5">
-            {updates.map((rel) => (
+            {filteredUpdates.map((rel) => (
               <div
                 key={rel.id}
                 className="liquid-hover-group flex min-h-[76px] items-center justify-between gap-4 py-3.5"

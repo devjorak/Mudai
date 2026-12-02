@@ -1,8 +1,9 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {AnimatePresence, motion} from 'motion/react';
 import {
   ChevronDown,
   Compass,
+  FileArchive,
   FolderOpen,
   HardDrive,
   Play,
@@ -56,6 +57,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
     settings,
     removeDownloadedChapter,
     clearOfflineDownloads,
+    importComicArchive,
     notify,
   } = useApp();
   const isOnline = useOnlineStatus();
@@ -64,6 +66,8 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
   const [confirmClear, setConfirmClear] = useState(false);
   const [localPacks, setLocalPacks] = useState<LocalPackRecord[]>([]);
   const [packCoverUrls, setPackCoverUrls] = useState<Record<string, string>>({});
+  const [importingArchive, setImportingArchive] = useState(false);
+  const archiveInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -152,6 +156,32 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
     notify('Removed local pack.');
   };
 
+  const handleArchiveSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    setImportingArchive(true);
+    try {
+      for (const file of files) {
+        try {
+          const {pack} = await importComicArchive(file);
+          setLocalPacks((prev) => [pack, ...prev]);
+          if (pack.blobs[0]) {
+            const url = URL.createObjectURL(pack.blobs[0]);
+            setPackCoverUrls((prev) => ({...prev, [pack.id]: url}));
+          }
+        } catch (err) {
+          notify(
+            err instanceof Error ? `${file.name}: ${err.message}` : `Failed to import ${file.name}.`,
+            'error',
+          );
+        }
+      }
+    } finally {
+      setImportingArchive(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Offline Storage & Connection Summary */}
@@ -191,6 +221,24 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
                 </p>
               </div>
             </div>
+
+            <input
+              ref={archiveInputRef}
+              type="file"
+              accept=".cbz,.zip,application/zip,application/x-cbz"
+              multiple
+              onChange={(e) => void handleArchiveSelected(e)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={importingArchive}
+              onClick={() => archiveInputRef.current?.click()}
+              className="liquid-glass-subtle inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#F4F4F5] hover:bg-white/12 disabled:opacity-50 transition-colors whitespace-nowrap"
+            >
+              <FileArchive className="h-3.5 w-3.5 text-[#E4E4E7]" />
+              <span>{importingArchive ? 'Importing...' : 'Import .CBZ / .ZIP'}</span>
+            </button>
 
             {offlineList.length > 0 && (
               confirmClear ? (

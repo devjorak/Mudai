@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.0.1",
-  "webBuildId": "2026.12.01.1",
-  "nativeVersionCode": 2,
+  "appVersion": "1.3.0",
+  "webBuildId": "2026.12.01.3",
+  "nativeVersionCode": 5,
   "updateType": "release",
-  "releaseTitle": "Mudai v1.0.1 — Standalone PWA & Android Ready",
+  "releaseTitle": "Mudai v1.3.0 — Mihon+ Pro Reader Release",
   "publishedAt": "2026-12-01",
-  "releaseNotes": "Full standalone PWA build for GitHub Pages and bundled offline-first Android Studio project with live sources and native image proxying.",
+  "releaseNotes": "Full Mihon-grade reader suite plus Mudai exclusives: Dual-Page Spreads, OLED Color Filters, 1-Tap Source Migration, Cross-Source Failover, Pinned Panel Moments, Local CBZ Import, 3x Parallel Downloads, Incognito Mode, Power Search, and JSON Merge Backups.",
   "changes": [
-    "Removed all in-app GitHub links for a clean, standalone app experience",
-    "Added direct and native Android source transport so all catalogs, chapters, and pages work on GitHub Pages and inside the APK",
-    "Bundled web build directly into Android Studio assets for instant offline startup with zero URL errors",
-    "Hardened PWA manifest, service worker caching, and GitHub Pages SPA routing"
+    "Dual-Page Spreads, OLED Color Filters, Contrast, Ambient Panel Glow, and live Chapter Reading ETA",
+    "1-Tap Source Migration, Cross-Source Failover, Release Cadence Predictions, and Pinned Panel Moments",
+    "3x Parallel Downloads, Local .CBZ/.ZIP Archive Import with ComicInfo.xml, and 24h Chapter Page Cache",
+    "Incognito Mode, Power Library Search, Bulk Multi-Select, Personal Series Notes, and JSON Merge Backups"
   ],
   "forceReload": false
 }
