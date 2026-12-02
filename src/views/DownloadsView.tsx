@@ -237,7 +237,9 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
               className="liquid-glass-subtle inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#F4F4F5] hover:bg-white/12 disabled:opacity-50 transition-colors whitespace-nowrap"
             >
               <FileArchive className="h-3.5 w-3.5 text-[#E4E4E7]" />
-              <span>{importingArchive ? 'Importing...' : 'Import .CBZ / .ZIP'}</span>
+              <span className="liquid-btn-glow">
+                {importingArchive ? 'Importing...' : 'Import .CBZ / .ZIP'}
+              </span>
             </button>
 
             {offlineList.length > 0 && (

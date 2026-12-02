@@ -509,7 +509,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
                 className="liquid-glass-accent inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>{isInstallable ? 'Install App' : 'iOS / Android Guide'}</span>
+                <span className="liquid-btn-glow">
+                  {isInstallable ? 'Install App' : 'iOS / Android Guide'}
+                </span>
               </button>
             )}
             <button
@@ -519,7 +521,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
               className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
-              <span>{needRefresh ? 'Apply Update' : checkingUpdate ? 'Checking...' : 'Check Updates'}</span>
+              <span className="liquid-btn-glow">
+                {needRefresh ? 'Apply Update' : checkingUpdate ? 'Checking...' : 'Check Updates'}
+              </span>
             </button>
           </div>
         </div>
@@ -551,7 +555,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
               onClick={onOpenDownloads}
               className="liquid-glass-subtle min-h-[40px] rounded-xl px-3.5 text-xs font-semibold text-[#E4E4E7] hover:bg-white/[0.08]"
             >
-              Manage Downloads
+              <span className="liquid-btn-glow">Manage Downloads</span>
             </button>
             {offlineList.length > 0 &&
               (confirmClearOffline ? (
@@ -572,7 +576,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
                   className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#D4D4D8] hover:text-white"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  <span>Clear</span>
+                  <span className="liquid-btn-glow">Clear</span>
                 </button>
               ))}
           </div>
@@ -600,7 +604,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
               className="liquid-glass-accent inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>Export JSON</span>
+              <span className="liquid-btn-glow">Export JSON</span>
             </button>
             <button
               type="button"
@@ -608,7 +612,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
               className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] whitespace-nowrap"
             >
               <Upload className="h-3.5 w-3.5" />
-              <span>Merge Restore</span>
+              <span className="liquid-btn-glow">Merge Restore</span>
             </button>
             <button
               type="button"
@@ -616,7 +620,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
               className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#D4D4D8] hover:text-white whitespace-nowrap"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>CSV</span>
+              <span className="liquid-btn-glow">CSV</span>
             </button>
           </div>
         </div>

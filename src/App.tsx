@@ -390,9 +390,13 @@ const ReaderShell: React.FC = () => {
     if (!finePointer.matches || reducedMotion.matches) return;
 
     let activeEl: HTMLElement | null = null;
+    let activeBtn: HTMLElement | null = null;
     let rafId = 0;
     let lastX = 0;
     let lastY = 0;
+
+    const BTN_SELECTOR =
+      '.liquid-glass-accent, button.liquid-glass-subtle, a.liquid-glass-subtle, [role="button"].liquid-glass-subtle, .liquid-cookie-btn, .liquid-hud-btn, .liquid-nav-btn';
 
     const clearEl = (el: HTMLElement | null) => {
       if (!el) return;
@@ -403,6 +407,16 @@ const ReaderShell: React.FC = () => {
       el.style.setProperty('--ty', '0px');
       el.style.setProperty('--sx', '0px');
       el.style.setProperty('--sy', '0px');
+      el.style.removeProperty('--ga');
+    };
+
+    const clearBtn = (el: HTMLElement | null) => {
+      if (!el) return;
+      el.style.setProperty('--g-active', '0');
+      el.style.setProperty('--bx', '0px');
+      el.style.setProperty('--by', '0px');
+      el.style.setProperty('--brx', '0deg');
+      el.style.setProperty('--bry', '0deg');
       el.style.removeProperty('--ga');
     };
 
@@ -417,37 +431,62 @@ const ReaderShell: React.FC = () => {
         backdrop.style.transform = `translate3d(${(-vx * 22).toFixed(1)}px, ${(-vy * 18).toFixed(1)}px, 0)`;
       }
 
-      if (!activeEl) return;
-      const rect = activeEl.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const px = Math.min(rect.width, Math.max(0, lastX - rect.left));
-      const py = Math.min(rect.height, Math.max(0, lastY - rect.top));
-      const nx = px / rect.width - 0.5;
-      const ny = py / rect.height - 0.5;
-      const angle = Math.round((Math.atan2(ny, nx) * 180) / Math.PI + 90);
+      if (activeEl) {
+        const rect = activeEl.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const px = Math.min(rect.width, Math.max(0, lastX - rect.left));
+          const py = Math.min(rect.height, Math.max(0, lastY - rect.top));
+          const nx = px / rect.width - 0.5;
+          const ny = py / rect.height - 0.5;
+          const angle = Math.round((Math.atan2(ny, nx) * 180) / Math.PI + 90);
 
-      activeEl.style.setProperty('--gx', `${Math.round(px)}px`);
-      activeEl.style.setProperty('--gy', `${Math.round(py)}px`);
-      activeEl.style.setProperty('--g-active', '1');
-      activeEl.style.setProperty('--ga', `${angle}deg`);
+          activeEl.style.setProperty('--gx', `${Math.round(px)}px`);
+          activeEl.style.setProperty('--gy', `${Math.round(py)}px`);
+          activeEl.style.setProperty('--g-active', '1');
+          activeEl.style.setProperty('--ga', `${angle}deg`);
 
-      const isStrong3D =
-        activeEl.classList.contains('liquid-glass-interactive') ||
-        activeEl.classList.contains('liquid-cookie-card');
-      const isFlatSearch = activeEl.classList.contains('liquid-search-bar');
+          const isStrong3D =
+            activeEl.classList.contains('liquid-glass-interactive') ||
+            activeEl.classList.contains('liquid-cookie-card');
+          const isFlatSearch = activeEl.classList.contains('liquid-search-bar');
 
-      if (isStrong3D) {
-        activeEl.style.setProperty('--rx', `${(-ny * 7.5).toFixed(2)}deg`);
-        activeEl.style.setProperty('--ry', `${(nx * 7.5).toFixed(2)}deg`);
-        activeEl.style.setProperty('--tx', `${(nx * 4).toFixed(2)}px`);
-        activeEl.style.setProperty('--ty', `${(ny * 4).toFixed(2)}px`);
-        activeEl.style.setProperty('--sx', `${(-nx * 18).toFixed(1)}px`);
-        activeEl.style.setProperty('--sy', `${(-ny * 14).toFixed(1)}px`);
-      } else if (!isFlatSearch) {
-        activeEl.style.setProperty('--rx', `${(-ny * 2.2).toFixed(2)}deg`);
-        activeEl.style.setProperty('--ry', `${(nx * 2.2).toFixed(2)}deg`);
-        activeEl.style.setProperty('--sx', `${(-nx * 10).toFixed(1)}px`);
-        activeEl.style.setProperty('--sy', `${(-ny * 8).toFixed(1)}px`);
+          if (isStrong3D) {
+            activeEl.style.setProperty('--rx', `${(-ny * 7.5).toFixed(2)}deg`);
+            activeEl.style.setProperty('--ry', `${(nx * 7.5).toFixed(2)}deg`);
+            activeEl.style.setProperty('--tx', `${(nx * 4).toFixed(2)}px`);
+            activeEl.style.setProperty('--ty', `${(ny * 4).toFixed(2)}px`);
+            activeEl.style.setProperty('--sx', `${(-nx * 18).toFixed(1)}px`);
+            activeEl.style.setProperty('--sy', `${(-ny * 14).toFixed(1)}px`);
+          } else if (!isFlatSearch) {
+            activeEl.style.setProperty('--rx', `${(-ny * 2.2).toFixed(2)}deg`);
+            activeEl.style.setProperty('--ry', `${(nx * 2.2).toFixed(2)}deg`);
+            activeEl.style.setProperty('--sx', `${(-nx * 10).toFixed(1)}px`);
+            activeEl.style.setProperty('--sy', `${(-ny * 8).toFixed(1)}px`);
+          }
+        }
+      }
+
+      if (activeBtn && activeBtn !== activeEl) {
+        const rect = activeBtn.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const px = Math.min(rect.width, Math.max(0, lastX - rect.left));
+          const py = Math.min(rect.height, Math.max(0, lastY - rect.top));
+          const nx = px / rect.width - 0.5;
+          const ny = py / rect.height - 0.5;
+          const angle = Math.round((Math.atan2(ny, nx) * 180) / Math.PI + 90);
+
+          activeBtn.style.setProperty('--gx', `${Math.round(px)}px`);
+          activeBtn.style.setProperty('--gy', `${Math.round(py)}px`);
+          activeBtn.style.setProperty('--g-active', '1');
+          activeBtn.style.setProperty('--ga', `${angle}deg`);
+
+          if (!activeBtn.classList.contains('liquid-nav-btn')) {
+            activeBtn.style.setProperty('--bx', `${(nx * 3.2).toFixed(2)}px`);
+            activeBtn.style.setProperty('--by', `${(ny * 2.4).toFixed(2)}px`);
+            activeBtn.style.setProperty('--brx', `${(-ny * 5.2).toFixed(2)}deg`);
+            activeBtn.style.setProperty('--bry', `${(nx * 5.2).toFixed(2)}deg`);
+          }
+        }
       }
     };
 
@@ -456,9 +495,15 @@ const ReaderShell: React.FC = () => {
       const glass = target?.closest(
         '.liquid-search-bar, .liquid-glass-interactive, .liquid-cookie-card, .liquid-glass',
       ) as HTMLElement | null;
+      const btn = target?.closest(BTN_SELECTOR) as HTMLElement | null;
+
       if (glass !== activeEl) {
         clearEl(activeEl);
         activeEl = glass;
+      }
+      if (btn !== activeBtn) {
+        clearBtn(activeBtn);
+        activeBtn = btn;
       }
       lastX = e.clientX;
       lastY = e.clientY;
@@ -467,13 +512,15 @@ const ReaderShell: React.FC = () => {
       }
     };
 
-    let lastHoveredGroup: HTMLElement | null = null;
+    let lastHoveredTarget: HTMLElement | null = null;
     const onPointerOver = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
-      const group = target?.closest('.liquid-hover-group') as HTMLElement | null;
-      if (group !== lastHoveredGroup) {
-        lastHoveredGroup = group;
-        if (group) {
+      const interactive = target?.closest(
+        `.liquid-hover-group, ${BTN_SELECTOR}`,
+      ) as HTMLElement | null;
+      if (interactive !== lastHoveredTarget) {
+        lastHoveredTarget = interactive;
+        if (interactive && !(interactive as HTMLButtonElement).disabled) {
           triggerFeedback('hover');
         }
       }
@@ -481,8 +528,10 @@ const ReaderShell: React.FC = () => {
 
     const onPointerLeaveWindow = () => {
       clearEl(activeEl);
+      clearBtn(activeBtn);
       activeEl = null;
-      lastHoveredGroup = null;
+      activeBtn = null;
+      lastHoveredTarget = null;
       const backdrop = document.querySelector('.liquid-prism-backdrop') as HTMLElement | null;
       if (backdrop) {
         backdrop.style.transform = 'translate3d(0, 0, 0)';
@@ -743,11 +792,10 @@ const ReaderShell: React.FC = () => {
                 <React.Fragment key={item.id}>
                   <motion.button
                     type="button"
-                    whileHover={{scale: 1.01}}
                     whileTap={{scale: 0.97}}
                     transition={SPRING_ICON}
                     onClick={() => handleSelectTab(item.id)}
-                    className={`group relative flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                    className={`liquid-nav-btn group relative flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition-colors whitespace-nowrap ${
                       active && !chatOpen
                         ? 'text-white'
                         : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
@@ -771,17 +819,17 @@ const ReaderShell: React.FC = () => {
                           className={`h-[18px] w-[18px] shrink-0 transition-colors ${
                             active && !chatOpen
                               ? 'liquid-nav-icon-glow text-white'
-                              : 'text-[#A1A1AA] group-hover:text-[#F4F4F5]'
+                              : 'text-[#A1A1AA] group-hover:text-white'
                           }`}
                           strokeWidth={active && !chatOpen ? 2.2 : 1.8}
                         />
                       </motion.span>
                       <span
-                        className={
+                        className={`liquid-hover-glow ${
                           active && !chatOpen
                             ? 'font-semibold tracking-[-0.01em] drop-shadow-[0_0_12px_rgba(255,255,255,0.48)]'
                             : ''
-                        }
+                        }`}
                       >
                         {item.label}
                       </span>
@@ -801,14 +849,13 @@ const ReaderShell: React.FC = () => {
                   {item.id === 'stats' && (
                     <motion.button
                       type="button"
-                      whileHover={{scale: 1.01}}
                       whileTap={{scale: 0.97}}
                       transition={SPRING_ICON}
                       onClick={() => {
                         triggerFeedback('nav');
                         setChatOpen(true);
                       }}
-                      className={`group relative flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                      className={`liquid-nav-btn group relative flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition-colors whitespace-nowrap ${
                         chatOpen ? 'text-white' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                       }`}
                     >
@@ -830,17 +877,17 @@ const ReaderShell: React.FC = () => {
                             className={`h-[18px] w-[18px] shrink-0 transition-colors ${
                               chatOpen
                                 ? 'liquid-nav-icon-glow text-white'
-                                : 'text-[#A1A1AA] group-hover:text-[#F4F4F5]'
+                                : 'text-[#A1A1AA] group-hover:text-white'
                             }`}
                             strokeWidth={chatOpen ? 2.2 : 1.8}
                           />
                         </motion.span>
                         <span
-                          className={
+                          className={`liquid-hover-glow ${
                             chatOpen
                               ? 'font-semibold tracking-[-0.01em] drop-shadow-[0_0_12px_rgba(255,255,255,0.48)]'
                               : ''
-                          }
+                          }`}
                         >
                           Reader Chat
                         </span>
@@ -858,13 +905,12 @@ const ReaderShell: React.FC = () => {
             <div className="pt-3 mt-3 border-t border-white/10 space-y-1">
               <motion.button
                 type="button"
-                whileHover={{scale: 1.01}}
                 whileTap={{scale: 0.97}}
                 transition={SPRING_ICON}
                 onClick={() => openShop('buy')}
-                className="relative flex min-h-[42px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-semibold transition-colors whitespace-nowrap"
+                className="liquid-nav-btn relative flex min-h-[42px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-semibold transition-colors whitespace-nowrap"
               >
-                <span className="flex items-center gap-3">
+                <span className="relative z-10 flex items-center gap-3">
                   <Cookie
                     className="h-[18px] w-[18px] shrink-0 text-amber-400 liquid-icon-glow-gold"
                     strokeWidth={1.9}
@@ -891,15 +937,15 @@ const ReaderShell: React.FC = () => {
                   handleSelectTab('stats');
                 }
               }}
-              className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-white/[0.06] transition-colors"
+              className="liquid-nav-btn flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors"
             >
               {user ? (
-                <Cloud className="h-4 w-4 shrink-0 text-[#E4E4E7]" />
+                <Cloud className="relative z-10 h-4 w-4 shrink-0 text-[#E4E4E7]" />
               ) : (
-                <CloudOff className="h-4 w-4 shrink-0 text-[#71717A]" />
+                <CloudOff className="relative z-10 h-4 w-4 shrink-0 text-[#71717A]" />
               )}
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-[#F5F7FA]">
+              <div className="relative z-10 min-w-0">
+                <p className="liquid-hover-glow truncate text-xs font-semibold text-[#F5F7FA]">
                   {profile.displayName || user?.displayName || 'Sign In / Guest'}
                 </p>
                 <p

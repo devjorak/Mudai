@@ -96,7 +96,7 @@ export function LiquidSegmentedControl<T extends string>({
               }`}
             >
               {opt.icon}
-              <span>{opt.label}</span>
+              <span className="liquid-btn-glow">{opt.label}</span>
               {typeof opt.count === 'number' && opt.count > 0 && (
                 <span
                   className={`font-mono text-[11px] tabular-nums transition-colors ${

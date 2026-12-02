@@ -1,6 +1,6 @@
-/* Mudai Service Worker — Version 1.3.0 (PWA, Vercel & GitHub Pages Ready) */
-const CORE_CACHE = 'mudai-core-v1.3.0';
-const RUNTIME_CACHE = 'mudai-runtime-v1.3.0';
+/* Mudai Service Worker — Version 1.3.1 (PWA, Vercel & GitHub Pages Ready) */
+const CORE_CACHE = 'mudai-core-v1.3.1';
+const RUNTIME_CACHE = 'mudai-runtime-v1.3.1';
 
 function isDevPreviewHost() {
   const host = (self.location && self.location.hostname) || '';

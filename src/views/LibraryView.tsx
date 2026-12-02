@@ -287,7 +287,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     className="liquid-glass-accent inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-white whitespace-nowrap"
                   >
                     <Play className="h-4 w-4 fill-current" />
-                    <span>
+                    <span className="liquid-btn-glow">
                       {continueItem.lastChapterNumber
                         ? `Resume Ch. ${continueItem.lastChapterNumber}`
                         : 'Start Reading'}
@@ -298,7 +298,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     onClick={() => onSelectSeries(libraryItemToSeries(continueItem))}
                     className="liquid-glass-subtle inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-[#F5F7FA] hover:text-white transition-colors whitespace-nowrap"
                   >
-                    Chapters &amp; Info
+                    <span className="liquid-btn-glow">Chapters &amp; Info</span>
                   </button>
                 </div>
               </div>
@@ -335,7 +335,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       active ? 'liquid-segment-label-active' : ''
                     }`}
                   >
-                    {tab.label}
+                    <span className="liquid-btn-glow">{tab.label}</span>
                     <span
                       className={`ml-1.5 font-mono tabular-nums ${
                         active ? 'text-white/85' : 'text-[#71717A]'
@@ -419,9 +419,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   onClick={handlePickRandom}
                   title="Pick a random title from your library"
                   aria-label="Pick a random title"
-                  className="liquid-search-bar inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-2xl px-3 text-xs font-medium text-[#CBD5E1] hover:text-white shrink-0"
+                  className="liquid-search-bar liquid-hover-group inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-2xl px-3 text-xs font-medium text-[#CBD5E1] hover:text-white shrink-0"
                 >
-                  <Shuffle className="h-4 w-4" />
+                  <Shuffle className="liquid-search-icon h-4 w-4" />
                 </button>
                 <button
                   type="button"
@@ -431,11 +431,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   }}
                   title="Bulk select titles"
                   aria-label="Toggle multi-select mode"
-                  className={`liquid-search-bar inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-2xl px-3 text-xs font-medium transition-colors shrink-0 ${
+                  className={`liquid-search-bar liquid-hover-group inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-2xl px-3 text-xs font-medium transition-colors shrink-0 ${
                     selectMode ? 'text-white ring-1 ring-white/30' : 'text-[#CBD5E1] hover:text-white'
                   }`}
                 >
-                  <CheckSquare className="h-4 w-4" />
+                  <CheckSquare className="liquid-search-icon h-4 w-4" />
                 </button>
               </>
             )}

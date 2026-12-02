@@ -564,7 +564,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                   className="liquid-glass-accent inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-white disabled:opacity-40 whitespace-nowrap"
                 >
                   <Play className="h-4 w-4 fill-current" />
-                  <span>
+                  <span className="liquid-btn-glow">
                     {libEntry?.lastChapterNumber
                       ? `Continue Ch. ${libEntry.lastChapterNumber}`
                       : resumeChapter
@@ -584,10 +584,10 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                           totalChapters: visibleChaptersByScanlator.length,
                         })
                   }
-                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors whitespace-nowrap ${
+                  className={`liquid-glass-subtle inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-medium transition-colors whitespace-nowrap ${
                     inLibrary
-                      ? 'border-white/25 bg-white/14 text-white'
-                      : 'border-white/12 bg-white/[0.04] text-[#F4F4F5] hover:bg-white/[0.09]'
+                      ? 'border-white/30 text-white'
+                      : 'text-[#F4F4F5]'
                   }`}
                 >
                   {inLibrary ? (
@@ -595,17 +595,19 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                   ) : (
                     <Bookmark className="h-4 w-4" />
                   )}
-                  <span>{inLibrary ? 'In Library' : 'Add to Library'}</span>
+                  <span className="liquid-btn-glow">
+                    {inLibrary ? 'In Library' : 'Add to Library'}
+                  </span>
                 </motion.button>
 
                 <button
                   type="button"
                   onClick={() => void toggleFavorite(series)}
                   aria-label="Toggle favorite"
-                  className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border transition-colors ${
+                  className={`liquid-glass-subtle flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition-colors ${
                     libEntry?.isFavorite
-                      ? 'border-white/30 bg-white/16 text-white'
-                      : 'border-white/12 bg-white/[0.04] text-[#A1A1AA] hover:text-white'
+                      ? 'border-white/35 text-white'
+                      : 'text-[#A1A1AA] hover:text-white'
                   }`}
                 >
                   <Heart className={`h-4 w-4 ${libEntry?.isFavorite ? 'fill-current' : ''}`} />
@@ -615,10 +617,10 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                   type="button"
                   onClick={() => void toggleSeriesAlerts(series)}
                   aria-label="Toggle new chapter release alerts"
-                  className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border transition-colors ${
+                  className={`liquid-glass-subtle flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition-colors ${
                     libEntry?.notificationsEnabled
-                      ? 'border-white/25 bg-white/14 text-white'
-                      : 'border-white/12 bg-white/[0.04] text-[#A1A1AA] hover:text-white'
+                      ? 'border-white/30 text-white'
+                      : 'text-[#A1A1AA] hover:text-white'
                   }`}
                 >
                   {libEntry?.notificationsEnabled ? (
@@ -633,14 +635,14 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                   onClick={() => setNotesOpen((v) => !v)}
                   aria-label="Personal series notes"
                   title="Personal series notes"
-                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
+                  className={`liquid-glass-subtle inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium transition-colors ${
                     notesOpen || seriesNote.trim()
-                      ? 'border-white/25 bg-white/14 text-white'
-                      : 'border-white/12 bg-white/[0.04] text-[#A1A1AA] hover:text-white'
+                      ? 'border-white/30 text-white'
+                      : 'text-[#A1A1AA] hover:text-white'
                   }`}
                 >
                   <FileText className="h-4 w-4" />
-                  <span className="hidden sm:inline">Notes</span>
+                  <span className="liquid-btn-glow hidden sm:inline">Notes</span>
                 </button>
 
                 {series.sourceId !== 'local' && (
@@ -649,14 +651,14 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                     onClick={() => void handleOpenSourceMigration()}
                     aria-label="Migrate to another source"
                     title="Migrate title to another source"
-                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
+                    className={`liquid-glass-subtle inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium transition-colors ${
                       migrateOpen
-                        ? 'border-white/25 bg-white/14 text-white'
-                        : 'border-white/12 bg-white/[0.04] text-[#A1A1AA] hover:text-white'
+                        ? 'border-white/30 text-white'
+                        : 'text-[#A1A1AA] hover:text-white'
                     }`}
                   >
                     <Repeat className="h-4 w-4" />
-                    <span className="hidden sm:inline">Migrate</span>
+                    <span className="liquid-btn-glow hidden sm:inline">Migrate</span>
                   </button>
                 )}
               </div>
@@ -672,11 +674,11 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                         onClick={() => void setSeriesShelf(series, s.value)}
                         className={`min-h-[36px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap ${
                           libEntry?.shelf === s.value
-                            ? 'bg-white text-black'
-                            : 'bg-white/[0.05] text-[#94A3B8] hover:text-white'
+                            ? 'liquid-glass-accent text-white font-semibold'
+                            : 'liquid-glass-subtle text-[#A1A1AA] hover:text-white'
                         }`}
                       >
-                        {s.label}
+                        <span className="liquid-btn-glow">{s.label}</span>
                       </button>
                     ))}
                   </div>
