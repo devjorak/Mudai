@@ -192,10 +192,10 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease, onOpenSo
             <h2 className="text-lg font-semibold text-[#F5F7FA]">Chapter Release Alerts</h2>
             <p className="mt-1 text-sm text-[#94A3B8]">
               {notificationPermission === 'granted'
-                ? 'Browser push notifications are active for your subscribed library titles.'
+                ? 'Release notifications are active for your followed library titles.'
                 : notificationPermission === 'denied'
-                  ? 'Push notifications are currently blocked in your browser permissions.'
-                  : 'Enable push notifications to get alerted the moment subscribed titles release a new chapter.'}
+                  ? 'Notifications are currently disabled in app settings.'
+                  : 'Enable notifications to get alerted when followed titles release a new chapter.'}
             </p>
           </div>
 
@@ -207,7 +207,9 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease, onOpenSo
                 className="liquid-glass-accent inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
               >
                 <BellRing className="h-4 w-4" />
-                <span>Enable Push Alerts</span>
+                <span>
+                  {notificationPermission === 'denied' ? 'Open App Settings' : 'Enable Alerts'}
+                </span>
               </button>
             )}
 

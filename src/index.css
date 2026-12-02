@@ -2191,56 +2191,128 @@ html.mudai-android body {
   }
 }
 
-/* Also apply the same smooth GPU profile whenever running inside Android WebView regardless of pointer type */
-html.mudai-android .liquid-prism-orb {
+/* ============================================================================
+   NATIVE ANDROID STANDALONE THEME (Mihon / Material 3 OLED Dark, Zero Lag)
+   Completely eliminates backdrop-filter readbacks, metallic bevel glare, and
+   long animation timers so the standalone APK looks sharp and runs at 60-120fps.
+   ============================================================================ */
+html.mudai-android,
+html.mudai-android body,
+html.mudai-android .liquid-ambient-canvas {
+  background: #000000 !important;
+  background-image: none !important;
+}
+
+html.mudai-android .liquid-prism-backdrop,
+html.mudai-android .liquid-prism-orb,
+html.mudai-android .liquid-click-bloom,
+html.mudai-android .liquid-nav-glow-burst {
   display: none !important;
 }
 
-html.mudai-android .liquid-prism-backdrop {
-  background:
-    radial-gradient(ellipse 85% 42% at 50% -6%, rgba(255, 255, 255, 0.055) 0%, transparent 66%),
-    radial-gradient(ellipse 60% 34% at 15% 18%, rgba(212, 212, 216, 0.032) 0%, transparent 65%);
-  transform: none !important;
-}
-
-html.mudai-android .liquid-glass,
-html.mudai-android .liquid-glass-interactive,
-html.mudai-android .liquid-glass-subtle,
-html.mudai-android .liquid-glass-accent,
-html.mudai-android .liquid-search-bar,
-html.mudai-android .liquid-cookie-card {
+html.mudai-android *,
+html.mudai-android *::before,
+html.mudai-android *::after {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  transform-style: flat !important;
-  transform: none !important;
+  text-shadow: none !important;
 }
 
 html.mudai-android .liquid-glass,
 html.mudai-android .liquid-glass-interactive {
-  background: linear-gradient(180deg, rgba(22, 23, 28, 0.95) 0%, rgba(13, 14, 18, 0.97) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 8px 20px -10px rgba(0, 0, 0, 0.82);
-}
-
-html.mudai-android .liquid-glass-subtle,
-html.mudai-android .liquid-search-bar {
-  background: rgba(24, 25, 31, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
-}
-
-html.mudai-android .liquid-glass-bar {
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  background: rgba(8, 9, 12, 0.90);
+  background: #101116 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  transform-style: flat !important;
 }
 
 html.mudai-android .liquid-glass-modal {
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  background: rgba(14, 15, 20, 0.97);
+  background: #12141B !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.88) !important;
+}
+
+html.mudai-android .liquid-glass-bar {
+  background: #08090D !important;
+  background-image: none !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+}
+
+html.mudai-android .liquid-glass-subtle,
+html.mudai-android .liquid-search-bar,
+html.mudai-android .liquid-hud-btn {
+  background: #15171F !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html.mudai-android .liquid-glass-accent,
+html.mudai-android .liquid-glass-lens {
+  background: #272B36 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html.mudai-android .liquid-segment-track {
+  background: #111319 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+}
+
+html.mudai-android .liquid-segment-thumb {
+  background: #282C38 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  box-shadow: none !important;
+}
+
+html.mudai-android .liquid-switch-track {
+  background: #262934 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow: none !important;
+}
+
+html.mudai-android .liquid-switch-track[data-checked='true'] {
+  background: #E4E4E7 !important;
+  border-color: #E4E4E7 !important;
+}
+
+html.mudai-android .liquid-switch-thumb {
+  background: #9CA3AF !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+html.mudai-android .liquid-switch-track[data-checked='true'] .liquid-switch-thumb {
+  background: #09090B !important;
+}
+
+html.mudai-android .liquid-cookie-card {
+  background: #18130B !important;
+  background-image: none !important;
+  border: 1px solid rgba(251, 191, 36, 0.28) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html.mudai-android .liquid-cookie-btn {
+  background: #F59E0B !important;
+  background-image: none !important;
+  border: 1px solid #FBBF24 !important;
+  color: #140D05 !important;
+  box-shadow: none !important;
+  transform: none !important;
 }
 
 html.mudai-android .liquid-glass::before,
@@ -2254,13 +2326,34 @@ html.mudai-android .liquid-glass::after,
 html.mudai-android .liquid-glass-interactive::after,
 html.mudai-android .liquid-cookie-card::after,
 html.mudai-android .liquid-cookie-btn::after,
-html.mudai-android .liquid-click-bloom {
+html.mudai-android .liquid-segment-track::before,
+html.mudai-android .liquid-segment-thumb::before,
+html.mudai-android .liquid-prism-fill::after,
+html.mudai-android .liquid-prism-fill-vertical::after {
   display: none !important;
 }
 
 html.mudai-android .liquid-text-shimmer-silver,
-html.mudai-android .liquid-text-shimmer-silver-soft,
-html.mudai-android .liquid-text-shimmer-gold,
+html.mudai-android .liquid-text-shimmer-silver-soft {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: #F4F4F5 !important;
+  color: #F4F4F5 !important;
+  animation: none !important;
+  filter: none !important;
+}
+
+html.mudai-android .liquid-text-shimmer-gold {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: #FBBF24 !important;
+  color: #FBBF24 !important;
+  animation: none !important;
+  filter: none !important;
+}
+
 html.mudai-android .liquid-icon-glow-gold,
 html.mudai-android .liquid-nav-icon-glow,
 html.mudai-android .liquid-prism-fill,
@@ -2268,6 +2361,13 @@ html.mudai-android .liquid-prism-fill-vertical,
 html.mudai-android .streak-flame-animated {
   animation: none !important;
   filter: none !important;
+}
+
+html.mudai-android .liquid-prism-fill,
+html.mudai-android .liquid-prism-fill-vertical {
+  background-image: none !important;
+  background-color: #D4D4D8 !important;
+  box-shadow: none !important;
 }
 
 /* ============================================================================
@@ -2408,5 +2508,42 @@ html.mudai-simple-mode .liquid-prism-fill-vertical {
   background-image: none !important;
   background-color: #D4D4D8 !important;
   box-shadow: none !important;
+}
+
+html.mudai-simple-mode .liquid-segment-track {
+  background: #111319 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow: none !important;
+}
+
+html.mudai-simple-mode .liquid-segment-thumb {
+  background: #272B36 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: none !important;
+}
+
+html.mudai-simple-mode .liquid-switch-track {
+  background: #262934 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow: none !important;
+}
+
+html.mudai-simple-mode .liquid-switch-track[data-checked='true'] {
+  background: #E4E4E7 !important;
+  border-color: #E4E4E7 !important;
+}
+
+html.mudai-simple-mode .liquid-switch-thumb {
+  background: #9CA3AF !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+html.mudai-simple-mode .liquid-switch-track[data-checked='true'] .liquid-switch-thumb {
+  background: #09090B !important;
 }
 

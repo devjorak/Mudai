@@ -1,5 +1,6 @@
-import React from 'react';
+import React, {useMemo} from 'react';
 import {motion} from 'motion/react';
+import {isAndroidStandaloneWebView, useSimpleMode} from '../services/appearancePrefs';
 import {triggerFeedback} from '../services/feedbackService';
 
 export const LIQUID_SEGMENT_SPRING = {
@@ -48,6 +49,9 @@ export function LiquidSegmentedControl<T extends string>({
   className = '',
   gridClassName = 'grid-cols-2',
 }: LiquidSegmentedControlProps<T>) {
+  const [simpleMode] = useSimpleMode();
+  const isNativeFast = useMemo(() => isAndroidStandaloneWebView(), []) || simpleMode;
+
   const isPill = variant === 'pill';
   const trackRadius = isPill ? 'rounded-full' : 'rounded-2xl';
   const thumbRadius = isPill ? 'rounded-full' : 'rounded-[13px]';
@@ -70,33 +74,22 @@ export function LiquidSegmentedControl<T extends string>({
     >
       {options.map((opt) => {
         const active = opt.value === value;
-        return (
-          <motion.button
-            key={opt.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            whileTap={{scale: 0.96}}
-            onClick={() => {
-              if (opt.value !== value) {
-                triggerFeedback('tap');
-                onChange(opt.value);
-              }
-            }}
-            className={`relative inline-flex ${itemHeight} ${thumbRadius} items-center justify-center gap-1.5 text-xs font-medium tracking-[-0.01em] transition-colors duration-150 whitespace-nowrap select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/45 ${
-              active
-                ? 'font-semibold text-white'
-                : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-            }`}
-          >
-            {active && (
-              <motion.span
-                layoutId={layoutId}
-                transition={LIQUID_SEGMENT_SPRING}
-                aria-hidden="true"
-                className={`liquid-segment-thumb inset-0 ${thumbRadius}`}
-              />
-            )}
+        const inner = (
+          <>
+            {active &&
+              (isNativeFast ? (
+                <span
+                  aria-hidden="true"
+                  className={`liquid-segment-thumb inset-0 ${thumbRadius}`}
+                />
+              ) : (
+                <motion.span
+                  layoutId={layoutId}
+                  transition={LIQUID_SEGMENT_SPRING}
+                  aria-hidden="true"
+                  className={`liquid-segment-thumb inset-0 ${thumbRadius}`}
+                />
+              ))}
             <span
               className={`relative z-10 inline-flex items-center gap-1.5 ${
                 active ? 'liquid-segment-label-active' : ''
@@ -114,6 +107,49 @@ export function LiquidSegmentedControl<T extends string>({
                 </span>
               )}
             </span>
+          </>
+        );
+
+        const sharedClass = `relative inline-flex ${itemHeight} ${thumbRadius} items-center justify-center gap-1.5 text-xs font-medium tracking-[-0.01em] whitespace-nowrap select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/45 ${
+          active ? 'font-semibold text-white' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+        }`;
+
+        if (isNativeFast) {
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => {
+                if (opt.value !== value) {
+                  triggerFeedback('tap');
+                  onChange(opt.value);
+                }
+              }}
+              className={sharedClass}
+            >
+              {inner}
+            </button>
+          );
+        }
+
+        return (
+          <motion.button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            whileTap={{scale: 0.96}}
+            onClick={() => {
+              if (opt.value !== value) {
+                triggerFeedback('tap');
+                onChange(opt.value);
+              }
+            }}
+            className={`${sharedClass} transition-colors duration-150`}
+          >
+            {inner}
           </motion.button>
         );
       })}
@@ -128,6 +164,32 @@ interface LiquidSwitchProps {
 }
 
 export const LiquidSwitch: React.FC<LiquidSwitchProps> = ({checked, onChange, ariaLabel}) => {
+  const [simpleMode] = useSimpleMode();
+  const isNativeFast = useMemo(() => isAndroidStandaloneWebView(), []) || simpleMode;
+
+  if (isNativeFast) {
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={ariaLabel}
+        data-checked={checked ? 'true' : 'false'}
+        onClick={() => {
+          triggerFeedback('tap');
+          onChange(!checked);
+        }}
+        className="liquid-switch-track relative inline-flex h-[30px] w-[52px] shrink-0 items-center rounded-full p-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/45 cursor-pointer"
+      >
+        <span
+          className={`liquid-switch-thumb block h-[22px] w-[22px] rounded-full ${
+            checked ? 'ml-auto' : 'mr-auto'
+          }`}
+        />
+      </button>
+    );
+  }
+
   return (
     <motion.button
       type="button"

@@ -1,14 +1,20 @@
 package com.devjorak.mudai
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -25,6 +31,9 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
@@ -38,6 +47,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val LOCAL_HOST = "appassets.androidplatform.net"
         private const val MANGADEX_API_BASE = "https://api.mangadex.org"
+        private const val NOTIFICATION_CHANNEL_ID = "mudai_chapter_releases"
         private const val MAX_IMAGE_BYTES = 18 * 1024 * 1024
         private const val MAX_FETCH_BYTES = 6 * 1024 * 1024
         private const val MAX_REDIRECTS = 5
@@ -79,6 +89,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val status = if (granted) "granted" else "denied"
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('mudai-notification-permission', { detail: { status: '$status' } }));",
+                    null
+                )
+            }
+        }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -114,6 +135,7 @@ class MainActivity : AppCompatActivity() {
 
         configureWebView()
         setupBackNavigation()
+        createNotificationChannel()
         MudaiStartIoAdsManager.initialize(this)
 
         if (savedInstanceState != null) {
@@ -792,6 +814,50 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                NOTIFICATION_CHANNEL_ID,
+                "Chapter Releases",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Alerts when followed manga and manhwa release new chapters."
+            }
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.createNotificationChannel(channel)
+        }
+    }
+
+    private fun currentNotificationStatus(): String {
+        val enabledInOs = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val perm = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            return when {
+                perm == PackageManager.PERMISSION_GRANTED && enabledInOs -> "granted"
+                perm == PackageManager.PERMISSION_GRANTED && !enabledInOs -> "denied"
+                else -> "default"
+            }
+        }
+        return if (enabledInOs) "granted" else "denied"
+    }
+
+    private fun openAppNotificationSettings() {
+        try {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                }
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                }
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            // Fallback ignored
+        }
+    }
+
     private fun checkOtaUpdates(forcePrompt: Boolean) {
         MudaiOtaUpdater.checkForOnlineUpdates(
             context = this,
@@ -888,6 +954,75 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                 }
+            }
+        }
+
+        // Native Android Notifications (no browser Notification API needed)
+        @JavascriptInterface
+        fun getNotificationPermission(): String = currentNotificationStatus()
+
+        @JavascriptInterface
+        fun requestNotificationPermission() {
+            runOnUiThread {
+                val current = currentNotificationStatus()
+                if (current == "granted") {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('mudai-notification-permission', { detail: { status: 'granted' } }));",
+                        null
+                    )
+                    return@runOnUiThread
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val perm = ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    )
+                    if (perm != PackageManager.PERMISSION_GRANTED) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        return@runOnUiThread
+                    }
+                }
+                // If user disabled notifications at the OS level, open Mudai's Android notification settings
+                openAppNotificationSettings()
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('mudai-notification-permission', { detail: { status: '${currentNotificationStatus()}' } }));",
+                    null
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun openNotificationSettings() {
+            runOnUiThread { openAppNotificationSettings() }
+        }
+
+        @JavascriptInterface
+        fun showNativeNotification(title: String, body: String, tag: String): Boolean {
+            if (currentNotificationStatus() != "granted") return false
+            return try {
+                val launchIntent = Intent(this@MainActivity, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
+                val pendingIntent = PendingIntent.getActivity(this@MainActivity, 0, launchIntent, pendingFlags)
+                val notification = NotificationCompat.Builder(this@MainActivity, NOTIFICATION_CHANNEL_ID)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle(title.ifBlank { "Mudai" })
+                    .setContentText(body)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setAutoCancel(true)
+                    .setContentIntent(pendingIntent)
+                    .build()
+                val notifId = if (tag.isNotBlank()) tag.hashCode() else (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+                NotificationManagerCompat.from(this@MainActivity).notify(notifId, notification)
+                true
+            } catch (_: Exception) {
+                false
             }
         }
 

@@ -25,7 +25,7 @@ import {LiquidSegmentedControl, LiquidSwitch} from '../components/LiquidControls
 import {InstallGuideModal} from '../components/PWAInstallButton';
 import {useApp} from '../context/AppContext';
 import {useAppUpdate, usePWAInstall} from '../hooks/usePWAInstall';
-import {useSimpleMode} from '../services/appearancePrefs';
+import {isAndroidStandaloneWebView, useSimpleMode} from '../services/appearancePrefs';
 import {useFeedbackPrefs} from '../services/feedbackService';
 import {formatBytes} from '../services/offlineStore';
 import {
@@ -90,6 +90,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
   const [cachedChaptersCount, setCachedChaptersCount] = useState(() => getChapterCacheCount());
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const onStaticGitHub = isStaticGitHubHost();
+  const isAndroidNative = useMemo(() => isAndroidStandaloneWebView(), []);
 
   useEffect(() => subscribeIncognitoMode(setIncognito), []);
 
@@ -494,7 +495,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
             <span>Notifications &amp; App</span>
           </h2>
           <p className="mt-0.5 text-xs text-[#A1A1AA]">
-            Chapter release alerts, iOS/Android home-screen installation, and OTA updates.
+            {isAndroidNative
+              ? 'Native Android chapter release alerts and app updates.'
+              : 'Chapter release alerts, iOS/Android home-screen installation, and OTA updates.'}
           </p>
         </div>
 
@@ -503,8 +506,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
             <p className="text-sm font-medium text-[#F4F4F5]">Release Notifications</p>
             <p className="text-xs text-[#A1A1AA]">
               {notificationPermission === 'granted'
-                ? 'Push alerts are active for followed library titles.'
-                : 'Enable alerts to know when new chapters drop.'}
+                ? 'Release alerts are active for followed library titles.'
+                : notificationPermission === 'denied'
+                  ? 'Disabled in app settings — tap to open notification settings.'
+                  : 'Enable alerts to know when new chapters drop.'}
             </p>
           </div>
           {notificationPermission === 'granted' ? (
@@ -519,7 +524,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
               onClick={() => void enablePushNotifications()}
               className="liquid-glass-subtle min-h-[40px] rounded-xl px-4 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] transition-colors shrink-0"
             >
-              Enable Alerts
+              {notificationPermission === 'denied' ? 'Open Settings' : 'Enable Alerts'}
             </button>
           )}
         </div>
@@ -529,17 +534,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
             <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[#D4D4D8]" />
             <div>
               <p className="text-sm font-medium text-[#F4F4F5]">
-                Mudai App <span className="font-mono text-xs text-[#71717A]">v{appVersion}</span>
+                {isAndroidNative ? 'Mudai Android' : 'Mudai App'}{' '}
+                <span className="font-mono text-xs text-[#71717A]">v{appVersion}</span>
               </p>
               <p className="text-xs text-[#A1A1AA]">
-                {isInstalled
-                  ? 'Installed as a standalone app with automatic update checks.'
-                  : 'Install Mudai on iOS or Android for fullscreen offline reading.'}
+                {isAndroidNative
+                  ? 'Standalone Android app with on-device sources and offline reading.'
+                  : isInstalled
+                    ? 'Installed as a standalone app with automatic update checks.'
+                    : 'Install Mudai on iOS or Android for fullscreen offline reading.'}
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {!isInstalled && (
+            {!isInstalled && !isAndroidNative && (
               <button
                 type="button"
                 onClick={() => {
@@ -723,8 +731,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
         </div>
       </section>
 
-      {/* 6. Source Proxy Relay (for static GitHub Pages web hosting) */}
-      <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
+      {/* 6. Source Proxy Relay (web-only — hidden inside standalone Android APK) */}
+      {!isAndroidNative && (
+        <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="text-base font-semibold text-[#F4F4F5] flex items-center gap-2">
             <Globe className="h-4 w-4 text-[#E4E4E7]" />
@@ -776,10 +785,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
           <p className="text-xs text-[#D4D4D8] leading-relaxed">{relayMessage}</p>
         )}
       </section>
+      )}
 
-      {/* Subtle Version 1.0 Footer */}
+      {/* Subtle Version Footer */}
       <footer className="flex items-center justify-between px-2 pt-1 pb-2 text-[11px] font-mono text-[#71717A]">
-        <span>Mudai Reader</span>
+        <span>{isAndroidNative ? 'Mudai Android' : 'Mudai Reader'}</span>
         <span>Version {appVersion}</span>
       </footer>
 

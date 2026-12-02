@@ -32,6 +32,8 @@ import {
 import {
   dispatchChapterNotification,
   getNotificationStatus,
+  isNativeAndroidNotificationSupported,
+  openNativeNotificationSettings,
   requestNotificationPermission,
   type NotificationSupportStatus,
 } from '../services/notifications';
@@ -462,6 +464,17 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const [notificationPermission, setNotificationPermission] = useState<NotificationSupportStatus>(
     () => getNotificationStatus(),
   );
+
+  // Refresh permission whenever returning from Android App Settings or window focus
+  useEffect(() => {
+    const syncPermission = () => setNotificationPermission(getNotificationStatus());
+    window.addEventListener('focus', syncPermission);
+    document.addEventListener('visibilitychange', syncPermission);
+    return () => {
+      window.removeEventListener('focus', syncPermission);
+      document.removeEventListener('visibilitychange', syncPermission);
+    };
+  }, []);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const libraryRef = useRef(library);
@@ -2806,15 +2819,32 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   }, [notify]);
 
   const enablePushNotifications = useCallback(async () => {
+    const isNative = isNativeAndroidNotificationSupported();
+    const current = getNotificationStatus();
+    if (isNative && current === 'denied') {
+      openNativeNotificationSettings();
+      notify('Opening Android notification settings for Mudai.');
+      return;
+    }
     const status = await requestNotificationPermission();
     setNotificationPermission(status);
     if (status === 'granted') {
       await updateSettings({notificationsEnabled: true});
-      notify('Release push notifications enabled.', 'success');
+      notify('Chapter release notifications enabled.', 'success');
     } else if (status === 'denied') {
-      notify('Notifications blocked in browser settings.', 'error');
+      notify(
+        isNative
+          ? 'Notifications are disabled in Android app settings.'
+          : 'Notifications are blocked in your site permissions.',
+        'error',
+      );
     } else {
-      notify('Notifications are not supported in this browser.', 'error');
+      notify(
+        isNative
+          ? 'Unable to enable notifications on this device.'
+          : 'Push notifications are not available on this device.',
+        'error',
+      );
     }
   }, [updateSettings, notify]);
 

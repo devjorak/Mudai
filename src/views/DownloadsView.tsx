@@ -200,7 +200,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
             </div>
             <p className="text-xs text-[#94A3B8]">
               {isOnline
-                ? 'Everything listed here is stored locally in your browser and opens instantly without internet.'
+                ? 'Everything listed here is stored locally on your device and opens instantly without internet.'
                 : 'You are offline. Tap any downloaded chapter below to read directly from device storage.'}
             </p>
           </div>

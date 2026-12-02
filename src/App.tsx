@@ -753,7 +753,7 @@ const ReaderShell: React.FC = () => {
   };
 
   return (
-    <MotionConfig reducedMotion={simpleMode ? 'always' : 'user'}>
+    <MotionConfig reducedMotion={simpleMode || isAndroidNative ? 'always' : 'user'}>
       <div className="liquid-ambient-canvas min-h-screen text-[#F5F7FA] flex flex-col lg:flex-row">
         {/* Ambient refractive backdrop (omitted completely in Simple Mode) */}
         {!simpleMode && (
@@ -979,18 +979,30 @@ const ReaderShell: React.FC = () => {
           </div>
         </aside>
 
-        {/* Mobile Compact Liquid Glass Top Bar (<= 52px) */}
-        <header className="liquid-glass-bar lg:hidden sticky top-0 z-30 h-[52px] border-b border-white/10 px-4 flex items-center justify-between gap-2 pt-safe">
+        {/* Mobile Top Bar (Clean native Android Material TopAppBar on APK, Liquid Glass on web) */}
+        <header
+          className={`lg:hidden sticky top-0 z-30 border-b px-4 flex items-center justify-between gap-2 pt-safe ${
+            isAndroidNative
+              ? 'h-[56px] bg-[#06070A] border-white/[0.07]'
+              : 'liquid-glass-bar h-[52px] border-white/10'
+          }`}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setAboutOpen(true)}
               aria-label="About Mudai"
-              className="inline-flex items-center rounded-xl active:scale-95 transition-transform focus-visible:outline-none"
+              className="inline-flex items-center rounded-xl active:opacity-80 focus-visible:outline-none"
             >
               <MudaiLogoMark compact />
             </button>
-            <h1 className="truncate text-base font-bold tracking-tight liquid-text-shimmer-silver">
+            <h1
+              className={`truncate font-bold tracking-tight ${
+                isAndroidNative
+                  ? 'text-[17px] text-[#F5F7FA]'
+                  : 'text-base liquid-text-shimmer-silver'
+              }`}
+            >
               {activeTab === 'library' ? 'Mudai' : VIEW_TITLES[activeTab]}
             </h1>
           </div>
@@ -1000,21 +1012,21 @@ const ReaderShell: React.FC = () => {
               type="button"
               onClick={() => setShopOpen(true)}
               aria-label="Buy Me a Cookie"
-              className="flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl text-amber-400 hover:text-amber-300 transition-colors"
+              className="flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl text-amber-400 active:opacity-75"
             >
-              <Cookie className="h-[19px] w-[19px] liquid-icon-glow-gold" />
+              <Cookie className={`h-[19px] w-[19px] ${isAndroidNative ? '' : 'liquid-icon-glow-gold'}`} />
             </button>
             <button
               type="button"
               onClick={() => handleSelectTab('updates')}
               aria-label="Release updates"
-              className={`relative flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl transition-all ${
+              className={`relative flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl ${
                 activeTab === 'updates'
-                  ? 'text-white liquid-nav-icon-glow'
-                  : 'text-[#A1A1AA] hover:text-white'
+                  ? 'text-white'
+                  : 'text-[#9CA3AF]'
               }`}
             >
-              {navGlowBurst?.tab === 'updates' && (
+              {!isAndroidNative && navGlowBurst?.tab === 'updates' && (
                 <span
                   key={navGlowBurst.nonce}
                   aria-hidden="true"
@@ -1032,13 +1044,13 @@ const ReaderShell: React.FC = () => {
               type="button"
               onClick={() => handleSelectTab('settings')}
               aria-label="Settings"
-              className={`relative flex min-h-[44px] min-w-[40px] -mr-2 items-center justify-center rounded-xl transition-all ${
+              className={`relative flex min-h-[44px] min-w-[40px] -mr-2 items-center justify-center rounded-xl ${
                 activeTab === 'settings'
-                  ? 'text-white liquid-nav-icon-glow'
-                  : 'text-[#A1A1AA] hover:text-white'
+                  ? 'text-white'
+                  : 'text-[#9CA3AF]'
               }`}
             >
-              {navGlowBurst?.tab === 'settings' && (
+              {!isAndroidNative && navGlowBurst?.tab === 'settings' && (
                 <span
                   key={navGlowBurst.nonce}
                   aria-hidden="true"
@@ -1052,7 +1064,7 @@ const ReaderShell: React.FC = () => {
 
         {/* Main Content Workspace with Connected Flow Transitions */}
         <main className="flex-1 lg:pl-60 pb-24 lg:pb-12">
-          <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-10 lg:py-8">
+          <div className={`mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10 lg:py-8 ${isAndroidNative ? 'py-4' : 'py-5'}`}>
             <div className="hidden lg:flex lg:items-center lg:justify-between mb-7">
               <motion.h1
                 key={`title-${activeTab}`}
@@ -1181,131 +1193,211 @@ const ReaderShell: React.FC = () => {
           </div>
         </main>
 
-        {/* Mobile Floating Apple iOS 26 Liquid Glass Capsule Dock */}
-        <nav
-          aria-label="Mobile navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 pointer-events-none px-2.5 pb-2 pb-safe"
-        >
-          <div className="liquid-glass-lens pointer-events-auto mx-auto max-w-md rounded-[28px] px-1 py-1">
-            <div className="grid grid-cols-6 h-[56px] items-center">
+        {/* Mobile Bottom Navigation — Flush Native Material 3 / Mihon bar on Android APK, Capsule Dock on web */}
+        {isAndroidNative ? (
+          <nav
+            aria-label="Mobile navigation"
+            className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#0A0B0F] border-t border-white/[0.08] pb-safe"
+          >
+            <div className="grid grid-cols-6 h-[62px] items-center px-1">
               {MOBILE_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id && !chatOpen;
-                const isBursting = navGlowBurst?.tab === item.id;
                 const shortLabel = item.id === 'downloads' ? 'Saved' : item.label;
                 return (
-                  <motion.button
+                  <button
                     key={item.id}
                     type="button"
-                    whileTap={{scale: 0.9}}
-                    transition={SPRING_ICON}
                     onClick={() => {
                       setChatOpen(false);
                       handleSelectTab(item.id);
                     }}
-                    className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[22px] transition-colors ${
-                      active ? 'text-white' : 'text-[#94A3B8] hover:text-white'
+                    className={`relative flex h-full flex-col items-center justify-center gap-1 select-none active:opacity-75 ${
+                      active ? 'text-white' : 'text-[#8E929C]'
                     }`}
                   >
-                    {isBursting && navGlowBurst && (
-                      <span
-                        key={navGlowBurst.nonce}
-                        aria-hidden="true"
-                        className="liquid-nav-glow-burst"
-                      />
-                    )}
-                    {active && (
-                      <motion.span
-                        layoutId="mobile-nav-pill"
-                        transition={SPRING_NAV}
-                        className="liquid-nav-lens-center inset-0 rounded-[20px]"
-                      />
-                    )}
-                    <motion.span
-                      animate={{scale: active ? 1.09 : 1, y: active ? -0.5 : 0}}
-                      transition={SPRING_ICON}
-                      className="relative z-10 inline-flex items-center justify-center"
-                    >
-                      <Icon
-                        className={`h-[18px] w-[18px] transition-all ${
-                          active ? 'liquid-nav-icon-glow text-white' : ''
-                        }`}
-                        strokeWidth={active ? 2.25 : 1.75}
-                      />
-                    </motion.span>
                     <span
-                      className={`relative z-10 text-[9.5px] font-medium tracking-tight whitespace-nowrap ${
-                        active ? 'font-semibold drop-shadow-[0_0_8px_rgba(255,255,255,0.55)]' : ''
+                      className={`inline-flex items-center justify-center rounded-full px-3.5 py-1 ${
+                        active ? 'bg-white/[0.15]' : 'bg-transparent'
+                      }`}
+                    >
+                      <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2.25 : 1.8} />
+                    </span>
+                    <span
+                      className={`text-[10px] leading-none tracking-tight whitespace-nowrap ${
+                        active ? 'font-semibold text-white' : 'font-medium text-[#8E929C]'
                       }`}
                     >
                       {shortLabel}
                     </span>
                     {item.id === 'downloads' && downloadedCount > 0 && (
-                      <span
-                        className={`absolute top-1 right-1.5 z-10 font-mono text-[8.5px] font-bold tabular-nums ${
-                          active ? 'text-white' : 'text-[#D4D4D8]'
-                        }`}
-                      >
+                      <span className="absolute top-1.5 right-2 font-mono text-[9px] font-bold tabular-nums text-[#E4E4E7]">
                         {downloadedCount}
                       </span>
                     )}
                     {item.id === 'sources' && extensionUpdateCount > 0 && (
-                      <span
-                        className={`absolute top-1 right-1.5 z-10 font-mono text-[8.5px] font-bold tabular-nums ${
-                          active ? 'text-white' : 'text-[#F4F4F5]'
-                        }`}
-                      >
+                      <span className="absolute top-1.5 right-2 font-mono text-[9px] font-bold tabular-nums text-white">
                         {extensionUpdateCount}
                       </span>
                     )}
-                  </motion.button>
+                  </button>
                 );
               })}
 
-              {/* Chat button right beside Profile in the mobile bottom dock */}
-              <motion.button
+              <button
                 type="button"
-                whileTap={{scale: 0.9}}
-                transition={SPRING_ICON}
                 onClick={() => {
                   triggerFeedback('nav');
                   setChatOpen(true);
                 }}
                 aria-label="Open Reader Chat"
-                className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[22px] transition-colors ${
-                  chatOpen ? 'text-white' : 'text-[#94A3B8] hover:text-white'
+                className={`relative flex h-full flex-col items-center justify-center gap-1 select-none active:opacity-75 ${
+                  chatOpen ? 'text-white' : 'text-[#8E929C]'
                 }`}
               >
-                {chatOpen && (
-                  <motion.span
-                    layoutId="mobile-nav-pill"
-                    transition={SPRING_NAV}
-                    className="liquid-nav-lens-center inset-0 rounded-[20px]"
-                  />
-                )}
-                <motion.span
-                  animate={{scale: chatOpen ? 1.09 : 1, y: chatOpen ? -0.5 : 0}}
-                  transition={SPRING_ICON}
-                  className="relative z-10 inline-flex items-center justify-center"
-                >
-                  <MessageCircle
-                    className={`h-[18px] w-[18px] transition-all ${
-                      chatOpen ? 'liquid-nav-icon-glow text-white' : ''
-                    }`}
-                    strokeWidth={chatOpen ? 2.25 : 1.75}
-                  />
-                </motion.span>
                 <span
-                  className={`relative z-10 text-[9.5px] font-medium tracking-tight whitespace-nowrap ${
-                    chatOpen ? 'font-semibold drop-shadow-[0_0_8px_rgba(255,255,255,0.55)]' : ''
+                  className={`inline-flex items-center justify-center rounded-full px-3.5 py-1 ${
+                    chatOpen ? 'bg-white/[0.15]' : 'bg-transparent'
+                  }`}
+                >
+                  <MessageCircle className="h-[18px] w-[18px]" strokeWidth={chatOpen ? 2.25 : 1.8} />
+                </span>
+                <span
+                  className={`text-[10px] leading-none tracking-tight whitespace-nowrap ${
+                    chatOpen ? 'font-semibold text-white' : 'font-medium text-[#8E929C]'
                   }`}
                 >
                   Chat
                 </span>
-              </motion.button>
+              </button>
             </div>
-          </div>
-        </nav>
+          </nav>
+        ) : (
+          <nav
+            aria-label="Mobile navigation"
+            className="lg:hidden fixed bottom-0 left-0 right-0 z-30 pointer-events-none px-2.5 pb-2 pb-safe"
+          >
+            <div className="liquid-glass-lens pointer-events-auto mx-auto max-w-md rounded-[28px] px-1 py-1">
+              <div className="grid grid-cols-6 h-[56px] items-center">
+                {MOBILE_NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id && !chatOpen;
+                  const isBursting = navGlowBurst?.tab === item.id;
+                  const shortLabel = item.id === 'downloads' ? 'Saved' : item.label;
+                  return (
+                    <motion.button
+                      key={item.id}
+                      type="button"
+                      whileTap={{scale: 0.9}}
+                      transition={SPRING_ICON}
+                      onClick={() => {
+                        setChatOpen(false);
+                        handleSelectTab(item.id);
+                      }}
+                      className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[22px] transition-colors ${
+                        active ? 'text-white' : 'text-[#94A3B8] hover:text-white'
+                      }`}
+                    >
+                      {isBursting && navGlowBurst && (
+                        <span
+                          key={navGlowBurst.nonce}
+                          aria-hidden="true"
+                          className="liquid-nav-glow-burst"
+                        />
+                      )}
+                      {active && (
+                        <motion.span
+                          layoutId="mobile-nav-pill"
+                          transition={SPRING_NAV}
+                          className="liquid-nav-lens-center inset-0 rounded-[20px]"
+                        />
+                      )}
+                      <motion.span
+                        animate={{scale: active ? 1.09 : 1, y: active ? -0.5 : 0}}
+                        transition={SPRING_ICON}
+                        className="relative z-10 inline-flex items-center justify-center"
+                      >
+                        <Icon
+                          className={`h-[18px] w-[18px] transition-all ${
+                            active ? 'liquid-nav-icon-glow text-white' : ''
+                          }`}
+                          strokeWidth={active ? 2.25 : 1.75}
+                        />
+                      </motion.span>
+                      <span
+                        className={`relative z-10 text-[9.5px] font-medium tracking-tight whitespace-nowrap ${
+                          active ? 'font-semibold drop-shadow-[0_0_8px_rgba(255,255,255,0.55)]' : ''
+                        }`}
+                      >
+                        {shortLabel}
+                      </span>
+                      {item.id === 'downloads' && downloadedCount > 0 && (
+                        <span
+                          className={`absolute top-1 right-1.5 z-10 font-mono text-[8.5px] font-bold tabular-nums ${
+                            active ? 'text-white' : 'text-[#D4D4D8]'
+                          }`}
+                        >
+                          {downloadedCount}
+                        </span>
+                      )}
+                      {item.id === 'sources' && extensionUpdateCount > 0 && (
+                        <span
+                          className={`absolute top-1 right-1.5 z-10 font-mono text-[8.5px] font-bold tabular-nums ${
+                            active ? 'text-white' : 'text-[#F4F4F5]'
+                          }`}
+                        >
+                          {extensionUpdateCount}
+                        </span>
+                      )}
+                    </motion.button>
+                  );
+                })}
+
+                {/* Chat button right beside Profile in the mobile bottom dock */}
+                <motion.button
+                  type="button"
+                  whileTap={{scale: 0.9}}
+                  transition={SPRING_ICON}
+                  onClick={() => {
+                    triggerFeedback('nav');
+                    setChatOpen(true);
+                  }}
+                  aria-label="Open Reader Chat"
+                  className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[22px] transition-colors ${
+                    chatOpen ? 'text-white' : 'text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  {chatOpen && (
+                    <motion.span
+                      layoutId="mobile-nav-pill"
+                      transition={SPRING_NAV}
+                      className="liquid-nav-lens-center inset-0 rounded-[20px]"
+                    />
+                  )}
+                  <motion.span
+                    animate={{scale: chatOpen ? 1.09 : 1, y: chatOpen ? -0.5 : 0}}
+                    transition={SPRING_ICON}
+                    className="relative z-10 inline-flex items-center justify-center"
+                  >
+                    <MessageCircle
+                      className={`h-[18px] w-[18px] transition-all ${
+                        chatOpen ? 'liquid-nav-icon-glow text-white' : ''
+                      }`}
+                      strokeWidth={chatOpen ? 2.25 : 1.75}
+                    />
+                  </motion.span>
+                  <span
+                    className={`relative z-10 text-[9.5px] font-medium tracking-tight whitespace-nowrap ${
+                      chatOpen ? 'font-semibold drop-shadow-[0_0_8px_rgba(255,255,255,0.55)]' : ''
+                    }`}
+                  >
+                    Chat
+                  </span>
+                </motion.button>
+              </div>
+            </div>
+          </nav>
+        )}
 
         {/* Animated Liquid Glass Series Detail Sheet */}
         <AnimatePresence>
