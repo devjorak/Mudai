@@ -2,6 +2,7 @@ package com.devjorak.mudai
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -14,9 +15,11 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Message
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -27,6 +30,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,7 +38,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -56,6 +62,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var webView: WebView
+    private var authPopupDialog: Dialog? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val appHost: String by lazy { Uri.parse(BuildConfig.MUDAI_APP_URL).host.orEmpty() }
 
@@ -104,8 +111,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Pure OLED black chrome + full notch/cutout support like Mihon/Tachiyomi
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        // Pure OLED black system bars + real Android 15 (API 35) safe-area inset handling
+        // so the top header NEVER overlaps the status bar clock or camera cutout.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -119,6 +127,14 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = false
         }
 
+        val rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -127,11 +143,26 @@ class MainActivity : AppCompatActivity() {
             isHorizontalScrollBarEnabled = false
             isScrollbarFadingEnabled = true
             isHapticFeedbackEnabled = true
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
             }
         }
-        setContentView(webView)
+        rootContainer.addView(webView)
+        setContentView(rootContainer)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
 
         configureWebView()
         setupBackNavigation()
@@ -160,6 +191,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        authPopupDialog?.dismiss()
+        authPopupDialog = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }
@@ -199,8 +232,10 @@ class MainActivity : AppCompatActivity() {
         settings.builtInZoomControls = false
         settings.displayZoomControls = false
         settings.useWideViewPort = true
-        settings.loadWithOverviewMode = true
+        settings.loadWithOverviewMode = false
         settings.textZoom = 100
+        settings.setSupportMultipleWindows(true)
+        settings.javaScriptCanOpenWindowsAutomatically = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             settings.offscreenPreRaster = true
         }
@@ -278,7 +313,9 @@ class MainActivity : AppCompatActivity() {
                     host.equals(LOCAL_HOST, ignoreCase = true) ||
                         host == appHost ||
                         host.endsWith(".firebaseapp.com") ||
+                        host.endsWith(".web.app") ||
                         host.endsWith(".google.com") ||
+                        host.endsWith(".googleapis.com") ||
                         host.endsWith(".gstatic.com") ||
                         host.endsWith("appleid.apple.com")
 
@@ -299,6 +336,78 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val popupWebView = WebView(this@MainActivity).apply {
+                    setBackgroundColor(Color.BLACK)
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.databaseEnabled = true
+                    settings.javaScriptCanOpenWindowsAutomatically = true
+                    settings.setSupportMultipleWindows(false)
+                    settings.userAgentString = chromeUserAgent
+                }
+                CookieManager.getInstance().apply {
+                    setAcceptCookie(true)
+                    setAcceptThirdPartyCookies(popupWebView, true)
+                }
+
+                authPopupDialog?.dismiss()
+                val dialog = Dialog(this@MainActivity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+                dialog.setContentView(popupWebView)
+                dialog.setOnDismissListener {
+                    popupWebView.destroy()
+                    if (authPopupDialog == dialog) {
+                        authPopupDialog = null
+                    }
+                }
+                authPopupDialog = dialog
+
+                popupWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        popupView: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        val url = request?.url ?: return false
+                        val host = url.host.orEmpty()
+                        val isAuthHost =
+                            host.equals(LOCAL_HOST, ignoreCase = true) ||
+                                host.endsWith(".firebaseapp.com") ||
+                                host.endsWith(".web.app") ||
+                                host.endsWith(".google.com") ||
+                                host.endsWith(".googleapis.com") ||
+                                host.endsWith(".gstatic.com") ||
+                                host.endsWith("appleid.apple.com")
+                        if (!isAuthHost && (url.scheme == "https" || url.scheme == "http")) {
+                            openExternal(url)
+                            dialog.dismiss()
+                            return true
+                        }
+                        return false
+                    }
+                }
+
+                popupWebView.webChromeClient = object : WebChromeClient() {
+                    override fun onCloseWindow(window: WebView?) {
+                        dialog.dismiss()
+                    }
+                }
+
+                dialog.show()
+                transport.webView = popupWebView
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                authPopupDialog?.dismiss()
+            }
+
             override fun onShowFileChooser(
                 webView: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>?,

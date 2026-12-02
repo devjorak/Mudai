@@ -1,6 +1,6 @@
-import React, {useMemo} from 'react';
+import React from 'react';
 import {motion} from 'motion/react';
-import {isAndroidStandaloneWebView, useSimpleMode} from '../services/appearancePrefs';
+import {useSimpleMode} from '../services/appearancePrefs';
 import {triggerFeedback} from '../services/feedbackService';
 
 export const LIQUID_SEGMENT_SPRING = {
@@ -50,7 +50,7 @@ export function LiquidSegmentedControl<T extends string>({
   gridClassName = 'grid-cols-2',
 }: LiquidSegmentedControlProps<T>) {
   const [simpleMode] = useSimpleMode();
-  const isNativeFast = useMemo(() => isAndroidStandaloneWebView(), []) || simpleMode;
+  const isNativeFast = simpleMode;
 
   const isPill = variant === 'pill';
   const trackRadius = isPill ? 'rounded-full' : 'rounded-2xl';
@@ -165,7 +165,7 @@ interface LiquidSwitchProps {
 
 export const LiquidSwitch: React.FC<LiquidSwitchProps> = ({checked, onChange, ariaLabel}) => {
   const [simpleMode] = useSimpleMode();
-  const isNativeFast = useMemo(() => isAndroidStandaloneWebView(), []) || simpleMode;
+  const isNativeFast = simpleMode;
 
   if (isNativeFast) {
     return (

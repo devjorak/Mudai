@@ -1217,7 +1217,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       if (combined.includes('unauthorized-domain')) {
         const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
         setUnauthorizedDomain(host);
-        const message = `Add "${host}" to Firebase Console → Authentication → Settings → Authorized domains to enable Google Sign-In on this site.`;
+        const message =
+          host === 'appassets.androidplatform.net'
+            ? 'Email & Password sign-in works immediately below! To also enable the Google button inside the Android APK, add "appassets.androidplatform.net" to Firebase Console → Authentication → Settings → Authorized domains.'
+            : `Add "${host}" to Firebase Console → Authentication → Settings → Authorized domains to enable Google Sign-In on this site.`;
         notify(message, 'error');
         return {ok: false, message};
       }
@@ -1226,7 +1229,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         return {ok: false, message: 'Sign-in popup was closed before completing.'};
       }
       if (combined.includes('popup-blocked')) {
-        const message = 'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.';
+        const message =
+          'Sign-in popup could not open. You can sign in directly with Email & Password below.';
         notify(message, 'error');
         return {ok: false, message};
       }
@@ -1235,7 +1239,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         notify(message, 'error');
         return {ok: false, message};
       }
-      const message = 'Unable to sign in with Google right now. Please try again.';
+      const message = 'Unable to sign in with Google right now. Try Email & Password below.';
       notify(message, 'error');
       return {ok: false, message};
     }
@@ -1260,7 +1264,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       if (combined.includes('unauthorized-domain')) {
         const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
         setUnauthorizedDomain(host);
-        const message = `Add "${host}" to Firebase Console → Authentication → Settings → Authorized domains to enable Apple Sign-In on this site.`;
+        const message =
+          host === 'appassets.androidplatform.net'
+            ? 'Email & Password sign-in works immediately below! To enable Apple Sign-In in the Android APK, add "appassets.androidplatform.net" to Firebase Authorized domains.'
+            : `Add "${host}" to Firebase Console → Authentication → Settings → Authorized domains to enable Apple Sign-In on this site.`;
         notify(message, 'error');
         return {ok: false, message};
       }
@@ -1276,7 +1283,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         return {ok: false, message: 'Apple sign-in was cancelled.'};
       }
       if (combined.includes('popup-blocked')) {
-        const message = 'Your browser blocked the sign-in popup. Allow popups for this site and try again.';
+        const message =
+          'Sign-in popup could not open. You can sign in directly with Email & Password below.';
         notify(message, 'error');
         return {ok: false, message};
       }
