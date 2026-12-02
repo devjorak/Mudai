@@ -550,6 +550,8 @@ async function startServer() {
     'asura',
     'comix',
     'weebcentral',
+    'flame',
+    'mangakatana',
     'mangapill',
     'mudai_manhwa',
     'mudai_manga',
