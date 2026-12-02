@@ -114,7 +114,7 @@ class MainActivity : AppCompatActivity() {
 
         configureWebView()
         setupBackNavigation()
-        MudaiUnityAdsManager.initialize(this)
+        MudaiStartIoAdsManager.initialize(this)
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
@@ -865,30 +865,37 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun isUnityAdsReady(): Boolean = MudaiUnityAdsManager.isInterstitialReady()
+        fun isAdReady(): Boolean = MudaiStartIoAdsManager.isInterstitialReady()
 
         @JavascriptInterface
-        fun isUnityRewardedReady(): Boolean = MudaiUnityAdsManager.isRewardedReady()
+        fun isRewardedAdReady(): Boolean = MudaiStartIoAdsManager.isRewardedReady()
 
         @JavascriptInterface
-        fun showUnityInterstitial() {
+        fun showInterstitialAd() {
             runOnUiThread {
-                MudaiUnityAdsManager.showInterstitial(this@MainActivity)
+                MudaiStartIoAdsManager.showInterstitial(this@MainActivity)
             }
         }
 
         @JavascriptInterface
-        fun showUnityRewarded() {
+        fun showRewardedAd() {
             runOnUiThread {
-                MudaiUnityAdsManager.showRewarded(this@MainActivity) { completed ->
+                MudaiStartIoAdsManager.showRewarded(this@MainActivity) { completed ->
                     webView.post {
                         webView.evaluateJavascript(
-                            "window.dispatchEvent(new CustomEvent('mudai-unity-reward', { detail: { completed: $completed } }));",
+                            "window.dispatchEvent(new CustomEvent('mudai-ad-reward', { detail: { completed: $completed } }));",
                             null
                         )
                     }
                 }
             }
         }
+
+        // Backwards-compatible aliases
+        @JavascriptInterface
+        fun isUnityAdsReady(): Boolean = isAdReady()
+
+        @JavascriptInterface
+        fun showUnityInterstitial() = showInterstitialAd()
     }
 }

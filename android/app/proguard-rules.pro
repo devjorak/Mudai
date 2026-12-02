@@ -3,11 +3,8 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# Unity Ads SDK keep rules for R8 / ProGuard release builds
--keepattributes SourceFile,LineNumberTable
--keepattributes JavascriptInterface
--keep class com.unity3d.ads.** { *; }
--keep class com.unity3d.services.** { *; }
--keep class com.unity3d.scar.** { *; }
--dontwarn com.unity3d.services.**
--dontwarn com.unity3d.ads.**
+# Start.io (StartApp) SDK keep rules for R8 / ProGuard release builds
+-keepattributes Exceptions,InnerClasses,Signature,Deprecated,SourceFile,LineNumberTable,*Annotation*,EnclosingMethod
+-keep class com.startapp.** { *; }
+-dontwarn com.startapp.**
+-dontwarn android.webkit.JavascriptInterface

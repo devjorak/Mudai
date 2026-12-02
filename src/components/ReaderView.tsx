@@ -887,31 +887,32 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       if (!target) return;
       flushSessionStats();
 
-      // Native Android APK Unity Ads hook: fires only between chapters inside the Android wrapper
+      // Native Android APK Start.io Ads hook: fires only between chapters inside the Android wrapper
       // and strictly respects Golden Cookie ad-free status + daily cap (zero effect on web browsers).
       if (nextIndex !== currentChapterIndex && typeof window !== 'undefined') {
         const nativeBridge = (
           window as unknown as {
             MudaiNative?: {
-              showUnityInterstitial?: () => void;
+              isAdReady?: () => boolean;
+              showInterstitialAd?: () => void;
               isUnityAdsReady?: () => boolean;
+              showUnityInterstitial?: () => void;
             };
           }
         ).MudaiNative;
         const isSupporter = Boolean(profile.isAdFree || profile.cookieSupporter);
         const maxDailyAds =
           user && !user.isAnonymous ? SIGNED_IN_MAX_DAILY_ADS : GUEST_MAX_DAILY_ADS;
-        const unityReady = nativeBridge?.isUnityAdsReady
-          ? Boolean(nativeBridge.isUnityAdsReady())
-          : false;
-        if (
-          unityReady &&
-          nativeBridge?.showUnityInterstitial &&
-          canShowChapterSupportAd(isSupporter, maxDailyAds)
-        ) {
+        const adReady = nativeBridge?.isAdReady
+          ? Boolean(nativeBridge.isAdReady())
+          : nativeBridge?.isUnityAdsReady
+            ? Boolean(nativeBridge.isUnityAdsReady())
+            : false;
+        const showAd = nativeBridge?.showInterstitialAd || nativeBridge?.showUnityInterstitial;
+        if (adReady && showAd && canShowChapterSupportAd(isSupporter, maxDailyAds)) {
           recordDailyAdView(maxDailyAds);
           try {
-            nativeBridge.showUnityInterstitial();
+            showAd.call(nativeBridge);
           } catch {
             // Never interrupt reading flow if native ad bridge is unavailable
           }
