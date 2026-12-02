@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.3.0",
-  "webBuildId": "2026.12.01.3",
-  "nativeVersionCode": 5,
+  "appVersion": "1.3.2",
+  "webBuildId": "2026.12.01.5",
+  "nativeVersionCode": 6,
   "updateType": "release",
-  "releaseTitle": "Mudai v1.3.0 — Mihon+ Pro Reader Release",
+  "releaseTitle": "Mudai v1.3.2 — Live Asura, Comix.to & Complete Chapters",
   "publishedAt": "2026-12-01",
-  "releaseNotes": "Full Mihon-grade reader suite plus Mudai exclusives: Dual-Page Spreads, OLED Color Filters, 1-Tap Source Migration, Cross-Source Failover, Pinned Panel Moments, Local CBZ Import, 3x Parallel Downloads, Incognito Mode, Power Search, and JSON Merge Backups.",
+  "releaseNotes": "Direct live Asura Scans, Comix.to, WeebCentral, and MangaPill built into the official Mudai Store for complete Chapter 1-to-latest reading across web and Standalone Android APK.",
   "changes": [
-    "Dual-Page Spreads, OLED Color Filters, Contrast, Ambient Panel Glow, and live Chapter Reading ETA",
-    "1-Tap Source Migration, Cross-Source Failover, Release Cadence Predictions, and Pinned Panel Moments",
-    "3x Parallel Downloads, Local .CBZ/.ZIP Archive Import with ComicInfo.xml, and 24h Chapter Page Cache",
-    "Incognito Mode, Power Library Search, Bulk Multi-Select, Personal Series Notes, and JSON Merge Backups"
+    "Direct live Asura Scans, Comix.to, WeebCentral, and MangaPill built into the official Mudai Store",
+    "Complete Chapter 1-to-latest chapter lists with fixed feed pagination and clean chapter deduplication",
+    "1-Tap Find Ch. 1 recovery banner for older library entries missing early chapters",
+    "Full parity across local preview, GitHub Pages + Vercel relay, and Standalone Android APK"
   ],
   "forceReload": false
 }

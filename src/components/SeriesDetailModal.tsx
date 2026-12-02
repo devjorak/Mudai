@@ -402,13 +402,37 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     notify(`Marked through Ch. ${ch.number} as read.`, 'success');
   };
 
-  // 1-Tap Source Migration search across other enabled extensions
-  const handleOpenSourceMigration = async () => {
-    setMigrateOpen((prev) => !prev);
-    if (migrateOpen) return;
-    const altSources = extensions.filter(
-      (e) => e.enabled && e.type !== 'local' && e.id !== series.sourceId,
-    );
+  // 1-Tap Source Migration search across other enabled extensions + built-in complete sources
+  const handleOpenSourceMigration = async (forceOpen = false) => {
+    if (!forceOpen && migrateOpen) {
+      setMigrateOpen(false);
+      return;
+    }
+    setMigrateOpen(true);
+
+    const priorityIds = ['comix', 'asura', 'weebcentral', 'mangapill', 'mudai_manhwa', 'mudai_manga'];
+    const altMap = new Map<string, {id: string; name: string}>();
+    for (const id of priorityIds) {
+      if (id === series.sourceId) continue;
+      const ext = extensions.find((e) => e.id === id);
+      if (ext) {
+        altMap.set(id, {id: ext.id, name: ext.name});
+      } else if (id === 'comix' || id === 'asura' || id === 'weebcentral' || id === 'mangapill') {
+        const labelMap: Record<string, string> = {
+          comix: 'Comix',
+          asura: 'Asura Scans',
+          weebcentral: 'WeebCentral',
+          mangapill: 'MangaPill',
+        };
+        altMap.set(id, {id, name: labelMap[id]});
+      }
+    }
+    for (const ext of extensions) {
+      if (ext.enabled && ext.type !== 'local' && ext.id !== series.sourceId && !altMap.has(ext.id)) {
+        altMap.set(ext.id, {id: ext.id, name: ext.name});
+      }
+    }
+    const altSources = Array.from(altMap.values());
     if (altSources.length === 0) {
       notify('Enable another source in Sources tab to migrate this title.', 'error');
       return;
@@ -419,7 +443,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
       const results: Array<{series: Series; sourceName: string; chapters: Chapter[]}> = [];
       const searchTerm = getDisplayTitle(series, true);
       await Promise.allSettled(
-        altSources.slice(0, 5).map(async (ext) => {
+        altSources.slice(0, 6).map(async (ext) => {
           const adapter = resolveAdapter(ext.id, extensions);
           const found = await adapter.search({
             query: searchTerm,
@@ -439,7 +463,19 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
           }
         }),
       );
-      results.sort((a, b) => b.chapters.length - a.chapters.length);
+      // Prioritize sources that actually include Chapter 1, then by total chapter count
+      results.sort((a, b) => {
+        const aHasCh1 = a.chapters.some((c) => {
+          const n = parseFloat(c.number);
+          return !Number.isNaN(n) && n <= 1;
+        });
+        const bHasCh1 = b.chapters.some((c) => {
+          const n = parseFloat(c.number);
+          return !Number.isNaN(n) && n <= 1;
+        });
+        if (aHasCh1 !== bHasCh1) return aHasCh1 ? -1 : 1;
+        return b.chapters.length - a.chapters.length;
+      });
       setMigrationCandidates(results);
     } finally {
       setMigratingSearch(false);
@@ -780,38 +816,67 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                         </p>
                       ) : (
                         <div className="divide-y divide-white/8 max-h-56 overflow-y-auto">
-                          {migrationCandidates.map((cand) => (
-                            <div
-                              key={`${cand.series.sourceId}_${cand.series.id}`}
-                              className="flex items-center justify-between gap-3 py-2.5"
-                            >
-                              <div className="min-w-0">
-                                <p className="truncate text-xs font-semibold text-[#F4F4F5]">
-                                  {getDisplayTitle(cand.series, settings.preferEnglishTitles)}
-                                </p>
-                                <p className="text-[11px] text-[#A1A1AA]">
-                                  {cand.sourceName} ·{' '}
-                                  <span className="font-mono tabular-nums">
-                                    {cand.chapters.length} chapters
-                                  </span>
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                disabled={migratingId === cand.series.id}
-                                onClick={() => void handleConfirmMigration(cand)}
-                                className="liquid-glass-accent shrink-0 min-h-[34px] rounded-xl px-3 text-xs font-semibold text-white disabled:opacity-50"
+                          {migrationCandidates.map((cand) => {
+                            const minCh = cand.chapters.reduce<number | null>((acc, c) => {
+                              const n = parseFloat(c.number);
+                              if (Number.isNaN(n)) return acc;
+                              return acc === null || n < acc ? n : acc;
+                            }, null);
+                            return (
+                              <div
+                                key={`${cand.series.sourceId}_${cand.series.id}`}
+                                className="flex items-center justify-between gap-3 py-2.5"
                               >
-                                {migratingId === cand.series.id ? 'Migrating...' : 'Migrate'}
-                              </button>
-                            </div>
-                          ))}
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-semibold text-[#F4F4F5]">
+                                    {getDisplayTitle(cand.series, settings.preferEnglishTitles)}
+                                  </p>
+                                  <p className="text-[11px] text-[#A1A1AA]">
+                                    {cand.sourceName} ·{' '}
+                                    <span className="font-mono tabular-nums">
+                                      {cand.chapters.length} chapters
+                                      {minCh !== null ? ` · starts Ch. ${minCh}` : ''}
+                                    </span>
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={migratingId === cand.series.id}
+                                  onClick={() => void handleConfirmMigration(cand)}
+                                  className="liquid-glass-accent shrink-0 min-h-[34px] rounded-xl px-3 text-xs font-semibold text-white disabled:opacity-50"
+                                >
+                                  {migratingId === cand.series.id ? 'Migrating...' : 'Switch'}
+                                </button>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
                   </motion.div>
                 )}
               </AnimatePresence>
+
+              {/* Missing Chapter 1 Auto-Recovery Notice */}
+              {!loadingChapters &&
+                series.sourceId !== 'local' &&
+                earliestChapter &&
+                !Number.isNaN(parseFloat(earliestChapter.number)) &&
+                parseFloat(earliestChapter.number) > 1.5 && (
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5">
+                    <p className="text-xs text-[#D4D4D8]">
+                      Starts at <span className="font-mono font-semibold text-white">Ch. {earliestChapter.number}</span> on {sourceName}. Earlier chapters may be complete on Comix, Asura Scans, or WeebCentral.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenSourceMigration(true)}
+                      className="liquid-glass-subtle inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white whitespace-nowrap"
+                    >
+                      <Repeat className="h-3.5 w-3.5" />
+                      <span className="liquid-btn-glow">Find Ch. 1</span>
+                    </button>
+                  </div>
+                )}
             </div>
           </div>
 

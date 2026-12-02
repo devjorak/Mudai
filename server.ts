@@ -13,6 +13,12 @@ import {
   type EngineFetcher,
   type ImageUrlRewriter,
 } from './src/services/genericSourceEngine.ts';
+import {
+  getLiveChaptersBySeriesId,
+  getLivePagesByChapterId,
+  searchLiveProvider,
+  type LiveProviderId,
+} from './src/services/liveSourcesEngine.ts';
 import type {SearchFilters} from './src/types/reader.ts';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -349,16 +355,17 @@ async function startServer() {
       const total = firstPage.total;
 
       if (total > 500) {
+        const cappedTotal = Math.min(total, 4000);
         const extraOffsets: number[] = [];
-        for (let off = 500; off < Math.min(total, 1500); off += 500) {
+        for (let off = 500; off < cappedTotal; off += 500) {
           extraOffsets.push(off);
         }
-        if (total > 1500) {
-          extraOffsets.push(Math.max(1500, total - 500));
-        }
-        const extraPages = await Promise.all(extraOffsets.map((off) => fetchFeedPage(off)));
-        for (const page of extraPages) {
-          if (page.ok) combined.push(...page.data);
+        for (let i = 0; i < extraOffsets.length; i += 4) {
+          const batch = extraOffsets.slice(i, i + 4);
+          const extraPages = await Promise.all(batch.map((off) => fetchFeedPage(off)));
+          for (const page of extraPages) {
+            if (page.ok) combined.push(...page.data);
+          }
         }
       }
 
@@ -536,6 +543,73 @@ async function startServer() {
       res.json(await upstream.json());
     } catch {
       res.status(502).json({error: 'Comix source is currently unreachable.'});
+    }
+  });
+
+  const LIVE_PROVIDERS = new Set<LiveProviderId>([
+    'asura',
+    'comix',
+    'weebcentral',
+    'mangapill',
+    'mudai_manhwa',
+    'mudai_manga',
+  ]);
+
+  app.get('/api/sources/live/:provider/search', async (req: Request, res: Response) => {
+    const provider = String(req.params.provider || '').toLowerCase() as LiveProviderId;
+    if (!LIVE_PROVIDERS.has(provider)) {
+      res.status(404).json({error: 'Unknown live provider.'});
+      return;
+    }
+    try {
+      const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
+      const rawFormat = typeof req.query.format === 'string' ? req.query.format : 'all';
+      const format = rawFormat === 'manhwa' || rawFormat === 'manga' ? rawFormat : 'all';
+      const page = Math.max(1, Math.min(20, Number(req.query.page) || 1));
+      const limit = Math.max(1, Math.min(36, Number(req.query.limit) || 28));
+      const items = await searchLiveProvider({provider, query: q, format, page, limit});
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.json({provider, items});
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Unable to fetch from live source.',
+      });
+    }
+  });
+
+  app.get('/api/sources/live/chapters/:seriesId', async (req: Request, res: Response) => {
+    const seriesId = String(req.params.seriesId || '').trim();
+    const sourceId =
+      typeof req.query.sourceId === 'string' ? req.query.sourceId.slice(0, 64) : undefined;
+    if (!seriesId || seriesId.length > 140) {
+      res.status(400).json({error: 'Invalid series ID.'});
+      return;
+    }
+    try {
+      const chapters = await getLiveChaptersBySeriesId(seriesId, sourceId);
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.json({seriesId, chapters});
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Unable to fetch live chapters.',
+      });
+    }
+  });
+
+  app.get('/api/sources/live/pages/:chapterId', async (req: Request, res: Response) => {
+    const chapterId = String(req.params.chapterId || '').trim();
+    if (!chapterId || chapterId.length > 140) {
+      res.status(400).json({error: 'Invalid chapter ID.'});
+      return;
+    }
+    try {
+      const pages = await getLivePagesByChapterId(chapterId);
+      res.setHeader('Cache-Control', 'public, max-age=60');
+      res.json({chapterId, pages});
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Unable to fetch live chapter pages.',
+      });
     }
   });
 

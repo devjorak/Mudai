@@ -1,8 +1,38 @@
 import type {IncomingMessage, ServerResponse} from 'node:http';
+import {
+  getLiveChaptersBySeriesId,
+  getLivePagesByChapterId,
+  searchLiveProvider,
+  type LiveProviderId,
+} from '../src/services/liveSourcesEngine';
 
 const MANGADEX_API = 'https://api.mangadex.org';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IMAGE_HOST_RE = /^(uploads\.mangadex\.org|[a-z0-9-]+\.mangadex\.network)$/i;
+const BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
+const LIVE_PROVIDERS = new Set<LiveProviderId>([
+  'asura',
+  'comix',
+  'weebcentral',
+  'mangapill',
+  'mudai_manhwa',
+  'mudai_manga',
+]);
+
+function isPlaceholderRepoEntry(name: string, endpointUrl: string): boolean {
+  const n = (name || '').trim().toLowerCase();
+  const u = (endpointUrl || '').trim().toLowerCase();
+  return (
+    !n ||
+    n.includes('outdated app') ||
+    n.includes('update your app') ||
+    n.includes('unsupported') ||
+    n === 'stub' ||
+    u.includes('example.com') ||
+    u.includes('localhost')
+  );
+}
 
 interface PresetConfig {
   langs?: string[];
@@ -129,18 +159,22 @@ async function readJsonBody(
 }
 
 function isBlockedHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   return (
     h === 'localhost' ||
-    h === '127.0.0.1' ||
     h === '::1' ||
     h === '0.0.0.0' ||
     h.endsWith('.local') ||
     h.endsWith('.internal') ||
+    h.startsWith('127.') ||
     h.startsWith('10.') ||
     h.startsWith('192.168.') ||
     h.startsWith('169.254.') ||
-    /^172\.(1[6-9]|2\d|3[0-1])\./.test(h)
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(h) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) ||
+    h.startsWith('fc') ||
+    h.startsWith('fd') ||
+    h.startsWith('fe80:')
   );
 }
 
@@ -314,6 +348,48 @@ export default async function handler(
       return;
     }
 
+    const liveSearchMatch = normalizedPath.match(/^\/api\/sources\/live\/([^/]+)\/search$/);
+    if (liveSearchMatch) {
+      const provider = decodeURIComponent(liveSearchMatch[1]).toLowerCase() as LiveProviderId;
+      if (!LIVE_PROVIDERS.has(provider)) {
+        sendJson(res, 404, {error: 'Unknown live provider.'}, 0);
+        return;
+      }
+      const q = (parsedUrl.searchParams.get('q') || '').slice(0, 120);
+      const rawFormat = parsedUrl.searchParams.get('format') || 'all';
+      const format = rawFormat === 'manhwa' || rawFormat === 'manga' ? rawFormat : 'all';
+      const page = Math.max(1, Math.min(20, Number(parsedUrl.searchParams.get('page')) || 1));
+      const limit = Math.max(1, Math.min(36, Number(parsedUrl.searchParams.get('limit')) || 28));
+      const items = await searchLiveProvider({provider, query: q, format, page, limit});
+      sendJson(res, 200, {provider, items}, 120);
+      return;
+    }
+
+    const liveChaptersMatch = normalizedPath.match(/^\/api\/sources\/live\/chapters\/([^/]+)$/);
+    if (liveChaptersMatch) {
+      const seriesId = decodeURIComponent(liveChaptersMatch[1]).trim();
+      const sourceId = (parsedUrl.searchParams.get('sourceId') || '').slice(0, 64) || undefined;
+      if (!seriesId || seriesId.length > 140) {
+        sendJson(res, 400, {error: 'Invalid series ID.'}, 0);
+        return;
+      }
+      const chapters = await getLiveChaptersBySeriesId(seriesId, sourceId);
+      sendJson(res, 200, {seriesId, chapters}, 120);
+      return;
+    }
+
+    const livePagesMatch = normalizedPath.match(/^\/api\/sources\/live\/pages\/([^/]+)$/);
+    if (livePagesMatch) {
+      const chapterId = decodeURIComponent(livePagesMatch[1]).trim();
+      if (!chapterId || chapterId.length > 140) {
+        sendJson(res, 400, {error: 'Invalid chapter ID.'}, 0);
+        return;
+      }
+      const pages = await getLivePagesByChapterId(chapterId);
+      sendJson(res, 200, {chapterId, pages}, 60);
+      return;
+    }
+
     const feedMatch = normalizedPath.match(/^\/api\/mangadex\/manga\/([^/]+)\/feed$/);
     if (feedMatch) {
       const id = decodeURIComponent(feedMatch[1]);
@@ -349,12 +425,15 @@ export default async function handler(
       }
       const combined: unknown[] = [...first.data];
       if (first.total > 500) {
+        const cappedTotal = Math.min(first.total, 4000);
         const extraOffsets: number[] = [];
-        for (let off = 500; off < Math.min(first.total, 1500); off += 500) extraOffsets.push(off);
-        if (first.total > 1500) extraOffsets.push(Math.max(1500, first.total - 500));
-        const extraPages = await Promise.all(extraOffsets.map((off) => fetchFeedPage(off)));
-        for (const page of extraPages) {
-          if (page.ok) combined.push(...page.data);
+        for (let off = 500; off < cappedTotal; off += 500) extraOffsets.push(off);
+        for (let i = 0; i < extraOffsets.length; i += 4) {
+          const batch = extraOffsets.slice(i, i + 4);
+          const extraPages = await Promise.all(batch.map((off) => fetchFeedPage(off)));
+          for (const page of extraPages) {
+            if (page.ok) combined.push(...page.data);
+          }
         }
       }
       sendJson(res, 200, {data: combined, total: first.total}, 120);
@@ -399,8 +478,9 @@ export default async function handler(
       }
 
       const headers: Record<string, string> = {
-        'User-Agent': 'MudaiReaderPWA/1.1',
+        'User-Agent': BROWSER_UA,
         Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
       };
       if (rawRef && rawRef.length <= 300) {
         try {
@@ -416,7 +496,7 @@ export default async function handler(
         }
       }
 
-      const up = await fetch(parsed.toString(), {headers});
+      const up = await fetch(parsed.toString(), {headers, signal: AbortSignal.timeout(15000)});
       if (!up.ok) {
         setCors(res);
         res.statusCode = up.status;
@@ -424,7 +504,15 @@ export default async function handler(
         return;
       }
       const ct = up.headers.get('content-type') || 'image/jpeg';
+      if (!ct.startsWith('image/') && !ct.includes('octet-stream')) {
+        sendJson(res, 415, {error: 'Upstream resource is not an image.'}, 0);
+        return;
+      }
       const buf = Buffer.from(await up.arrayBuffer());
+      if (buf.byteLength > 15 * 1024 * 1024) {
+        sendJson(res, 413, {error: 'Image exceeds size limit.'}, 0);
+        return;
+      }
       setCors(res);
       res.statusCode = 200;
       res.setHeader('Content-Type', ct.startsWith('image/') ? ct : 'image/jpeg');
@@ -501,14 +589,17 @@ export default async function handler(
           if (!src || typeof src !== 'object') continue;
           const s = src as Record<string, unknown>;
           if (!s.name) continue;
+          const pkgName = String(s.name).trim();
+          const endpointUrl = String(s.baseUrl || s.endpointUrl || '');
+          if (isPlaceholderRepoEntry(pkgName, endpointUrl)) continue;
           packages.push({
             id: String(s.id || s.name)
               .toLowerCase()
               .replace(/[^a-z0-9]+/g, '_'),
-            name: String(s.name).trim(),
+            name: pkgName,
             language: String(s.lang || lang),
             version,
-            endpointUrl: String(s.baseUrl || s.endpointUrl || ''),
+            endpointUrl,
           });
         }
       }

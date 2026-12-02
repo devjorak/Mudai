@@ -97,6 +97,7 @@ const STORAGE_KEYS = {
   profile: 'mudai_profile_v3',
   updates: 'mudai_updates_v3',
   friends: 'mudai_friends_v1',
+  builtinSeededV21: 'mudai_builtin_v21_seeded',
 };
 
 const DEFAULT_SETTINGS: ReaderSettings = {
@@ -189,6 +190,45 @@ function withBuiltInMudaiCatalog(
     ...catalog,
     [BUILTIN_MUDAI_STORE_ID]: MUDAI_OFFICIAL_PACKAGES,
   };
+}
+
+function mergeBuiltInMudaiExtensionsOnce(list: SourceExtension[]): SourceExtension[] {
+  const byId = new Map<string, SourceExtension>();
+  for (const ext of list) {
+    const official = MUDAI_OFFICIAL_PACKAGES.find((p) => p.id === ext.id);
+    if (official) {
+      byId.set(ext.id, {
+        ...ext,
+        name: official.name,
+        type: official.type,
+        endpointUrl: official.endpointUrl,
+        storeId: BUILTIN_MUDAI_STORE_ID,
+        version: official.version,
+        description: official.description,
+      });
+    } else {
+      byId.set(ext.id, ext);
+    }
+  }
+  let alreadySeeded = false;
+  try {
+    alreadySeeded = localStorage.getItem(STORAGE_KEYS.builtinSeededV21) === '1';
+  } catch {
+    alreadySeeded = false;
+  }
+  if (!alreadySeeded) {
+    for (const def of DEFAULT_EXTENSIONS) {
+      if (!byId.has(def.id)) {
+        byId.set(def.id, {...def, addedAt: Date.now()});
+      }
+    }
+    try {
+      localStorage.setItem(STORAGE_KEYS.builtinSeededV21, '1');
+    } catch {
+      // Ignore storage error
+    }
+  }
+  return Array.from(byId.values());
 }
 
 export interface ToastItem {
@@ -378,11 +418,13 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     loadJson(STORAGE_KEYS.logs, createInitialLogs()),
   );
   const [extensions, setExtensions] = useState<SourceExtension[]>(() =>
-    loadJson(STORAGE_KEYS.extensions, DEFAULT_EXTENSIONS).filter(
-      (e) =>
-        e.id !== 'curated' &&
-        !DEPRECATED_MUDAI_EXT_IDS.has(e.id) &&
-        (e.type === 'local' || !isPlaceholderRepoEntry(e.name, e.endpointUrl)),
+    mergeBuiltInMudaiExtensionsOnce(
+      loadJson(STORAGE_KEYS.extensions, DEFAULT_EXTENSIONS).filter(
+        (e) =>
+          e.id !== 'curated' &&
+          !DEPRECATED_MUDAI_EXT_IDS.has(e.id) &&
+          (e.type === 'local' || !isPlaceholderRepoEntry(e.name, e.endpointUrl)),
+      ),
     ),
   );
   const [extensionStores, setExtensionStores] = useState<ExtensionStoreRepo[]>(() =>
@@ -1050,7 +1092,12 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                     addedAt: d.createdAt?.toMillis?.() ?? Date.now(),
                   });
                 });
-                setExtensions(Array.from(cloudMap.values()));
+                const mergedCloud = mergeBuiltInMudaiExtensionsOnce(Array.from(cloudMap.values()));
+                const newlySeeded = mergedCloud.filter((ext) => !cloudMap.has(ext.id));
+                if (newlySeeded.length > 0) {
+                  void Promise.all(newlySeeded.map((ext) => syncExtensionToCloud(user.uid, ext)));
+                }
+                setExtensions(mergedCloud);
               }
             },
             (err) => {

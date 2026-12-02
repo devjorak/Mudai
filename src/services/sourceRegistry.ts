@@ -35,7 +35,7 @@ export const BUILTIN_MUDAI_STORE: ExtensionStoreRepo = {
   websiteUrl: '',
   communityUrl: '',
   description:
-    'Built-in official source store by devjorak — dedicated HD Manhwa and Manga feeds ready out of the box.',
+    'Built-in official source store by devjorak — live Asura Scans, Comix.to, WeebCentral, and complete Chapter 1-to-latest Manhwa & Manga feeds.',
   addedAt: 0,
   isBuiltIn: true,
   creator: 'devjorak',
@@ -45,17 +45,66 @@ export const DEFAULT_EXTENSION_STORES: ExtensionStoreRepo[] = [BUILTIN_MUDAI_STO
 
 export const MUDAI_OFFICIAL_PACKAGES: StoreCatalogPackage[] = [
   {
+    id: 'asura',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Asura Scans',
+    type: 'asura',
+    language: 'en',
+    version: '2.1.0',
+    endpointUrl: 'https://asurascans.com',
+    description:
+      'Direct live Asura Scans API — complete full-color Korean manhwa from Chapter 1 to latest.',
+    formats: 'Manhwa · Long Strip',
+    category: 'manhwa',
+    tags: ['Asura', 'Action', 'Fantasy', 'Complete'],
+    hasScanlators: true,
+    featured: true,
+  },
+  {
+    id: 'comix',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Comix',
+    type: 'comix',
+    language: 'en',
+    version: '2.1.0',
+    endpointUrl: 'https://comix.to',
+    description:
+      'Direct live Comix.to feed — complete Chapter 1 to latest across official & scanlator releases.',
+    formats: 'Manhwa & Manga',
+    category: 'multi',
+    tags: ['Comix.to', 'Official', 'Complete', 'HD'],
+    hasScanlators: true,
+    featured: true,
+  },
+  {
+    id: 'weebcentral',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'WeebCentral',
+    type: 'store_pkg',
+    language: 'en',
+    version: '2.1.0',
+    endpointUrl: 'https://weebcentral.com',
+    description:
+      'Complete official-quality Manga & Manhwa archive from Chapter 1 with zero missing early chapters.',
+    formats: 'Manga & Manhwa',
+    category: 'multi',
+    tags: ['Official Scans', 'Complete', 'High-Res'],
+    hasScanlators: true,
+    featured: true,
+  },
+  {
     id: 'mudai_manhwa',
     storeId: BUILTIN_MUDAI_STORE_ID,
     name: 'Manhwa',
     type: 'store_pkg',
     language: 'en',
-    version: '2.0.0',
+    version: '2.1.0',
     endpointUrl: 'https://mudai.app/sources/manhwa',
-    description: 'Full-color Korean long-strip manhwa & webtoons tuned for seamless vertical reading.',
+    description:
+      'Built-in Mudai Manhwa hub combining live Asura Scans + Comix.to for complete Chapter 1-to-latest vertical reading.',
     formats: 'Manhwa · Long Strip',
     category: 'manhwa',
-    tags: ['Manhwa', 'Full Color', 'Long Strip'],
+    tags: ['Manhwa', 'Full Color', 'Complete'],
     hasScanlators: true,
     featured: true,
   },
@@ -65,12 +114,13 @@ export const MUDAI_OFFICIAL_PACKAGES: StoreCatalogPackage[] = [
     name: 'Manga',
     type: 'store_pkg',
     language: 'en',
-    version: '2.0.0',
+    version: '2.1.0',
     endpointUrl: 'https://mudai.app/sources/manga',
-    description: 'Top-rated Japanese manga across shounen, seinen, and serialized classics.',
+    description:
+      'Built-in Mudai Manga hub combining live WeebCentral + Comix.to for complete Chapter 1-to-latest series.',
     formats: 'Manga · Paged',
     category: 'manga',
-    tags: ['Manga', 'High-Res', 'Japanese'],
+    tags: ['Manga', 'High-Res', 'Complete'],
     hasScanlators: true,
     featured: true,
   },
@@ -79,34 +129,6 @@ export const MUDAI_OFFICIAL_PACKAGES: StoreCatalogPackage[] = [
 export const STORE_PACKAGES_CATALOG: StoreCatalogPackage[] = [
   ...MUDAI_OFFICIAL_PACKAGES,
   // Keiyoushi Extension Store Packages
-  {
-    id: 'asura',
-    storeId: 'store_keiyoushi',
-    name: 'Asura Scans',
-    type: 'asura',
-    language: 'en',
-    version: '1.4.48',
-    endpointUrl: 'https://asuracomic.net',
-    description: 'High-speed Korean manhwa & action fantasy webtoon catalog.',
-    formats: 'Manhwa · Long Strip',
-    category: 'manhwa',
-    tags: ['Action', 'Fantasy', 'Dungeon', 'Korean'],
-    hasScanlators: true,
-  },
-  {
-    id: 'comix',
-    storeId: 'store_keiyoushi',
-    name: 'Comix',
-    type: 'comix',
-    language: 'en',
-    version: '1.3.12',
-    endpointUrl: 'https://comix.to',
-    description: 'Multi-format high-resolution manhwa and manga aggregator.',
-    formats: 'Manhwa & Manga',
-    category: 'multi',
-    tags: ['Top Rated', 'Multi-Format', 'HD'],
-    hasScanlators: true,
-  },
   {
     id: 'mangadex',
     storeId: 'store_keiyoushi',
@@ -353,11 +375,13 @@ function matchCatalogAdapter(
       pn.includes(n) ||
       (pkg.id === 'asura' && (n.includes('asura') || u.includes('asura'))) ||
       (pkg.id === 'comix' && (n.includes('comix') || u.includes('comix'))) ||
+      (pkg.id === 'weebcentral' && (n.includes('weebcentral') || n.includes('weeb central') || u.includes('weebcentral'))) ||
+      (pkg.id === 'mangapill' && (n.includes('mangapill') || u.includes('mangapill'))) ||
       (pkg.id === 'mangadex' && (n.includes('mangadex') || u.includes('mangadex'))) ||
       (pkg.id === 'reaper' && (n.includes('reaper') || u.includes('reaper'))) ||
       (pkg.id === 'flame' && (n.includes('flame') || u.includes('flame'))) ||
       (pkg.id === 'mangapark' && (n.includes('mangapark') || u.includes('mangapark'))) ||
-      (pkg.id === 'mangasee' && (n.includes('mangasee') || n.includes('weeb central') || u.includes('mangasee'))) ||
+      (pkg.id === 'mangasee' && (n.includes('mangasee') || u.includes('mangasee'))) ||
       (pkg.id === 'bato' && (n.includes('bato') || u.includes('bato'))) ||
       (pkg.id === 'webtoons' && (n.includes('webtoon') || u.includes('webtoon'))) ||
       (pkg.id === 'luminous' && (n.includes('luminous') || u.includes('luminous'))) ||
@@ -421,7 +445,7 @@ export function getSourceRelayUrl(): string {
       ?.VITE_API_BASE_URL || '';
   const normalizedEnv = normalizeRelayBase(envBase);
   if (normalizedEnv) return normalizedEnv;
-  if (isStaticGitHubHost()) {
+  if (isStaticGitHubHost() || isAndroidAssetHost()) {
     return DEFAULT_GITHUB_PAGES_RELAY;
   }
   return '';
@@ -516,15 +540,35 @@ function isStaticOrStandaloneHost(): boolean {
 
 function buildLiveImageUrl(rawUrl: string): string {
   if (!rawUrl) return '';
+  // Standalone Android APK intercepts /api/mangadex/image natively on-device for zero relay overhead
+  if (isAndroidAssetHost()) {
+    return `/api/mangadex/image?url=${encodeURIComponent(rawUrl)}`;
+  }
   const relayBase = getSourceRelayUrl();
   if (relayBase) {
     return `${relayBase}/api/mangadex/image?url=${encodeURIComponent(rawUrl)}`;
   }
-  // Express server, Vercel deployment, and Android native MainActivity all serve /api/mangadex/image
-  if (isAndroidAssetHost() || !isStaticOrStandaloneHost()) {
+  if (!isStaticOrStandaloneHost()) {
     return `/api/mangadex/image?url=${encodeURIComponent(rawUrl)}`;
   }
-  // Static GitHub Pages PWA loads directly from MangaDex image CDN (with referrerPolicy="no-referrer")
+  return rawUrl;
+}
+
+function buildProxyImageUrl(rawUrl: string, referer?: string): string {
+  if (!rawUrl) return '';
+  if (!/^https?:\/\//i.test(rawUrl)) return rawUrl;
+  const qs = `url=${encodeURIComponent(rawUrl)}${referer ? `&ref=${encodeURIComponent(referer)}` : ''}`;
+  // Standalone Android APK intercepts /api/proxy/image natively in MainActivity.kt
+  if (isAndroidAssetHost()) {
+    return `/api/proxy/image?${qs}`;
+  }
+  const relayBase = getSourceRelayUrl();
+  if (relayBase) {
+    return `${relayBase}/api/proxy/image?${qs}`;
+  }
+  if (!isStaticOrStandaloneHost()) {
+    return `/api/proxy/image?${qs}`;
+  }
   return rawUrl;
 }
 
@@ -1193,18 +1237,19 @@ async function fetchLiveChapters(
     const combined: LiveFeedItem[] = [...(first.data || [])];
     const total = typeof first.total === 'number' ? first.total : combined.length;
     if (total > 500) {
+      const cappedTotal = Math.min(total, 4000);
       const extraOffsets: number[] = [];
-      for (let off = 500; off < Math.min(total, 1500); off += 500) {
+      for (let off = 500; off < cappedTotal; off += 500) {
         extraOffsets.push(off);
       }
-      if (total > 1500) {
-        extraOffsets.push(Math.max(1500, total - 500));
-      }
-      const extraPages = await Promise.all(
-        extraOffsets.map((off) => fetchPage(off).catch(() => ({data: [] as LiveFeedItem[]}))),
-      );
-      for (const page of extraPages) {
-        combined.push(...(page.data || []));
+      for (let i = 0; i < extraOffsets.length; i += 4) {
+        const batch = extraOffsets.slice(i, i + 4);
+        const extraPages = await Promise.all(
+          batch.map((off) => fetchPage(off).catch(() => ({data: [] as LiveFeedItem[]}))),
+        );
+        for (const page of extraPages) {
+          combined.push(...(page.data || []));
+        }
       }
     }
     json = {data: combined};
@@ -1214,7 +1259,8 @@ async function fetchLiveChapters(
 
   for (const item of json.data || []) {
     if (item.attributes.externalUrl || !item.attributes.pages) continue;
-    const num = item.attributes.chapter || '0';
+    const rawNum = item.attributes.chapter || '0';
+    const num = normalizeClientChapterNumber(rawNum);
     const groups = (item.relationships || [])
       .filter((r) => r.type === 'scanlation_group' && r.attributes?.name)
       .map((r) => r.attributes!.name!.trim())
@@ -1236,7 +1282,26 @@ async function fetchLiveChapters(
       scanlator: groupLabel,
     });
   }
+  chapters.sort((a, b) => {
+    const na = parseFloat(a.number);
+    const nb = parseFloat(b.number);
+    if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+    return a.number.localeCompare(b.number, undefined, {numeric: true});
+  });
   return chapters;
+}
+
+function normalizeClientChapterNumber(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '0';
+  const num = Number(trimmed);
+  if (Number.isFinite(num)) return String(num);
+  const m = trimmed.match(/(\d+(?:\.\d+)?)/);
+  if (m) {
+    const parsed = Number(m[1]);
+    return Number.isFinite(parsed) ? String(parsed) : m[1];
+  }
+  return trimmed;
 }
 
 export function dedupeChaptersForReader(
@@ -1256,26 +1321,45 @@ export function dedupeChaptersForReader(
     return !blocked.has(sc);
   });
 
-  // Pick the best single release per chapter number (preferring starred scanlators)
+  // Pick the best single release per normalized chapter number (preferring starred, official, named group, higher pages)
   const byNumber = new Map<string, Chapter>();
   for (const ch of filtered) {
-    const existing = byNumber.get(ch.number);
+    const key = normalizeClientChapterNumber(ch.number);
+    const existing = byNumber.get(key);
     if (!existing) {
-      byNumber.set(ch.number, ch);
+      byNumber.set(key, ch);
       continue;
     }
-    const chPreferred = preferred.has((ch.scanlator || '').toLowerCase());
-    const exPreferred = preferred.has((existing.scanlator || '').toLowerCase());
-    if (chPreferred && !exPreferred) {
-      byNumber.set(ch.number, ch);
+    const chSc = (ch.scanlator || 'No Group').toLowerCase();
+    const exSc = (existing.scanlator || 'No Group').toLowerCase();
+    const chPreferred = preferred.has(chSc);
+    const exPreferred = preferred.has(exSc);
+    if (chPreferred !== exPreferred) {
+      if (chPreferred) byNumber.set(key, ch);
+      continue;
+    }
+    const chOfficial = chSc === 'official' || chSc === 'weebcentral' || chSc === 'asura scans';
+    const exOfficial = exSc === 'official' || exSc === 'weebcentral' || exSc === 'asura scans';
+    if (chOfficial !== exOfficial) {
+      if (chOfficial) byNumber.set(key, ch);
+      continue;
+    }
+    const chHasGroup = chSc !== 'no group' && chSc !== '';
+    const exHasGroup = exSc !== 'no group' && exSc !== '';
+    if (chHasGroup !== exHasGroup) {
+      if (chHasGroup) byNumber.set(key, ch);
+      continue;
+    }
+    if ((ch.pageCount || 0) > (existing.pageCount || 0)) {
+      byNumber.set(key, ch);
     }
   }
 
   return Array.from(byNumber.values()).sort((a, b) => {
     const na = parseFloat(a.number);
     const nb = parseFloat(b.number);
-    if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
-    return a.number.localeCompare(b.number);
+    if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+    return a.number.localeCompare(b.number, undefined, {numeric: true});
   });
 }
 
@@ -1355,93 +1439,212 @@ export const mangadexAdapter: SourceAdapter = {
   },
 };
 
-// 3. Asura Scans Adapter (Korean Manhwa & Webtoon Live Feed)
-export const asuraAdapter: SourceAdapter = {
+function isLivePrefixedId(id: string): boolean {
+  return (
+    id.startsWith('asura__') ||
+    id.startsWith('comix__') ||
+    id.startsWith('weeb__') ||
+    id.startsWith('pill__')
+  );
+}
+
+interface RemoteLiveSeriesItem {
+  id: string;
+  sourceId: string;
+  title: string;
+  englishTitle?: string;
+  originalTitle?: string;
+  author: string;
+  artist?: string;
+  format: 'manhwa' | 'manga';
+  status: 'ongoing' | 'completed' | 'hiatus';
+  genres: string[];
+  coverUrl: string;
+  coverReferer?: string;
+  synopsis: string;
+  chapterCount: number;
+  year?: number;
+  updatedAt: string;
+}
+
+function createLiveProviderAdapter(config: {
+  id: string;
+  provider: 'asura' | 'comix' | 'weebcentral' | 'mangapill' | 'mudai_manhwa' | 'mudai_manga';
+  name: string;
+  type: SourceAdapter['type'];
+  formatLock?: 'manhwa' | 'manga';
+  fallbackPreset?: {langs?: string[]; orderKey: string};
+}): SourceAdapter {
+  return {
+    id: config.id,
+    name: config.name,
+    type: config.type,
+    language: 'en',
+    async search(filters) {
+      if (config.formatLock === 'manhwa' && filters.format === 'manga') return [];
+      if (config.formatLock === 'manga' && filters.format === 'manhwa') return [];
+
+      const params = new URLSearchParams();
+      if (filters.query.trim()) params.set('q', filters.query.trim());
+      if (filters.format !== 'all') params.set('format', filters.format);
+      params.set('limit', '28');
+
+      const liveResp = await tryBackendJson<{items?: RemoteLiveSeriesItem[]}>(
+        `/api/sources/live/${encodeURIComponent(config.provider)}/search?${params.toString()}`,
+      ).catch(() => null);
+
+      if (liveResp && Array.isArray(liveResp.items) && liveResp.items.length > 0) {
+        const mapped: Series[] = liveResp.items.map((item) => {
+          const series: Series = {
+            id: item.id,
+            sourceId: config.id,
+            title: item.title,
+            englishTitle: item.englishTitle || item.title,
+            originalTitle: item.originalTitle,
+            author: item.author || config.name,
+            artist: item.artist,
+            format: config.formatLock || item.format,
+            status: item.status || 'ongoing',
+            genres: item.genres?.length ? item.genres : ['Action'],
+            coverUrl: buildProxyImageUrl(item.coverUrl, item.coverReferer),
+            synopsis: item.synopsis || `Read on ${config.name}.`,
+            chapterCount: item.chapterCount || 0,
+            year: item.year,
+            updatedAt: item.updatedAt || new Date().toISOString(),
+          };
+          liveSeriesCache.set(`${config.id}:${series.id}`, series);
+          return series;
+        });
+
+        // Apply optional author & genre filters cleanly on the live provider results
+        const authorFilter = filters.author.trim().toLowerCase();
+        const genreFilters = filters.genres.map((g) => g.toLowerCase());
+        const filtered = mapped.filter((s) => {
+          if (authorFilter && !s.author.toLowerCase().includes(authorFilter)) return false;
+          if (genreFilters.length > 0) {
+            const sg = s.genres.map((g) => g.toLowerCase());
+            if (!genreFilters.some((g) => sg.some((x) => x.includes(g) || g.includes(x)))) {
+              return false;
+            }
+          }
+          return true;
+        });
+        return filtered.length > 0 || authorFilter || genreFilters.length > 0 ? filtered : mapped;
+      }
+
+      // Graceful fallback to MangaDex only if the live upstream provider is temporarily unreachable
+      if (config.fallbackPreset) {
+        const tagMap = await ensureLiveTags();
+        const tagIds = filters.genres
+          .map(
+            (g) =>
+              tagMap.get(g.toLowerCase()) ||
+              (g === 'Dark Fantasy' ? tagMap.get('fantasy') : undefined),
+          )
+          .filter((id): id is string => Boolean(id));
+        const items = await queryMangaDexDirect({
+          title: filters.query.trim(),
+          author: filters.author.trim(),
+          format: config.formatLock || filters.format,
+          langs: config.fallbackPreset.langs,
+          tagIds,
+          orderKey: config.fallbackPreset.orderKey,
+          limit: 18,
+        });
+        return items.map((item) => mapLiveSeries(item, config.id, config.formatLock === 'manhwa'));
+      }
+      return [];
+    },
+    async getSeriesById(seriesId) {
+      return liveSeriesCache.get(`${config.id}:${seriesId}`) ?? null;
+    },
+    async getChapters(seriesId) {
+      if (isLivePrefixedId(seriesId)) {
+        const resp = await tryBackendJson<{chapters?: Chapter[]}>(
+          `/api/sources/live/chapters/${encodeURIComponent(seriesId)}?sourceId=${encodeURIComponent(config.id)}`,
+        );
+        if (!resp?.chapters) {
+          throw new Error(`Unable to reach ${config.name} chapter server.`);
+        }
+        return resp.chapters.map((ch) => ({
+          ...ch,
+          seriesId,
+          sourceId: config.id,
+          number: normalizeClientChapterNumber(ch.number),
+        }));
+      }
+      // Seamless backward compatibility for any legacy MangaDex library items
+      return fetchLiveChapters(seriesId, config.id);
+    },
+    async getChapterPages(chapterId, options) {
+      if (isLivePrefixedId(chapterId)) {
+        const resp = await tryBackendJson<{
+          pages?: Array<{index: number; url: string; referer?: string}>;
+        }>(`/api/sources/live/pages/${encodeURIComponent(chapterId)}`);
+        if (!resp?.pages || resp.pages.length === 0) {
+          throw new Error(`No readable pages returned from ${config.name}.`);
+        }
+        return resp.pages.map((p) => buildProxyImageUrl(p.url, p.referer));
+      }
+      return fetchLiveChapterPages(chapterId, options);
+    },
+  };
+}
+
+// 3. Real Asura Scans Adapter (https://api.asurascans.com — Complete Ch. 1..latest)
+export const asuraAdapter: SourceAdapter = createLiveProviderAdapter({
   id: 'asura',
+  provider: 'asura',
   name: 'Asura Scans',
   type: 'asura',
-  language: 'en',
-  async search(filters) {
-    if (filters.format === 'manga') return [];
-    const tagMap = await ensureLiveTags();
-    const tagIds = filters.genres
-      .map((g) => tagMap.get(g.toLowerCase()) || (g === 'Dark Fantasy' ? tagMap.get('fantasy') : undefined))
-      .filter((id): id is string => Boolean(id));
+  formatLock: 'manhwa',
+  fallbackPreset: {langs: ['ko'], orderKey: 'order[latestUploadedChapter]'},
+});
 
-    const params = new URLSearchParams();
-    if (filters.query.trim()) params.set('title', filters.query.trim());
-    if (filters.author.trim()) params.set('author', filters.author.trim());
-    if (tagIds.length) params.set('tags', tagIds.join(','));
-
-    const backend = await tryBackendJson<{data?: LiveMangaItem[]}>(
-      `/api/sources/asura/manga?${params.toString()}`,
-    ).catch(() => null);
-    const items = backend
-      ? backend.data || []
-      : await queryMangaDexDirect({
-          title: filters.query.trim(),
-          author: filters.author.trim(),
-          langs: ['ko'],
-          tagIds,
-          orderKey: 'order[latestUploadedChapter]',
-          limit: 18,
-        });
-    return items.map((item) => mapLiveSeries(item, 'asura', true));
-  },
-  async getSeriesById(seriesId) {
-    return liveSeriesCache.get(`asura:${seriesId}`) ?? null;
-  },
-  async getChapters(seriesId) {
-    return fetchLiveChapters(seriesId, 'asura');
-  },
-  async getChapterPages(chapterId, options) {
-    return fetchLiveChapterPages(chapterId, options);
-  },
-};
-
-// 4. Comix Adapter (High-Rated Manhwa & Manga Live Feed)
-export const comixAdapter: SourceAdapter = {
+// 4. Real Comix Adapter (https://comix.to — Complete Ch. 1..latest)
+export const comixAdapter: SourceAdapter = createLiveProviderAdapter({
   id: 'comix',
+  provider: 'comix',
   name: 'Comix',
   type: 'comix',
-  language: 'en',
-  async search(filters) {
-    const tagMap = await ensureLiveTags();
-    const tagIds = filters.genres
-      .map((g) => tagMap.get(g.toLowerCase()) || (g === 'Dark Fantasy' ? tagMap.get('fantasy') : undefined))
-      .filter((id): id is string => Boolean(id));
+  fallbackPreset: {orderKey: 'order[rating]'},
+});
 
-    const params = new URLSearchParams();
-    if (filters.query.trim()) params.set('title', filters.query.trim());
-    if (filters.author.trim()) params.set('author', filters.author.trim());
-    if (filters.format !== 'all') params.set('format', filters.format);
-    if (tagIds.length) params.set('tags', tagIds.join(','));
+// 4b. Real WeebCentral Adapter (https://weebcentral.com — Complete Official Ch. 1..latest)
+export const weebcentralAdapter: SourceAdapter = createLiveProviderAdapter({
+  id: 'weebcentral',
+  provider: 'weebcentral',
+  name: 'WeebCentral',
+  type: 'store_pkg',
+  fallbackPreset: {orderKey: 'order[followedCount]'},
+});
 
-    const backend = await tryBackendJson<{data?: LiveMangaItem[]}>(
-      `/api/sources/comix/manga?${params.toString()}`,
-    ).catch(() => null);
-    const items = backend
-      ? backend.data || []
-      : await queryMangaDexDirect({
-          title: filters.query.trim(),
-          author: filters.author.trim(),
-          format: filters.format,
-          tagIds,
-          orderKey: 'order[rating]',
-          limit: 18,
-        });
-    return items.map((item) => mapLiveSeries(item, 'comix'));
-  },
-  async getSeriesById(seriesId) {
-    return liveSeriesCache.get(`comix:${seriesId}`) ?? null;
-  },
-  async getChapters(seriesId) {
-    return fetchLiveChapters(seriesId, 'comix');
-  },
-  async getChapterPages(chapterId, options) {
-    return fetchLiveChapterPages(chapterId, options);
-  },
-};
+// 4c. Real MangaPill Adapter (https://mangapill.com — Complete Backup Mirror)
+export const mangapillAdapter: SourceAdapter = createLiveProviderAdapter({
+  id: 'mangapill',
+  provider: 'mangapill',
+  name: 'MangaPill',
+  type: 'store_pkg',
+});
+
+// 4d. Upgraded Built-in Mudai Manhwa (Real Asura + Comix) & Mudai Manga (Real WeebCentral + Comix)
+export const mudaiManhwaAdapter: SourceAdapter = createLiveProviderAdapter({
+  id: 'mudai_manhwa',
+  provider: 'mudai_manhwa',
+  name: 'Manhwa',
+  type: 'store_pkg',
+  formatLock: 'manhwa',
+  fallbackPreset: {langs: ['ko', 'zh'], orderKey: 'order[followedCount]'},
+});
+
+export const mudaiMangaAdapter: SourceAdapter = createLiveProviderAdapter({
+  id: 'mudai_manga',
+  provider: 'mudai_manga',
+  name: 'Manga',
+  type: 'store_pkg',
+  formatLock: 'manga',
+  fallbackPreset: {langs: ['ja'], orderKey: 'order[followedCount]'},
+});
 
 // 5. Local Device Packs Adapter (IndexedDB)
 export const localPacksAdapter: SourceAdapter = {
@@ -1718,6 +1921,10 @@ export function createStorePresetAdapter(ext: SourceExtension): SourceAdapter {
 export function resolveAdapter(sourceId: string, extensions: SourceExtension[]): SourceAdapter {
   if (sourceId === 'asura') return asuraAdapter;
   if (sourceId === 'comix') return comixAdapter;
+  if (sourceId === 'weebcentral' || sourceId === 'mangasee') return weebcentralAdapter;
+  if (sourceId === 'mangapill') return mangapillAdapter;
+  if (sourceId === 'mudai_manhwa') return mudaiManhwaAdapter;
+  if (sourceId === 'mudai_manga') return mudaiMangaAdapter;
   if (sourceId === 'mangadex') return mangadexAdapter;
   if (sourceId === 'local') return localPacksAdapter;
   const matched = extensions.find((e) => e.id === sourceId);
@@ -1737,5 +1944,5 @@ export function resolveAdapter(sourceId: string, extensions: SourceExtension[]):
       addedAt: Date.now(),
     });
   }
-  return asuraAdapter;
+  return comixAdapter;
 }
