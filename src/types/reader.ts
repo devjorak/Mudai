@@ -239,6 +239,7 @@ export interface SearchFilters {
   genres: string[];
   format: 'all' | SeriesFormat;
   sourceId: string;
+  page?: number;
 }
 
 export interface SourceAdapter {

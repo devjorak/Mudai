@@ -1430,12 +1430,15 @@ export const mangadexAdapter: SourceAdapter = {
       .map((g) => tagMap.get(g.toLowerCase()) || (g === 'Dark Fantasy' ? tagMap.get('fantasy') : undefined))
       .filter((id): id is string => Boolean(id));
 
+    const page = Math.max(1, filters.page || 1);
+    const perPage = 40;
     const params = new URLSearchParams();
     if (filters.query.trim()) params.set('title', filters.query.trim());
     if (filters.author.trim()) params.set('author', filters.author.trim());
     if (filters.format !== 'all') params.set('format', filters.format);
     if (tagIds.length) params.set('tags', tagIds.join(','));
-    params.set('limit', '18');
+    params.set('limit', String(perPage));
+    if (page > 1) params.set('offset', String((page - 1) * perPage));
 
     const backend = await tryBackendJson<{data?: LiveMangaItem[]}>(
       `/api/mangadex/manga?${params.toString()}`,
@@ -1449,7 +1452,8 @@ export const mangadexAdapter: SourceAdapter = {
       `/api/sources/live/weebcentral/search?${new URLSearchParams({
         ...(filters.query.trim() ? {q: filters.query.trim()} : {}),
         ...(filters.format !== 'all' ? {format: filters.format} : {}),
-        limit: '20',
+        page: String(page),
+        limit: '32',
       }).toString()}`,
     ).catch(() => null);
     if (liveFallback?.items?.length) {
@@ -1577,10 +1581,12 @@ function createLiveProviderAdapter(config: {
       if (config.formatLock === 'manhwa' && filters.format === 'manga') return [];
       if (config.formatLock === 'manga' && filters.format === 'manhwa') return [];
 
+      const page = Math.max(1, filters.page || 1);
       const params = new URLSearchParams();
       if (filters.query.trim()) params.set('q', filters.query.trim());
       if (filters.format !== 'all') params.set('format', filters.format);
-      params.set('limit', '28');
+      params.set('page', String(page));
+      params.set('limit', '40');
 
       let liveError: Error | null = null;
       const liveResp = await tryBackendJson<{items?: RemoteLiveSeriesItem[]}>(
@@ -1636,7 +1642,8 @@ function createLiveProviderAdapter(config: {
         if (filters.author.trim()) presetParams.set('author', filters.author.trim());
         const effectiveFormat = config.formatLock || filters.format;
         if (effectiveFormat !== 'all') presetParams.set('format', effectiveFormat);
-        presetParams.set('limit', '18');
+        presetParams.set('limit', '40');
+        if (page > 1) presetParams.set('offset', String((page - 1) * 40));
         const presetResp = await tryBackendJson<{data?: LiveMangaItem[]}>(
           `/api/sources/preset/${encodeURIComponent(config.id)}/manga?${presetParams.toString()}`,
         ).catch(() => null);

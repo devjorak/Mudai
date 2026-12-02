@@ -259,8 +259,8 @@ async function startServer() {
       const tagIds = typeof req.query.tags === 'string'
         ? req.query.tags.split(',').map((t) => t.trim()).filter((t) => UUID_REGEX.test(t)).slice(0, 8)
         : [];
-      const limit = Math.min(Math.max(Number(req.query.limit) || 18, 1), 30);
-      const offset = Math.min(Math.max(Number(req.query.offset) || 0, 0), 200);
+      const limit = Math.min(Math.max(Number(req.query.limit) || 40, 1), 60);
+      const offset = Math.min(Math.max(Number(req.query.offset) || 0, 0), 2000);
 
       const params = new URLSearchParams();
       params.set('limit', String(limit));
@@ -408,13 +408,27 @@ async function startServer() {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 15000);
       try {
-        const upstream = await fetch(parsed.toString(), {
-          signal: controller.signal,
-          redirect: 'error',
-          headers: {'User-Agent': 'MudaiReaderPWA/1.0'},
-        });
-        if (!upstream.ok) {
-          res.status(upstream.status).end();
+        const candidates = [parsed.toString()];
+        if (parsed.hostname === 'uploads.mangadex.org' && parsed.pathname.endsWith('.512.jpg')) {
+          candidates.push(parsed.toString().replace(/\.512\.jpg$/, '.256.jpg'));
+          candidates.push(parsed.toString().replace(/\.512\.jpg$/, ''));
+        }
+        let upstream: globalThis.Response | null = null;
+        for (const candidateUrl of candidates) {
+          const attempt = await fetch(candidateUrl, {
+            signal: controller.signal,
+            redirect: 'error',
+            headers: {'User-Agent': 'MudaiReaderPWA/1.3'},
+          });
+          if (attempt.ok) {
+            upstream = attempt;
+            break;
+          }
+          upstream = attempt;
+          if (attempt.status !== 404) break;
+        }
+        if (!upstream || !upstream.ok) {
+          res.status(upstream?.status || 502).end();
           return;
         }
         const contentType = upstream.headers.get('content-type') || '';
@@ -567,8 +581,8 @@ async function startServer() {
       const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
       const rawFormat = typeof req.query.format === 'string' ? req.query.format : 'all';
       const format = rawFormat === 'manhwa' || rawFormat === 'manga' ? rawFormat : 'all';
-      const page = Math.max(1, Math.min(20, Number(req.query.page) || 1));
-      const limit = Math.max(1, Math.min(36, Number(req.query.limit) || 28));
+      const page = Math.max(1, Math.min(30, Number(req.query.page) || 1));
+      const limit = Math.max(1, Math.min(60, Number(req.query.limit) || 40));
       const items = await searchLiveProvider({provider, query: q, format, page, limit});
       res.setHeader('Cache-Control', 'public, max-age=120');
       res.json({provider, items});
@@ -776,11 +790,26 @@ async function startServer() {
         }
       }
 
-      const {response: upstream} = await fetchWithSafeRedirects(rawUrl, {
-        timeoutMs: 15000,
-        accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-        referer: safeReferer,
-      });
+      let parsedImg: URL | null = null;
+      try {
+        parsedImg = new URL(rawUrl);
+      } catch {
+        parsedImg = null;
+      }
+
+      const upstream =
+        parsedImg && MANGADEX_IMAGE_HOST_REGEX.test(parsedImg.hostname)
+          ? await fetch(parsedImg.toString(), {
+              headers: {'User-Agent': 'MudaiReaderPWA/1.3'},
+              signal: AbortSignal.timeout(15000),
+            })
+          : (
+              await fetchWithSafeRedirects(rawUrl, {
+                timeoutMs: 15000,
+                accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+                referer: safeReferer,
+              })
+            ).response;
       if (!upstream.ok) {
         res.status(upstream.status).end();
         return;

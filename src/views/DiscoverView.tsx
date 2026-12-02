@@ -46,10 +46,17 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 }) => {
   const {extensions, library, settings, updateSettings, addOrUpdateLibrary} = useApp();
 
-  const enabledExtensions = useMemo(
-    () => extensions.filter((e) => e.enabled),
-    [extensions],
-  );
+  const enabledExtensions = useMemo(() => {
+    const enabled = extensions.filter((e) => e.enabled);
+    const isLocalExt = (ext: (typeof enabled)[number]) =>
+      ext.type === 'local' || ext.id === 'local_pack';
+    return [...enabled].sort((a, b) => {
+      const aLocal = isLocalExt(a) ? 0 : 1;
+      const bLocal = isLocalExt(b) ? 0 : 1;
+      if (aLocal !== bLocal) return aLocal - bLocal;
+      return a.name.localeCompare(b.name);
+    });
+  }, [extensions]);
 
   const [sourceId, setSourceId] = useState<string>(initialSourceId || 'all');
 
@@ -78,11 +85,15 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   }, [searchExpanded]);
 
   const [results, setResults] = useState<Series[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [relayInput, setRelayInput] = useState(() => getSourceRelayUrl());
   const [connectingRelay, setConnectingRelay] = useState(false);
   const [relayNotice, setRelayNotice] = useState<string | null>(null);
+  const searchSeqRef = useRef(0);
 
   // Close expanded search tray when tapping outside or pressing Escape
   useEffect(() => {
@@ -126,40 +137,34 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     setSourceId('all');
   };
 
-  const runSearch = useCallback(async () => {
-    if (enabledExtensions.length === 0) {
-      setResults([]);
-      setError(null);
-      setLoading(false);
-      return;
-    }
+  const fetchCatalogPage = useCallback(
+    async (pageNum: number) => {
+      const activeSource =
+        sourceId !== 'all' && !enabledExtensions.some((e) => e.id === sourceId)
+          ? 'all'
+          : sourceId;
+      const filters = {
+        query,
+        author,
+        genres: selectedGenres,
+        format,
+        sourceId: activeSource,
+        page: pageNum,
+      };
 
-    setLoading(true);
-    setError(null);
-    const activeSource =
-      sourceId !== 'all' && !enabledExtensions.some((e) => e.id === sourceId)
-        ? 'all'
-        : sourceId;
-    const filters = {query, author, genres: selectedGenres, format, sourceId: activeSource};
-
-    try {
       if (activeSource === 'all') {
-        const targets = enabledExtensions;
+        const targets = enabledExtensions.filter((e) =>
+          pageNum > 1 ? e.type !== 'local' && e.id !== 'local_pack' : true,
+        );
         const settled = await Promise.allSettled(
           targets.map((ext) => resolveAdapter(ext.id, extensions).search(filters)),
         );
-        const merged: Series[] = [];
-        const seenIds = new Set<string>();
+        const lists: Series[][] = [];
         let failures = 0;
         let firstErrorMessage = '';
         for (const outcome of settled) {
           if (outcome.status === 'fulfilled') {
-            for (const item of outcome.value) {
-              if (!seenIds.has(item.id)) {
-                seenIds.add(item.id);
-                merged.push(item);
-              }
-            }
+            if (outcome.value.length > 0) lists.push(outcome.value);
           } else {
             failures += 1;
             if (!firstErrorMessage && outcome.reason instanceof Error && outcome.reason.message) {
@@ -167,25 +172,111 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             }
           }
         }
-        setResults(merged);
-        if (merged.length === 0 && failures > 0) {
-          setError(
-            firstErrorMessage ||
-              'Could not reach enabled sources. Check your connection or open Offline Downloads.',
-          );
+        // Interleave results round-robin across enabled sources so every provider is represented cleanly
+        const merged: Series[] = [];
+        const seenIds = new Set<string>();
+        const seenTitleKeys = new Set<string>();
+        const maxLen = Math.max(0, ...lists.map((l) => l.length));
+        for (let idx = 0; idx < maxLen; idx++) {
+          for (const list of lists) {
+            const item = list[idx];
+            if (!item) continue;
+            if (seenIds.has(item.id)) continue;
+            const normTitle = `${item.title.toLowerCase().replace(/[^a-z0-9]/g, '')}::${item.format}`;
+            if (normTitle.length > 6 && seenTitleKeys.has(normTitle)) continue;
+            seenIds.add(item.id);
+            if (normTitle.length > 6) seenTitleKeys.add(normTitle);
+            merged.push(item);
+          }
         }
-      } else {
-        const adapter = resolveAdapter(activeSource, extensions);
-        const list = await adapter.search(filters);
-        setResults(list);
+        return {items: merged, failures, firstErrorMessage, activeSource};
+      }
+
+      const adapter = resolveAdapter(activeSource, extensions);
+      const list = await adapter.search(filters);
+      return {items: list, failures: 0, firstErrorMessage: '', activeSource};
+    },
+    [query, author, selectedGenres, format, sourceId, enabledExtensions, extensions],
+  );
+
+  const runSearch = useCallback(async () => {
+    const seq = ++searchSeqRef.current;
+    if (enabledExtensions.length === 0) {
+      setResults([]);
+      setPage(1);
+      setHasMore(false);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setLoadingMore(false);
+    setError(null);
+    setPage(1);
+
+    try {
+      const {items, failures, firstErrorMessage, activeSource} = await fetchCatalogPage(1);
+      if (seq !== searchSeqRef.current) return;
+      setResults(items);
+      const isLocalOnly = activeSource === 'local_pack';
+      setHasMore(!isLocalOnly && items.length >= 12);
+      if (items.length === 0 && failures > 0) {
+        setError(
+          firstErrorMessage ||
+            'Could not reach enabled sources. Check your connection or open Offline Downloads.',
+        );
       }
     } catch (err) {
+      if (seq !== searchSeqRef.current) return;
       setResults([]);
+      setHasMore(false);
       setError(err instanceof Error ? err.message : 'Unable to load catalog.');
     } finally {
-      setLoading(false);
+      if (seq === searchSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [query, author, selectedGenres, format, sourceId, enabledExtensions, extensions]);
+  }, [enabledExtensions.length, fetchCatalogPage]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (loading || loadingMore || !hasMore) return;
+    const seq = searchSeqRef.current;
+    const nextPage = page + 1;
+    setLoadingMore(true);
+    try {
+      const {items} = await fetchCatalogPage(nextPage);
+      if (seq !== searchSeqRef.current) return;
+      let addedCount = 0;
+      setResults((prev) => {
+        const seenIds = new Set(prev.map((x) => x.id));
+        const seenTitles = new Set(
+          prev.map((x) => `${x.title.toLowerCase().replace(/[^a-z0-9]/g, '')}::${x.format}`),
+        );
+        const fresh: Series[] = [];
+        for (const item of items) {
+          if (seenIds.has(item.id)) continue;
+          const tKey = `${item.title.toLowerCase().replace(/[^a-z0-9]/g, '')}::${item.format}`;
+          if (sourceId === 'all' && tKey.length > 6 && seenTitles.has(tKey)) continue;
+          seenIds.add(item.id);
+          if (tKey.length > 6) seenTitles.add(tKey);
+          fresh.push(item);
+        }
+        addedCount = fresh.length;
+        return fresh.length > 0 ? [...prev, ...fresh] : prev;
+      });
+      setPage(nextPage);
+      if (addedCount === 0 || items.length < 8) {
+        setHasMore(false);
+      }
+    } catch {
+      setHasMore(false);
+    } finally {
+      if (seq === searchSeqRef.current) {
+        setLoadingMore(false);
+      }
+    }
+  }, [loading, loadingMore, hasMore, page, fetchCatalogPage, sourceId]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -697,85 +788,102 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-          {results.map((item, idx) => {
-            const inLib = Boolean(library[item.id]);
-            const sourceLabel =
-              extensions.find((e) => e.id === item.sourceId)?.name || item.sourceId;
-            const displayTitle = getDisplayTitle(item, settings.preferEnglishTitles);
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+            {results.map((item, idx) => {
+              const inLib = Boolean(library[item.id]);
+              const sourceLabel =
+                extensions.find((e) => e.id === item.sourceId)?.name || item.sourceId;
+              const displayTitle = getDisplayTitle(item, settings.preferEnglishTitles);
 
-            return (
-              <motion.div
-                key={`${item.sourceId}_${item.id}`}
-                initial={{opacity: 0, y: 12, scale: 0.96}}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                  scale: 1,
-                  transition: {
-                    type: 'spring',
-                    stiffness: 400,
-                    damping: 28,
-                    delay: Math.min(idx * 0.018, 0.22),
-                  },
-                }}
-                whileHover={{y: -5}}
-                whileTap={{scale: 0.965}}
-                transition={{type: 'spring', stiffness: 440, damping: 28}}
-                className="liquid-hover-group group flex flex-col"
-              >
-                <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/24 transition-colors">
-                  <span aria-hidden="true" className="liquid-cover-sheen" />
+              return (
+                <motion.div
+                  key={`${item.sourceId}_${item.id}`}
+                  initial={{opacity: 0, y: 12, scale: 0.96}}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                    transition: {
+                      type: 'spring',
+                      stiffness: 400,
+                      damping: 28,
+                      delay: Math.min((idx % 20) * 0.015, 0.2),
+                    },
+                  }}
+                  whileHover={{y: -5}}
+                  whileTap={{scale: 0.965}}
+                  transition={{type: 'spring', stiffness: 440, damping: 28}}
+                  className="liquid-hover-group group flex flex-col"
+                >
+                  <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/24 transition-colors">
+                    <span aria-hidden="true" className="liquid-cover-sheen" />
+                    <button
+                      type="button"
+                      onClick={() => onSelectSeries(item)}
+                      className="block h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                    >
+                      <CoverImage
+                        src={item.coverUrl}
+                        alt={displayTitle}
+                        className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.045]"
+                      />
+                    </button>
+
+                    <motion.button
+                      type="button"
+                      whileTap={{scale: 0.9}}
+                      aria-label={inLib ? 'Saved in library' : 'Add to library'}
+                      onClick={() => void addOrUpdateLibrary(item, {shelf: 'plan_to_read'})}
+                      className={`absolute top-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-xl backdrop-blur-xl border transition-colors ${
+                        inLib
+                          ? 'border-white/40 bg-white/25 text-white'
+                          : 'border-white/15 bg-black/55 text-[#E4E4E7] hover:bg-white/20 hover:text-white'
+                      }`}
+                    >
+                      {inLib ? (
+                        <BookmarkCheck className="h-4 w-4" />
+                      ) : (
+                        <BookmarkPlus className="h-4 w-4" />
+                      )}
+                    </motion.button>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => onSelectSeries(item)}
-                    className="block h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                    className="mt-2.5 text-left"
                   >
-                    <CoverImage
-                      src={item.coverUrl}
-                      alt={displayTitle}
-                      className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.045]"
-                    />
+                    <h3 className="liquid-hover-glow line-clamp-1 text-sm font-semibold text-[#F4F4F5] transition-colors">
+                      {displayTitle}
+                    </h3>
+                    <p className="mt-0.5 line-clamp-1 text-xs text-[#94A3B8]">
+                      {item.author} · {item.format === 'manhwa' ? 'Manhwa' : 'Manga'}
+                    </p>
+                    <p className="mt-0.5 line-clamp-1 text-[11px] text-[#64748B]">
+                      {sourceLabel}
+                      {item.genres.length ? ` · ${item.genres.slice(0, 2).join(', ')}` : ''}
+                    </p>
                   </button>
+                </motion.div>
+              );
+            })}
+          </div>
 
-                  <motion.button
-                    type="button"
-                    whileTap={{scale: 0.9}}
-                    aria-label={inLib ? 'Saved in library' : 'Add to library'}
-                    onClick={() => void addOrUpdateLibrary(item, {shelf: 'plan_to_read'})}
-                    className={`absolute top-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-xl backdrop-blur-xl border transition-colors ${
-                      inLib
-                        ? 'border-white/40 bg-white/25 text-white'
-                        : 'border-white/15 bg-black/55 text-[#E4E4E7] hover:bg-white/20 hover:text-white'
-                    }`}
-                  >
-                    {inLib ? (
-                      <BookmarkCheck className="h-4 w-4" />
-                    ) : (
-                      <BookmarkPlus className="h-4 w-4" />
-                    )}
-                  </motion.button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => onSelectSeries(item)}
-                  className="mt-2.5 text-left"
-                >
-                  <h3 className="liquid-hover-glow line-clamp-1 text-sm font-semibold text-[#F4F4F5] transition-colors">
-                    {displayTitle}
-                  </h3>
-                  <p className="mt-0.5 line-clamp-1 text-xs text-[#94A3B8]">
-                    {item.author} · {item.format === 'manhwa' ? 'Manhwa' : 'Manga'}
-                  </p>
-                  <p className="mt-0.5 line-clamp-1 text-[11px] text-[#64748B]">
-                    {sourceLabel}
-                    {item.genres.length ? ` · ${item.genres.slice(0, 2).join(', ')}` : ''}
-                  </p>
-                </button>
-              </motion.div>
-            );
-          })}
+          {hasMore && sourceId !== 'local_pack' && (
+            <div className="flex justify-center pt-2 pb-4">
+              <motion.button
+                type="button"
+                whileTap={{scale: 0.96}}
+                disabled={loadingMore}
+                onClick={() => void handleLoadMore()}
+                className="liquid-glass-subtle inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-6 text-xs font-semibold text-[#F4F4F5] hover:border-white/30 hover:bg-white/[0.08] hover:text-white disabled:opacity-50 transition-all"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingMore ? 'animate-spin' : ''}`} />
+                <span>{loadingMore ? 'Loading more titles...' : 'Load More Titles'}</span>
+              </motion.button>
+            </div>
+          )}
         </div>
       )}
     </div>

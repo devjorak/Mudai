@@ -217,11 +217,12 @@ export async function searchAsura(params: {
   sourceId?: string;
 }): Promise<LiveSeriesItem[]> {
   const q = (params.query || '').trim();
-  const page = Math.max(1, Math.min(20, params.page || 1));
-  const limit = Math.max(1, Math.min(36, params.limit || 28));
+  const page = Math.max(1, Math.min(30, params.page || 1));
+  const limit = Math.max(1, Math.min(50, params.limit || 40));
+  const offset = (page - 1) * limit;
   const url = new URL(`${ASURA_API_BASE}/series`);
   url.searchParams.set('limit', String(limit));
-  url.searchParams.set('page', String(page));
+  if (offset > 0) url.searchParams.set('offset', String(offset));
   if (q) {
     url.searchParams.set('search', q);
   }
@@ -684,8 +685,8 @@ export async function searchComix(params: {
   sourceId?: string;
 }): Promise<LiveSeriesItem[]> {
   const q = (params.query || '').trim();
-  const page = Math.max(1, Math.min(20, params.page || 1));
-  const limit = Math.max(1, Math.min(28, params.limit || 28));
+  const page = Math.max(1, Math.min(30, params.page || 1));
+  const limit = Math.max(1, Math.min(48, params.limit || 36));
   const sp = new URLSearchParams();
   sp.set('limit', String(limit));
   sp.set('page', String(page));
@@ -1370,8 +1371,8 @@ export async function searchFlame(params: {
   sourceId?: string;
 }): Promise<LiveSeriesItem[]> {
   const q = (params.query || '').trim().toLowerCase();
-  const page = Math.max(1, Math.min(20, params.page || 1));
-  const limit = Math.max(1, Math.min(36, params.limit || 28));
+  const page = Math.max(1, Math.min(30, params.page || 1));
+  const limit = Math.max(1, Math.min(60, params.limit || 40));
   const catalog = await fetchFlameCatalog();
 
   const filtered = q
@@ -1532,8 +1533,8 @@ export async function searchMangaKatana(params: {
   sourceId?: string;
 }): Promise<LiveSeriesItem[]> {
   const q = (params.query || '').trim();
-  const page = Math.max(1, Math.min(20, params.page || 1));
-  const limit = Math.max(1, Math.min(32, params.limit || 24));
+  const page = Math.max(1, Math.min(30, params.page || 1));
+  const limit = Math.max(1, Math.min(48, params.limit || 40));
 
   let targetUrl: string;
   if (q) {
@@ -1746,13 +1747,25 @@ export async function searchLiveProvider(params: {
   page?: number;
   limit?: number;
 }): Promise<LiveSeriesItem[]> {
-  const limit = Math.max(1, Math.min(36, params.limit || 28));
+  const limit = Math.max(1, Math.min(60, params.limit || 40));
   switch (params.provider) {
     case 'asura':
       return searchAsura({query: params.query, page: params.page, limit, sourceId: 'asura'});
     case 'flame':
       return searchFlame({query: params.query, page: params.page, limit, sourceId: 'flame'});
-    case 'mangakatana':
+    case 'mangakatana': {
+      if (!params.query?.trim() && limit > 20) {
+        const p1 = ((params.page || 1) - 1) * 2 + 1;
+        const p2 = p1 + 1;
+        const [r1, r2] = await Promise.allSettled([
+          searchMangaKatana({query: '', format: params.format, page: p1, limit: 24, sourceId: 'mangakatana'}),
+          searchMangaKatana({query: '', format: params.format, page: p2, limit: 24, sourceId: 'mangakatana'}),
+        ]);
+        const lists: LiveSeriesItem[][] = [];
+        if (r1.status === 'fulfilled' && r1.value.length) lists.push(r1.value);
+        if (r2.status === 'fulfilled' && r2.value.length) lists.push(r2.value);
+        if (lists.length) return dedupeSeriesByTitle(lists, limit);
+      }
       return searchMangaKatana({
         query: params.query,
         format: params.format,
@@ -1760,6 +1773,7 @@ export async function searchLiveProvider(params: {
         limit,
         sourceId: 'mangakatana',
       });
+    }
     case 'comix': {
       // Try real Comix.to first; if Cloudflare blocks a cloud datacenter IP (HTTP 403),
       // seamlessly fulfill with complete Ch. 1..latest providers so Comix NEVER breaks!
@@ -1778,13 +1792,13 @@ export async function searchLiveProvider(params: {
       const failoverCalls: Array<Promise<LiveSeriesItem[]>> =
         params.format === 'manhwa'
           ? [
-              searchAsura({query: params.query, page: params.page, limit: 16, sourceId: 'comix'}),
-              searchFlame({query: params.query, page: params.page, limit: 14, sourceId: 'comix'}),
+              searchAsura({query: params.query, page: params.page, limit: 24, sourceId: 'comix'}),
+              searchFlame({query: params.query, page: params.page, limit: 24, sourceId: 'comix'}),
               searchMangaKatana({
                 query: params.query,
                 format: 'manhwa',
                 page: params.page,
-                limit: 14,
+                limit: 24,
                 sourceId: 'comix',
               }),
             ]
@@ -1793,30 +1807,31 @@ export async function searchLiveProvider(params: {
                 searchWeebCentral({
                   query: params.query,
                   format: 'manga',
-                  limit: 16,
-                  offset: ((params.page || 1) - 1) * 16,
+                  limit: 28,
+                  offset: ((params.page || 1) - 1) * 28,
                   sourceId: 'comix',
                 }),
                 searchMangaKatana({
                   query: params.query,
                   format: 'manga',
                   page: params.page,
-                  limit: 16,
+                  limit: 24,
                   sourceId: 'comix',
                 }),
               ]
             : [
                 searchWeebCentral({
                   query: params.query,
-                  limit: 14,
-                  offset: ((params.page || 1) - 1) * 14,
+                  limit: 24,
+                  offset: ((params.page || 1) - 1) * 24,
                   sourceId: 'comix',
                 }),
-                searchAsura({query: params.query, page: params.page, limit: 14, sourceId: 'comix'}),
+                searchAsura({query: params.query, page: params.page, limit: 24, sourceId: 'comix'}),
+                searchFlame({query: params.query, page: params.page, limit: 20, sourceId: 'comix'}),
                 searchMangaKatana({
                   query: params.query,
                   page: params.page,
-                  limit: 14,
+                  limit: 20,
                   sourceId: 'comix',
                 }),
               ];
@@ -1831,29 +1846,29 @@ export async function searchLiveProvider(params: {
       return searchWeebCentral({
         query: params.query,
         format: params.format,
-        limit,
-        offset: ((params.page || 1) - 1) * limit,
+        limit: Math.min(limit, 32),
+        offset: ((params.page || 1) - 1) * Math.min(limit, 32),
         sourceId: 'weebcentral',
       });
     case 'mangapill':
       return searchMangaPill({query: params.query, limit, sourceId: 'mangapill'});
     case 'mudai_manhwa': {
-      // Built-in Mudai Manhwa: powered by real Asura Scans + Flame Comics + Comix/MangaKatana!
+      // Built-in Mudai Manhwa: powered by real Asura Scans + Flame Comics + Comix + MangaKatana!
       const [asuraRes, flameRes, comixRes, mkRes] = await Promise.allSettled([
-        searchAsura({query: params.query, page: params.page, limit: 14, sourceId: 'mudai_manhwa'}),
-        searchFlame({query: params.query, page: params.page, limit: 12, sourceId: 'mudai_manhwa'}),
+        searchAsura({query: params.query, page: params.page, limit: 24, sourceId: 'mudai_manhwa'}),
+        searchFlame({query: params.query, page: params.page, limit: 24, sourceId: 'mudai_manhwa'}),
         searchComix({
           query: params.query,
           format: 'manhwa',
           page: params.page,
-          limit: 12,
+          limit: 24,
           sourceId: 'mudai_manhwa',
         }),
         searchMangaKatana({
           query: params.query,
           format: 'manhwa',
           page: params.page,
-          limit: 12,
+          limit: 24,
           sourceId: 'mudai_manhwa',
         }),
       ]);
@@ -1863,7 +1878,7 @@ export async function searchLiveProvider(params: {
       if (comixRes.status === 'fulfilled' && comixRes.value.length) lists.push(comixRes.value);
       if (mkRes.status === 'fulfilled' && mkRes.value.length) lists.push(mkRes.value);
       if (lists.length === 0) throw new Error('Unable to reach Manhwa providers right now.');
-      return dedupeSeriesByTitle(lists, limit);
+      return dedupeSeriesByTitle(lists, Math.max(limit, 48));
     }
     case 'mudai_manga': {
       // Built-in Mudai Manga: powered by real WeebCentral + MangaKatana + Comix!
@@ -1871,22 +1886,22 @@ export async function searchLiveProvider(params: {
         searchWeebCentral({
           query: params.query,
           format: 'manga',
-          limit: 16,
-          offset: ((params.page || 1) - 1) * 16,
+          limit: 28,
+          offset: ((params.page || 1) - 1) * 28,
           sourceId: 'mudai_manga',
         }),
         searchMangaKatana({
           query: params.query,
           format: 'manga',
           page: params.page,
-          limit: 14,
+          limit: 24,
           sourceId: 'mudai_manga',
         }),
         searchComix({
           query: params.query,
           format: 'manga',
           page: params.page,
-          limit: 14,
+          limit: 24,
           sourceId: 'mudai_manga',
         }),
       ]);
@@ -1895,7 +1910,7 @@ export async function searchLiveProvider(params: {
       if (mkRes.status === 'fulfilled' && mkRes.value.length) lists.push(mkRes.value);
       if (comixRes.status === 'fulfilled' && comixRes.value.length) lists.push(comixRes.value);
       if (lists.length === 0) throw new Error('Unable to reach Manga providers right now.');
-      return dedupeSeriesByTitle(lists, limit);
+      return dedupeSeriesByTitle(lists, Math.max(limit, 48));
     }
   }
 }

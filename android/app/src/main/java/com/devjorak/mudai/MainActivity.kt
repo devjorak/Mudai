@@ -334,7 +334,7 @@ class MainActivity : AppCompatActivity() {
                 readTimeout = 20000
                 instanceFollowRedirects = true
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", chromeUserAgent)
+                setRequestProperty("User-Agent", "MudaiReaderPWA/1.3")
                 setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
                 setRequestProperty("Accept-Language", "en-US,en;q=0.9")
             }
