@@ -620,7 +620,16 @@ async function tryBackendJson<T>(input: string, init?: RequestInit): Promise<T |
   try {
     const res = await fetch(targetUrl, init);
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
-    if (res.status === 404 || res.status === 405 || !contentType.includes('application/json')) {
+    if (res.status === 404 || res.status === 405) {
+      if (!relayBase) backendApiUnavailable = true;
+      return null;
+    }
+    if (!contentType.includes('application/json')) {
+      if (res.status >= 500) {
+        throw new Error(
+          `Source relay returned HTTP ${res.status}. Make sure your Vercel deployment is updated, then tap Retry.`,
+        );
+      }
       if (!relayBase) backendApiUnavailable = true;
       return null;
     }
@@ -1489,9 +1498,13 @@ function createLiveProviderAdapter(config: {
       if (filters.format !== 'all') params.set('format', filters.format);
       params.set('limit', '28');
 
+      let liveError: Error | null = null;
       const liveResp = await tryBackendJson<{items?: RemoteLiveSeriesItem[]}>(
         `/api/sources/live/${encodeURIComponent(config.provider)}/search?${params.toString()}`,
-      ).catch(() => null);
+      ).catch((err) => {
+        liveError = err instanceof Error ? err : new Error('Unable to reach live source.');
+        return null;
+      });
 
       if (liveResp && Array.isArray(liveResp.items) && liveResp.items.length > 0) {
         const mapped: Series[] = liveResp.items.map((item) => {
@@ -1532,26 +1545,48 @@ function createLiveProviderAdapter(config: {
         return filtered.length > 0 || authorFilter || genreFilters.length > 0 ? filtered : mapped;
       }
 
-      // Graceful fallback to MangaDex only if the live upstream provider is temporarily unreachable
+      // Server-side preset fallback first (avoids browser CORS / HTTP 403 on MangaDex)
       if (config.fallbackPreset) {
-        const tagMap = await ensureLiveTags();
-        const tagIds = filters.genres
-          .map(
-            (g) =>
-              tagMap.get(g.toLowerCase()) ||
-              (g === 'Dark Fantasy' ? tagMap.get('fantasy') : undefined),
-          )
-          .filter((id): id is string => Boolean(id));
-        const items = await queryMangaDexDirect({
-          title: filters.query.trim(),
-          author: filters.author.trim(),
-          format: config.formatLock || filters.format,
-          langs: config.fallbackPreset.langs,
-          tagIds,
-          orderKey: config.fallbackPreset.orderKey,
-          limit: 18,
-        });
-        return items.map((item) => mapLiveSeries(item, config.id, config.formatLock === 'manhwa'));
+        const presetParams = new URLSearchParams();
+        if (filters.query.trim()) presetParams.set('title', filters.query.trim());
+        if (filters.author.trim()) presetParams.set('author', filters.author.trim());
+        const effectiveFormat = config.formatLock || filters.format;
+        if (effectiveFormat !== 'all') presetParams.set('format', effectiveFormat);
+        presetParams.set('limit', '18');
+        const presetResp = await tryBackendJson<{data?: LiveMangaItem[]}>(
+          `/api/sources/preset/${encodeURIComponent(config.id)}/manga?${presetParams.toString()}`,
+        ).catch(() => null);
+        if (presetResp?.data?.length) {
+          return presetResp.data.map((item) =>
+            mapLiveSeries(item, config.id, config.formatLock === 'manhwa'),
+          );
+        }
+
+        // Only attempt direct upstream fetch inside Android native WebView bridge (no browser CORS block)
+        if (getNativeBridge()?.fetchUrl) {
+          const tagMap = await ensureLiveTags();
+          const tagIds = filters.genres
+            .map(
+              (g) =>
+                tagMap.get(g.toLowerCase()) ||
+                (g === 'Dark Fantasy' ? tagMap.get('fantasy') : undefined),
+            )
+            .filter((id): id is string => Boolean(id));
+          const items = await queryMangaDexDirect({
+            title: filters.query.trim(),
+            author: filters.author.trim(),
+            format: config.formatLock || filters.format,
+            langs: config.fallbackPreset.langs,
+            tagIds,
+            orderKey: config.fallbackPreset.orderKey,
+            limit: 18,
+          });
+          return items.map((item) => mapLiveSeries(item, config.id, config.formatLock === 'manhwa'));
+        }
+      }
+
+      if (liveError) {
+        throw liveError;
       }
       return [];
     },

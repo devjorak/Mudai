@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.3.2",
-  "webBuildId": "2026.12.01.5",
-  "nativeVersionCode": 6,
+  "appVersion": "1.3.3",
+  "webBuildId": "2026.12.01.6",
+  "nativeVersionCode": 7,
   "updateType": "release",
-  "releaseTitle": "Mudai v1.3.2 — Live Asura, Comix.to & Complete Chapters",
+  "releaseTitle": "Mudai v1.3.3 — Self-Contained Vercel Relay & Live Sources Fix",
   "publishedAt": "2026-12-01",
-  "releaseNotes": "Direct live Asura Scans, Comix.to, WeebCentral, and MangaPill built into the official Mudai Store for complete Chapter 1-to-latest reading across web and Standalone Android APK.",
+  "releaseNotes": "Fixes Vercel serverless function startup crashes (HTTP 500/403) with a self-contained live sources relay for Asura Scans, Comix.to, WeebCentral, Manhwa, and Manga.",
   "changes": [
-    "Direct live Asura Scans, Comix.to, WeebCentral, and MangaPill built into the official Mudai Store",
-    "Complete Chapter 1-to-latest chapter lists with fixed feed pagination and clean chapter deduplication",
-    "1-Tap Find Ch. 1 recovery banner for older library entries missing early chapters",
-    "Full parity across local preview, GitHub Pages + Vercel relay, and Standalone Android APK"
+    "Self-contained Vercel API relay for Asura Scans, Comix.to, WeebCentral, Manhwa, and Manga",
+    "Server-side preset fallback prevents browser HTTP 403 errors during transient outages",
+    "Complete Chapter 1-to-latest lists with 1-Tap Find Ch. 1 recovery banner",
+    "Full parity across Vercel, GitHub Pages, and Standalone Android APK"
   ],
   "forceReload": false
 }

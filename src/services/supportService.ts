@@ -1,11 +1,11 @@
-export const APP_VERSION = '1.3.2';
-export const OTA_WEB_BUILD_ID = '2026.12.01.5';
-export const CURRENT_RELEASE_TITLE = 'Mudai v1.3.2 — Live Asura, Comix.to & Complete Chapters';
+export const APP_VERSION = '1.3.3';
+export const OTA_WEB_BUILD_ID = '2026.12.01.6';
+export const CURRENT_RELEASE_TITLE = 'Mudai v1.3.3 — Self-Contained Vercel Relay & Live Sources Fix';
 export const CURRENT_RELEASE_CHANGES: string[] = [
-  'Direct live Asura Scans, Comix.to, WeebCentral, and MangaPill built into the official Mudai Store',
-  'Complete Chapter 1-to-latest chapter lists with fixed feed pagination and clean chapter deduplication',
-  '1-Tap "Find Ch. 1" recovery banner for older library entries missing early chapters',
-  'Full parity across local preview, GitHub Pages + Vercel relay, and Standalone Android APK',
+  'Self-contained Vercel API relay for Asura Scans, Comix.to, WeebCentral, Manhwa, and Manga',
+  'Server-side preset fallback prevents browser HTTP 403 errors during transient outages',
+  'Complete Chapter 1-to-latest lists with 1-Tap "Find Ch. 1" recovery banner',
+  'Full parity across Vercel, GitHub Pages, and Standalone Android APK',
 ];
 export const MAX_DAILY_ADS = 3;
 export const SIGNED_IN_MAX_DAILY_ADS = 3;
