@@ -381,6 +381,7 @@ interface MudaiNativeBridge {
 const MANGADEX_PUBLIC_API = 'https://api.mangadex.org';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SOURCE_RELAY_STORAGE_KEY = 'mudai_api_relay_v1';
+export const DEFAULT_GITHUB_PAGES_RELAY = 'https://mudai-nine.vercel.app';
 let backendApiUnavailable = false;
 
 function normalizeRelayBase(raw: string): string {
@@ -418,7 +419,12 @@ export function getSourceRelayUrl(): string {
   const envBase =
     (import.meta as unknown as {env?: Record<string, string | undefined>}).env
       ?.VITE_API_BASE_URL || '';
-  return normalizeRelayBase(envBase);
+  const normalizedEnv = normalizeRelayBase(envBase);
+  if (normalizedEnv) return normalizedEnv;
+  if (isStaticGitHubHost()) {
+    return DEFAULT_GITHUB_PAGES_RELAY;
+  }
+  return '';
 }
 
 export function setSourceRelayUrl(raw: string): string {
@@ -1009,7 +1015,16 @@ async function queryMangaDexDirect(options: {
   const json = await fetchExternalJson<{data?: LiveMangaItem[]}>(
     `${MANGADEX_PUBLIC_API}/manga?${params.toString()}`,
   );
-  return json.data || [];
+  const firstBatch = json.data || [];
+  if (firstBatch.length === 0 && options.title) {
+    params.delete('hasAvailableChapters');
+    params.delete('availableTranslatedLanguage[]');
+    const broadJson = await fetchExternalJson<{data?: LiveMangaItem[]}>(
+      `${MANGADEX_PUBLIC_API}/manga?${params.toString()}`,
+    ).catch(() => null);
+    if (broadJson?.data?.length) return broadJson.data;
+  }
+  return firstBatch;
 }
 
 const CLIENT_PRESET_CONFIGS: Record<
@@ -1025,8 +1040,8 @@ const CLIENT_PRESET_CONFIGS: Record<
 > = {
   // Built-in Mudai Official Store Channels (by devjorak)
   mudai_prime: {orderKey: 'order[followedCount]'},
-  mudai_manhwa: {langs: ['ko'], orderKey: 'order[followedCount]'},
-  mudai_manga: {langs: ['ja'], orderKey: 'order[rating]'},
+  mudai_manhwa: {langs: ['ko', 'zh'], orderKey: 'order[followedCount]'},
+  mudai_manga: {langs: ['ja'], orderKey: 'order[followedCount]'},
   mudai_action: {langs: ['ko', 'ja'], orderKey: 'order[followedCount]', tagNames: ['action']},
   mudai_dark: {orderKey: 'order[followedCount]', tagNames: ['psychological']},
   mudai_romance: {orderKey: 'order[followedCount]', tagNames: ['romance']},
@@ -1637,6 +1652,7 @@ export function createCustomJsonAdapter(ext: SourceExtension): SourceAdapter {
 export function createStorePresetAdapter(ext: SourceExtension): SourceAdapter {
   const pkgMeta = STORE_PACKAGES_CATALOG.find((p) => p.id === ext.id);
   const isManhwaOnly = pkgMeta?.category === 'manhwa';
+  const isMangaOnly = pkgMeta?.category === 'manga';
 
   return {
     id: ext.id,
@@ -1645,6 +1661,7 @@ export function createStorePresetAdapter(ext: SourceExtension): SourceAdapter {
     language: ext.language,
     async search(filters) {
       if (isManhwaOnly && filters.format === 'manga') return [];
+      if (isMangaOnly && filters.format === 'manhwa') return [];
       const tagMap = await ensureLiveTags();
       const tagIds = filters.genres
         .map((g) => tagMap.get(g.toLowerCase()) || (g === 'Dark Fantasy' ? tagMap.get('fantasy') : undefined))

@@ -41,6 +41,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val appHost: String by lazy { Uri.parse(BuildConfig.MUDAI_APP_URL).host.orEmpty() }
+    @Volatile
+    private var chromeUserAgent: String =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -126,7 +129,9 @@ class MainActivity : AppCompatActivity() {
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        settings.userAgentString = "${settings.userAgentString} MudaiAndroid/${BuildConfig.VERSION_NAME}"
+        val cleanUa = settings.userAgentString.replace("; wv", "")
+        chromeUserAgent = cleanUa
+        settings.userAgentString = cleanUa
 
         updateCacheMode()
 
@@ -283,8 +288,9 @@ class MainActivity : AppCompatActivity() {
                 readTimeout = 20000
                 instanceFollowRedirects = true
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "MudaiAndroid/${BuildConfig.VERSION_NAME}")
+                setRequestProperty("User-Agent", chromeUserAgent)
                 setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
             }
             val code = conn.responseCode
             if (code !in 200..299) {
@@ -330,8 +336,9 @@ class MainActivity : AppCompatActivity() {
                 readTimeout = 20000
                 instanceFollowRedirects = true
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "MudaiAndroid/${BuildConfig.VERSION_NAME}")
+                setRequestProperty("User-Agent", chromeUserAgent)
                 setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
                 if (rawRef.isNotBlank() && rawRef.length <= 300) {
                     try {
                         val refUrl = URL(rawRef)
@@ -495,8 +502,13 @@ class MainActivity : AppCompatActivity() {
                     readTimeout = 15000
                     instanceFollowRedirects = true
                     requestMethod = "GET"
-                    setRequestProperty("User-Agent", "MudaiAndroid/${BuildConfig.VERSION_NAME}")
+                    setRequestProperty("User-Agent", chromeUserAgent)
                     setRequestProperty("Accept", "application/json, text/plain, */*")
+                    setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+                    val cookie = CookieManager.getInstance().getCookie(parsed.toString())
+                    if (!cookie.isNullOrBlank()) {
+                        setRequestProperty("Cookie", cookie)
+                    }
                 }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream

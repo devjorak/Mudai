@@ -559,8 +559,8 @@ async function startServer() {
     > = {
       // Built-in Mudai Official Store Channels (by devjorak)
       mudai_prime: {orderKey: 'order[followedCount]'},
-      mudai_manhwa: {langs: ['ko'], orderKey: 'order[followedCount]'},
-      mudai_manga: {langs: ['ja'], orderKey: 'order[rating]'},
+      mudai_manhwa: {langs: ['ko', 'zh'], orderKey: 'order[followedCount]'},
+      mudai_manga: {langs: ['ja'], orderKey: 'order[followedCount]'},
       mudai_action: {langs: ['ko', 'ja'], orderKey: 'order[followedCount]', tagNames: ['action']},
       mudai_dark: {orderKey: 'order[followedCount]', tagNames: ['psychological']},
       mudai_romance: {orderKey: 'order[followedCount]', tagNames: ['romance']},
@@ -662,7 +662,20 @@ async function startServer() {
         res.status(upstream.status).json({error: 'Preset source catalog query failed.'});
         return;
       }
-      res.json(await upstream.json());
+      const payload = (await upstream.json()) as {data?: unknown[]; total?: number};
+      if (title && (!Array.isArray(payload.data) || payload.data.length === 0)) {
+        params.delete('hasAvailableChapters');
+        params.delete('availableTranslatedLanguage[]');
+        const retry = await fetchMangaDexJson(
+          `${MANGADEX_API}/manga?${params.toString()}`,
+          9000,
+        ).catch(() => null);
+        if (retry?.ok) {
+          res.json(await retry.json());
+          return;
+        }
+      }
+      res.json(payload);
     } catch {
       res.status(502).json({error: 'Source is currently unreachable.'});
     }

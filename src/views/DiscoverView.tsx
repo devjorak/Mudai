@@ -168,7 +168,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           }
         }
         setResults(merged);
-        if (merged.length === 0 && failures === targets.length) {
+        if (merged.length === 0 && failures > 0) {
           setError(
             firstErrorMessage ||
               'Could not reach enabled sources. Check your connection or open Offline Downloads.',
@@ -645,7 +645,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   type="url"
                   value={relayInput}
                   onChange={(e) => setRelayInput(e.target.value)}
-                  placeholder="https://your-mudai-app.vercel.app"
+                  placeholder="https://mudai-nine.vercel.app"
                   className="liquid-glass-subtle min-h-[44px] flex-1 rounded-xl px-3.5 text-sm text-[#F5F7FA] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
                 />
                 <button
