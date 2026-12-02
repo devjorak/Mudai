@@ -21,6 +21,7 @@ import {
   handleFirestoreError,
   OperationType,
   sanitizeFirestoreId,
+  sendPasswordReset as sendFirebasePasswordReset,
   signInAsAnonymousGuest,
   signInWithApplePopup,
   signInWithEmailPassword,
@@ -257,6 +258,7 @@ interface AppContextValue {
     password: string,
     displayName?: string,
   ) => Promise<{ok: boolean; message: string}>;
+  sendPasswordReset: (email: string) => Promise<{ok: boolean; message: string}>;
   signInAsGuest: () => Promise<{ok: boolean; message: string; localOnly?: boolean}>;
   signOutUser: () => Promise<void>;
 
@@ -1271,31 +1273,74 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     }
   }, [notify]);
 
+  const getAuthErrorCombined = (err: unknown): string => {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as {code?: unknown}).code || '')
+        : '';
+    const msg = err instanceof Error ? err.message : String(err || '');
+    return `${code} ${msg}`.toLowerCase();
+  };
+
   const signInWithEmail = useCallback(
     async (email: string, password: string): Promise<{ok: boolean; message: string}> => {
+      const cleanedEmail = email.trim();
+      if (!cleanedEmail || !cleanedEmail.includes('@')) {
+        return {ok: false, message: 'Please enter a valid email address.'};
+      }
+      if (!password) {
+        return {ok: false, message: 'Please enter your password.'};
+      }
       try {
-        await signInWithEmailPassword(email, password);
+        await signInWithEmailPassword(cleanedEmail, password);
         setAuthProviderNotice(null);
         setUnauthorizedDomain(null);
         notify('Signed in with email.', 'success');
         return {ok: true, message: 'Signed in.'};
       } catch (err) {
-        const msg = err instanceof Error ? err.message : '';
-        if (msg.includes('operation-not-allowed')) {
+        const combined = getAuthErrorCombined(err);
+        if (combined.includes('unauthorized-domain')) {
+          const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+          setUnauthorizedDomain(host);
+          return {
+            ok: false,
+            message: `Add "${host}" to Firebase Console → Authentication → Settings → Authorized domains.`,
+          };
+        }
+        if (
+          combined.includes('operation-not-allowed') ||
+          combined.includes('admin-restricted-operation') ||
+          combined.includes('configuration-not-found')
+        ) {
           setAuthProviderNotice('email');
           return {
             ok: false,
-            message: 'Enable Email/Password sign-in in Firebase Console → Authentication → Sign-in method.',
+            message:
+              'Email/Password sign-in is disabled in Firebase. Enable it in Firebase Console → Authentication → Sign-in method → Email/Password.',
           };
         }
-        if (msg.includes('invalid-credential') || msg.includes('wrong-password') || msg.includes('user-not-found')) {
-          return {ok: false, message: 'Invalid email or password.'};
+        if (
+          combined.includes('invalid-credential') ||
+          combined.includes('invalid-login-credentials') ||
+          combined.includes('wrong-password') ||
+          combined.includes('user-not-found')
+        ) {
+          return {
+            ok: false,
+            message: 'Invalid email or password. Double-check your details or create an account first.',
+          };
         }
-        if (msg.includes('invalid-email')) {
+        if (combined.includes('invalid-email')) {
           return {ok: false, message: 'Please enter a valid email address.'};
         }
-        if (msg.includes('too-many-requests')) {
-          return {ok: false, message: 'Too many attempts. Wait a moment and try again.'};
+        if (combined.includes('user-disabled')) {
+          return {ok: false, message: 'This account has been disabled.'};
+        }
+        if (combined.includes('too-many-requests')) {
+          return {ok: false, message: 'Too many attempts. Wait a moment or use Forgot Password.'};
+        }
+        if (combined.includes('network-request-failed')) {
+          return {ok: false, message: 'Network error. Check your connection and try again.'};
         }
         return {ok: false, message: 'Could not sign in right now. Please try again.'};
       }
@@ -1309,34 +1354,104 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       password: string,
       displayName?: string,
     ): Promise<{ok: boolean; message: string}> => {
+      const cleanedEmail = email.trim();
+      if (!cleanedEmail || !cleanedEmail.includes('@')) {
+        return {ok: false, message: 'Please enter a valid email address.'};
+      }
       if (password.length < 6) {
         return {ok: false, message: 'Password must be at least 6 characters.'};
       }
       try {
-        await signUpWithEmailPassword(email, password, displayName);
+        await signUpWithEmailPassword(cleanedEmail, password, displayName);
         setAuthProviderNotice(null);
         setUnauthorizedDomain(null);
         notify('Account created! Claim your @username next.', 'success');
         return {ok: true, message: 'Account created.'};
       } catch (err) {
-        const msg = err instanceof Error ? err.message : '';
-        if (msg.includes('operation-not-allowed')) {
+        const combined = getAuthErrorCombined(err);
+        if (combined.includes('unauthorized-domain')) {
+          const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+          setUnauthorizedDomain(host);
+          return {
+            ok: false,
+            message: `Add "${host}" to Firebase Console → Authentication → Settings → Authorized domains.`,
+          };
+        }
+        if (
+          combined.includes('operation-not-allowed') ||
+          combined.includes('admin-restricted-operation') ||
+          combined.includes('configuration-not-found')
+        ) {
           setAuthProviderNotice('email');
           return {
             ok: false,
-            message: 'Enable Email/Password sign-in in Firebase Console → Authentication → Sign-in method.',
+            message:
+              'Email/Password sign-up is disabled in Firebase. Enable it in Firebase Console → Authentication → Sign-in method → Email/Password.',
           };
         }
-        if (msg.includes('email-already-in-use')) {
-          return {ok: false, message: 'An account with this email already exists. Try signing in.'};
+        if (combined.includes('email-already-in-use')) {
+          return {
+            ok: false,
+            message: 'An account with this email already exists. Switch to Sign In instead.',
+          };
         }
-        if (msg.includes('weak-password')) {
+        if (combined.includes('weak-password')) {
           return {ok: false, message: 'Please choose a stronger password (6+ characters).'};
         }
-        if (msg.includes('invalid-email')) {
+        if (combined.includes('invalid-email')) {
           return {ok: false, message: 'Please enter a valid email address.'};
         }
+        if (combined.includes('too-many-requests')) {
+          return {ok: false, message: 'Too many requests. Wait a moment and try again.'};
+        }
+        if (combined.includes('network-request-failed')) {
+          return {ok: false, message: 'Network error. Check your connection and try again.'};
+        }
         return {ok: false, message: 'Could not create account right now.'};
+      }
+    },
+    [notify],
+  );
+
+  const sendPasswordReset = useCallback(
+    async (email: string): Promise<{ok: boolean; message: string}> => {
+      const cleanedEmail = email.trim();
+      if (!cleanedEmail || !cleanedEmail.includes('@')) {
+        return {ok: false, message: 'Enter your email address above first.'};
+      }
+      try {
+        await sendFirebasePasswordReset(cleanedEmail);
+        notify('Password reset email sent. Check your inbox or spam folder.', 'success');
+        return {
+          ok: true,
+          message: `Password reset link sent to ${cleanedEmail}. Check your inbox or spam folder.`,
+        };
+      } catch (err) {
+        const combined = getAuthErrorCombined(err);
+        if (
+          combined.includes('operation-not-allowed') ||
+          combined.includes('admin-restricted-operation')
+        ) {
+          setAuthProviderNotice('email');
+          return {
+            ok: false,
+            message:
+              'Enable Email/Password in Firebase Console → Authentication → Sign-in method first.',
+          };
+        }
+        if (combined.includes('invalid-email')) {
+          return {ok: false, message: 'Please enter a valid email address.'};
+        }
+        if (combined.includes('user-not-found')) {
+          return {ok: false, message: 'No email account found with that address.'};
+        }
+        if (combined.includes('too-many-requests')) {
+          return {ok: false, message: 'Too many reset requests. Wait a moment and try again.'};
+        }
+        if (combined.includes('network-request-failed')) {
+          return {ok: false, message: 'Network error. Check your connection and try again.'};
+        }
+        return {ok: false, message: 'Could not send reset email right now.'};
       }
     },
     [notify],
@@ -2808,6 +2923,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       signInWithApple,
       signInWithEmail,
       signUpWithEmail,
+      sendPasswordReset,
       signInAsGuest,
       signOutUser,
       profile,
@@ -2889,6 +3005,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       signInWithApple,
       signInWithEmail,
       signUpWithEmail,
+      sendPasswordReset,
       signInAsGuest,
       signOutUser,
       profile,

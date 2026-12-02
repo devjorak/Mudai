@@ -1,11 +1,12 @@
-export const APP_VERSION = '1.3.3';
-export const OTA_WEB_BUILD_ID = '2026.12.01.6';
-export const CURRENT_RELEASE_TITLE = 'Mudai v1.3.3 — Self-Contained Vercel Relay & Live Sources Fix';
+export const APP_VERSION = '1.3.4';
+export const OTA_WEB_BUILD_ID = '2026.12.02.1';
+export const CURRENT_RELEASE_TITLE = 'Mudai v1.3.4 — Complete Live Sources, Smooth Reader & Standalone Android Fix';
 export const CURRENT_RELEASE_CHANGES: string[] = [
-  'Self-contained Vercel API relay for Asura Scans, Comix.to, WeebCentral, Manhwa, and Manga',
-  'Server-side preset fallback prevents browser HTTP 403 errors during transient outages',
-  'Complete Chapter 1-to-latest lists with 1-Tap "Find Ch. 1" recovery banner',
-  'Full parity across Vercel, GitHub Pages, and Standalone Android APK',
+  'Added live Flame Comics & MangaKatana engines plus automatic Comix cloud failover',
+  'All repo sources now route through verified complete-chapter live engines',
+  'Fixed mobile reader Back button overlap, reworked Chapters & Pins drawer, and smoothed vertical scroll slider',
+  'Improved Email/Password sign-in, password visibility toggle, and Forgot Password reset',
+  'Bundled standalone web assets automatically for Android Studio APK builds',
 ];
 export const MAX_DAILY_ADS = 3;
 export const SIGNED_IN_MAX_DAILY_ADS = 3;

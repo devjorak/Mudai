@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Repeat,
   RotateCcw,
+  Search,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -188,8 +189,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [chapterListOpen, setChapterListOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'chapters' | 'pins'>('chapters');
   const [chapterListDesc, setChapterListDesc] = useState(false);
+  const [chapterSearch, setChapterSearch] = useState('');
   const [activeGuide, setActiveGuide] = useState<GuideGroup | null>(null);
   const pendingGuideRef = useRef<GuideGroup | null>(null);
+  const activeChapterRowRef = useRef<HTMLButtonElement | null>(null);
 
   // Persisted lightweight comfort preferences (Night dimmer, always-show page, edge tap scroll)
   const [comfort, setComfort] = useState<ReaderComfortPrefs>(loadComfortPrefs);
@@ -262,6 +265,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const stripContainerRef = useRef<HTMLDivElement | null>(null);
   const pagedStageRef = useRef<HTMLDivElement | null>(null);
   const sideRailRef = useRef<HTMLDivElement | null>(null);
+  const sideFillRef = useRef<HTMLDivElement | null>(null);
+  const sideThumbRef = useRef<HTMLDivElement | null>(null);
+  const sideRailRectRef = useRef<DOMRect | null>(null);
+  const isSideScrubbingRef = useRef(false);
+  const scrubLockUntilRef = useRef(0);
+  const scrubTargetRatioRef = useRef<number | null>(null);
+  const scrubRafRef = useRef<number | null>(null);
+  const lastScrubHapticStepRef = useRef(-1);
+  const initialScrollAppliedRef = useRef<string | null>(null);
   const pageRefs = useRef<Array<HTMLDivElement | null>>([]);
   const objectUrlsRef = useRef<string[]>([]);
   const scrollRafRef = useRef<number | null>(null);
@@ -356,6 +368,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     return () => {
       flushSessionStats();
       if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
+      if (scrubRafRef.current) cancelAnimationFrame(scrubRafRef.current);
       for (const u of objectUrlsRef.current) {
         URL.revokeObjectURL(u);
       }
@@ -656,12 +669,25 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   }, [isStripMode, loading, error]);
 
   // Smooth rAF-throttled scroll tracker for Long Strip & Long Strip (Gaps)
+  const syncScrollVisuals = useCallback((pct: number) => {
+    const clamped = Math.min(1, Math.max(0, pct));
+    if (sideFillRef.current) {
+      sideFillRef.current.style.height = `${(clamped * 100).toFixed(2)}%`;
+    }
+    if (sideThumbRef.current) {
+      const thumbTop = Math.min(94, Math.max(6, clamped * 100));
+      sideThumbRef.current.style.top = `${thumbTop.toFixed(2)}%`;
+    }
+  }, []);
+
   const syncScrollMetrics = useCallback(() => {
     const container = stripContainerRef.current;
     if (!container || !pages.length) return;
+    if (isSideScrubbingRef.current || performance.now() < scrubLockUntilRef.current) return;
 
     const maxScroll = Math.max(1, container.scrollHeight - container.clientHeight);
     const pct = Math.min(1, Math.max(0, container.scrollTop / maxScroll));
+    syncScrollVisuals(pct);
     setScrollProgress(pct);
 
     // Find page intersecting the vertical focal zone (top 38% of viewport)
@@ -681,10 +707,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       }
     }
     setCurrentPage(matchedIdx);
-  }, [pages.length]);
+  }, [pages.length, syncScrollVisuals]);
 
   const handleStripScroll = useCallback(() => {
     lastStripScrollAtRef.current = Date.now();
+    if (isSideScrubbingRef.current || performance.now() < scrubLockUntilRef.current) return;
     if (scrollRafRef.current) return;
     scrollRafRef.current = requestAnimationFrame(() => {
       scrollRafRef.current = null;
@@ -719,51 +746,117 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     return () => cancelAnimationFrame(frameId);
   }, [isStripMode, autoScrollSpeed, loading]);
 
-  // Scroll to initialPage on load in strip modes
+  // Scroll to initialPage ONCE on initial chapter open in strip modes (never snaps user back later)
   useEffect(() => {
-    if (isStripMode && !loading && initialPage > 0 && currentChapterId === initialChapterId) {
+    if (
+      isStripMode &&
+      !loading &&
+      initialPage > 0 &&
+      currentChapterId === initialChapterId &&
+      initialScrollAppliedRef.current !== currentChapterId
+    ) {
       const target = pageRefs.current[initialPage];
       if (target) {
+        initialScrollAppliedRef.current = currentChapterId;
         target.scrollIntoView({behavior: 'auto', block: 'start'});
         syncScrollMetrics();
       }
     }
   }, [isStripMode, loading, initialPage, currentChapterId, initialChapterId, syncScrollMetrics]);
 
-  // Interactive right-edge vertical side scrubber for effortless fast long-strip scrolling
-  const applySideRailPointer = useCallback((clientY: number) => {
-    const rail = sideRailRef.current;
+  // Auto-scroll active chapter into view when Chapters sheet opens
+  useEffect(() => {
+    if (!chapterListOpen || drawerTab !== 'chapters') return;
+    const id = window.setTimeout(() => {
+      activeChapterRowRef.current?.scrollIntoView({block: 'center', behavior: 'smooth'});
+    }, 90);
+    return () => window.clearTimeout(id);
+  }, [chapterListOpen, drawerTab]);
+
+  // Butter-smooth rAF vertical side scrubber with scroll-event lock (zero snap-back or jitter)
+  const flushSideRailScrub = useCallback(() => {
+    scrubRafRef.current = null;
+    const ratio = scrubTargetRatioRef.current;
     const container = stripContainerRef.current;
-    if (!rail || !container) return;
-    const rect = rail.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (clientY - rect.top) / Math.max(1, rect.height)));
+    if (ratio === null || !container) return;
+
     const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
     container.scrollTop = ratio * maxScroll;
+    syncScrollVisuals(ratio);
     setScrollProgress(ratio);
-    triggerFeedback('scrub');
-    syncScrollMetrics();
-  }, [syncScrollMetrics]);
+
+    if (pages.length > 1) {
+      const approxPage = Math.min(pages.length - 1, Math.max(0, Math.round(ratio * (pages.length - 1))));
+      setCurrentPage(approxPage);
+    }
+
+    const hapticStep = Math.round(ratio * 20);
+    if (hapticStep !== lastScrubHapticStepRef.current) {
+      lastScrubHapticStepRef.current = hapticStep;
+      triggerFeedback('scrub');
+    }
+  }, [pages.length, syncScrollVisuals]);
+
+  const scheduleSideRailPointer = useCallback(
+    (clientY: number) => {
+      const rect = sideRailRectRef.current ?? sideRailRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const ratio = Math.min(1, Math.max(0, (clientY - rect.top) / Math.max(1, rect.height)));
+      scrubTargetRatioRef.current = ratio;
+      // Immediate visual thumb update for zero-latency tracking
+      syncScrollVisuals(ratio);
+      if (!scrubRafRef.current) {
+        scrubRafRef.current = requestAnimationFrame(flushSideRailScrub);
+      }
+    },
+    [flushSideRailScrub, syncScrollVisuals],
+  );
 
   const handleSideRailPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    const rail = sideRailRef.current;
+    if (rail) {
+      sideRailRectRef.current = rail.getBoundingClientRect();
+    }
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without pointer capture
+    }
+    isSideScrubbingRef.current = true;
+    lastScrubHapticStepRef.current = -1;
     setAutoScrollSpeed(0);
     setSideScrubbing(true);
-    applySideRailPointer(e.clientY);
+    scheduleSideRailPointer(e.clientY);
   };
 
   const handleSideRailPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!sideScrubbing) return;
+    if (!isSideScrubbingRef.current) return;
+    e.preventDefault();
     e.stopPropagation();
-    applySideRailPointer(e.clientY);
+    scheduleSideRailPointer(e.clientY);
   };
 
   const handleSideRailPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!sideScrubbing) return;
+    if (!isSideScrubbingRef.current) return;
+    e.preventDefault();
     e.stopPropagation();
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
     }
+    if (scrubRafRef.current) {
+      cancelAnimationFrame(scrubRafRef.current);
+      flushSideRailScrub();
+    }
+    isSideScrubbingRef.current = false;
+    sideRailRectRef.current = null;
+    // Lock out trailing scroll events & lazy-image layout shifts for 320ms so slider never snaps back
+    scrubLockUntilRef.current = performance.now() + 320;
     setSideScrubbing(false);
   };
 
@@ -1136,10 +1229,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     return Math.min(1, Math.max(0, currentPage / (pages.length - 1)));
   }, [currentPage, pages.length]);
 
-  const displayedDrawerChapters = useMemo(
-    () => (chapterListDesc ? [...orderedChapters].reverse() : orderedChapters),
-    [orderedChapters, chapterListDesc],
-  );
+  const displayedDrawerChapters = useMemo(() => {
+    const base = chapterListDesc ? [...orderedChapters].reverse() : orderedChapters;
+    const q = chapterSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (ch) =>
+        ch.number.toLowerCase().includes(q) ||
+        (ch.title && ch.title.toLowerCase().includes(q)) ||
+        (ch.scanlator && ch.scanlator.toLowerCase().includes(q)),
+    );
+  }, [orderedChapters, chapterListDesc, chapterSearch]);
 
   // Page-only CSS filter (never affects HUD, buttons, or chapter transition cards!)
   const pageFilterCss = useMemo(
@@ -1227,13 +1327,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           hudVisible ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
         }`}
       >
-        <div className="liquid-glass-lens pointer-events-auto mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 rounded-2xl px-2 sm:px-3.5">
-          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+        <div className="liquid-glass-lens pointer-events-auto mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-1.5 sm:gap-2 rounded-2xl px-1.5 sm:px-3 overflow-hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
             <button
               type="button"
               onClick={onClose}
               aria-label="Exit reader"
-              className="liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#F5F7FA] shrink-0"
+              className="liquid-hud-btn flex h-11 w-11 items-center justify-center rounded-full text-[#F5F7FA] shrink-0"
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
@@ -1245,25 +1345,27 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 setChapterListOpen(true);
               }}
               aria-label="Open chapter list"
-              className="liquid-hud-btn min-w-0 rounded-xl px-2.5 py-1 text-left group"
+              className="liquid-hud-btn min-w-0 flex-1 max-w-full rounded-xl px-2 py-1 text-left group"
             >
-              <h2 className="truncate text-sm font-semibold text-[#F4F4F5]">
+              <h2 className="truncate text-[13px] sm:text-sm font-semibold text-[#F4F4F5] leading-tight">
                 {getDisplayTitle(series, settings.preferEnglishTitles)}
               </h2>
-              <p className="flex items-center gap-1 truncate text-xs text-[#A1A1AA]">
-                <span className="font-mono tabular-nums text-[#E4E4E7]">
+              <p className="flex items-center gap-1 truncate text-[11px] sm:text-xs text-[#A1A1AA] leading-tight mt-0.5">
+                <span className="font-mono tabular-nums text-[#E4E4E7] shrink-0">
                   Ch. {currentChapter?.number}
                 </span>
                 {currentChapter?.title && (
-                  <span className="truncate">· {currentChapter.title}</span>
+                  <span className="hidden sm:inline truncate">· {currentChapter.title}</span>
                 )}
                 {incognito && (
                   <span className="inline-flex items-center gap-0.5 text-[#E4E4E7] shrink-0">
-                    · <EyeOff className="h-3 w-3" /> Incognito
+                    · <EyeOff className="h-3 w-3" />
                   </span>
                 )}
                 {failoverSourceName && (
-                  <span className="text-[#E4E4E7] shrink-0">· via {failoverSourceName}</span>
+                  <span className="hidden md:inline text-[#E4E4E7] shrink-0">
+                    · via {failoverSourceName}
+                  </span>
                 )}
                 {loadedFromOffline || isChapterOffline ? (
                   <span className="text-[#D4D4D8] shrink-0">· Offline</span>
@@ -1273,29 +1375,30 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <LiquidSegmentedControl
-              variant="pill"
-              size="sm"
-              layoutId="reader-hud-mode-lens"
-              ariaLabel="Reading mode"
-              value={mode}
-              onChange={(val) => handleSwitchMode(val, false, false)}
-              className="hidden md:inline-flex"
-              options={[
-                {value: 'long_strip', label: 'Strip'},
-                {value: 'long_strip_gap', label: 'Strip + Gap'},
-                {value: 'rtl', label: 'RTL'},
-                {value: 'ltr', label: 'LTR'},
-              ]}
-            />
+          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+            <div className="hidden lg:flex items-center mr-1">
+              <LiquidSegmentedControl
+                variant="pill"
+                size="sm"
+                layoutId="reader-hud-mode-lens"
+                ariaLabel="Reading mode"
+                value={mode}
+                onChange={(val) => handleSwitchMode(val, false, false)}
+                options={[
+                  {value: 'long_strip', label: 'Strip'},
+                  {value: 'long_strip_gap', label: 'Strip + Gap'},
+                  {value: 'rtl', label: 'RTL'},
+                  {value: 'ltr', label: 'LTR'},
+                ]}
+              />
+            </div>
 
             <button
               type="button"
               onClick={handleTogglePinCurrentPage}
               aria-label={isCurrentPagePinned ? 'Remove page pin' : 'Pin this page moment'}
               title={isCurrentPagePinned ? 'Unpin page moment' : 'Pin this page moment'}
-              className={`liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full ${
+              className={`liquid-hud-btn hidden sm:flex h-10 w-10 items-center justify-center rounded-full ${
                 isCurrentPagePinned
                   ? 'liquid-hud-btn-active'
                   : 'text-[#D4D4D8] hover:text-white'
@@ -1308,7 +1411,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               onClick={() => void toggleFavorite(series)}
               aria-label={isFavorited ? 'Remove from favorites' : 'Save to favorites'}
-              className={`liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full ${
+              className={`liquid-hud-btn hidden sm:flex h-10 w-10 items-center justify-center rounded-full ${
                 isFavorited
                   ? 'liquid-hud-btn-active'
                   : 'text-[#D4D4D8] hover:text-white'
@@ -1319,24 +1422,31 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
             <button
               type="button"
-              onClick={() => setChapterListOpen(true)}
+              onClick={() => {
+                setDrawerTab('chapters');
+                setChapterListOpen(true);
+              }}
               aria-label="Chapters and pins"
-              className="liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#D4D4D8] hover:text-white"
+              className={`liquid-hud-btn flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full ${
+                chapterListOpen
+                  ? 'liquid-hud-btn-active'
+                  : 'text-[#D4D4D8] hover:text-white'
+              }`}
             >
-              <List className="h-4 w-4" />
+              <List className="h-4.5 w-4.5 sm:h-4 sm:w-4" />
             </button>
 
             <button
               type="button"
               onClick={() => setSettingsOpen((v) => !v)}
               aria-label="Reader display settings"
-              className={`liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full ${
+              className={`liquid-hud-btn flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full ${
                 settingsOpen
                   ? 'liquid-hud-btn-active'
                   : 'text-[#F4F4F5] hover:text-white'
               }`}
             >
-              <SlidersHorizontal className="h-4 w-4" />
+              <SlidersHorizontal className="h-4.5 w-4.5 sm:h-4 sm:w-4" />
             </button>
           </div>
         </div>
@@ -1393,6 +1503,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             style={{
               WebkitOverflowScrolling: 'touch',
               willChange: 'scroll-position',
+              overflowAnchor: 'auto',
             }}
             className={`h-full w-full overflow-y-auto overflow-x-auto ${canvasBgClass} overscroll-contain overscroll-x-contain no-scrollbar`}
           >
@@ -1516,9 +1627,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           </div>
 
-          {/* Small, Ultra-Transparent Monochrome Glass Side Scroller — ONLY visible when tapping middle */}
+          {/* Small, Ultra-Transparent Monochrome Glass Side Scroller — exact look, butter-smooth rAF scrub */}
           <AnimatePresence>
-            {pages.length > 1 && hudVisible && (
+            {pages.length > 1 && (hudVisible || sideScrubbing) && (
               <motion.div
                 initial={{opacity: 0, x: 10}}
                 animate={{opacity: 1, x: 0}}
@@ -1535,27 +1646,47 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 onPointerUp={handleSideRailPointerUp}
                 onPointerCancel={handleSideRailPointerUp}
                 onClick={(e) => e.stopPropagation()}
-                className="fixed right-1.5 top-1/2 -translate-y-1/2 z-30 flex h-40 sm:h-48 w-9 touch-none cursor-ns-resize items-center justify-end pr-1.5"
+                onTouchStart={(e) => e.stopPropagation()}
+                onTouchMove={(e) => e.stopPropagation()}
+                className="fixed right-1.5 top-1/2 -translate-y-1/2 z-30 flex h-44 sm:h-52 w-11 touch-none select-none cursor-ns-resize items-center justify-end pr-1.5"
               >
+                {/* Floating crystal page readout while dragging */}
+                <AnimatePresence>
+                  {sideScrubbing && (
+                    <motion.div
+                      initial={{opacity: 0, x: 6, scale: 0.94}}
+                      animate={{opacity: 1, x: 0, scale: 1}}
+                      exit={{opacity: 0, x: 6, scale: 0.94}}
+                      transition={{duration: 0.12}}
+                      className="liquid-glass-lens pointer-events-none absolute right-11 rounded-full px-3 py-1 font-mono text-[11px] font-semibold text-white whitespace-nowrap tabular-nums"
+                    >
+                      Pg {currentPage + 1} / {pages.length}
+                      <span className="ml-1.5 text-[#A1A1AA]">{Math.round(scrollProgress * 100)}%</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
                 {/* Compact transparent glass track */}
                 <div
-                  className={`liquid-scroll-track relative h-full rounded-full transition-all duration-150 ${
+                  className={`liquid-scroll-track relative h-full rounded-full transition-[width] duration-150 ${
                     sideScrubbing ? 'w-2' : 'w-1.5'
                   }`}
                 >
                   {/* Subtle translucent mist fill */}
                   <div
-                    className="liquid-prism-fill-vertical absolute top-0 left-0 right-0 rounded-full opacity-75"
-                    style={{height: `${Math.round(scrollProgress * 100)}%`}}
+                    ref={sideFillRef}
+                    className="liquid-prism-fill-vertical absolute top-0 left-0 right-0 rounded-full opacity-75 pointer-events-none"
+                    style={{height: `${(scrollProgress * 100).toFixed(2)}%`}}
                   />
                   {/* Small transparent frosted crystal droplet thumb */}
                   <div
-                    className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-[width,height,box-shadow] duration-150 ${
+                    ref={sideThumbRef}
+                    className={`pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-[width,height,box-shadow] duration-150 ${
                       sideScrubbing
                         ? 'liquid-scroll-thumb liquid-scroll-thumb-active h-7 w-2.5'
                         : 'liquid-scroll-thumb h-5 w-2'
                     }`}
-                    style={{top: `${Math.min(94, Math.max(6, scrollProgress * 100))}%`}}
+                    style={{top: `${Math.min(94, Math.max(6, scrollProgress * 100)).toFixed(2)}%`}}
                   />
                 </div>
               </motion.div>
@@ -1801,7 +1932,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         )}
       </AnimatePresence>
 
-      {/* In-Reader Quick Chapter Jump Drawer (3D Liquid Glass) */}
+      {/* Reworked In-Reader Chapters & Pinned Moments Sheet (Mobile-First 3D Liquid Glass) */}
       <AnimatePresence>
         {chapterListOpen && (
           <motion.div
@@ -1809,81 +1940,155 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             animate={{opacity: 1}}
             exit={{opacity: 0}}
             transition={{duration: 0.18}}
-            className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md p-0 sm:p-4"
+            className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-0 sm:p-4"
             onClick={() => setChapterListOpen(false)}
           >
             <motion.div
-              initial={{opacity: 0, y: 28, scale: 0.97}}
+              initial={{opacity: 0, y: 32, scale: 0.98}}
               animate={{opacity: 1, y: 0, scale: 1}}
-              exit={{opacity: 0, y: 24, scale: 0.97}}
+              exit={{opacity: 0, y: 24, scale: 0.98}}
               transition={SHEET_SPRING}
               onClick={(e) => e.stopPropagation()}
-              className="liquid-glass-modal flex max-h-[82vh] w-full max-w-md flex-col rounded-t-3xl sm:rounded-3xl pb-safe overflow-hidden"
+              className="liquid-glass-modal flex max-h-[86dvh] w-full max-w-lg flex-col rounded-t-3xl sm:rounded-3xl pb-safe overflow-hidden"
             >
-              <div className="flex items-center justify-between border-b border-white/10 px-5 py-4 gap-2">
-                <div className="flex items-center gap-2">
+              {/* Mobile drag handle */}
+              <div className="flex justify-center pt-2.5 pb-1 sm:hidden">
+                <div className="h-1.5 w-10 rounded-full bg-white/22" />
+              </div>
+
+              {/* Series Context Header */}
+              <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-2 sm:pt-4 pb-3 border-b border-white/10">
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate text-sm sm:text-base font-semibold text-[#F4F4F5]">
+                    {getDisplayTitle(series, settings.preferEnglishTitles)}
+                  </h3>
+                  <p className="mt-0.5 font-mono text-[11px] text-[#A1A1AA] tabular-nums">
+                    Reading Ch. {currentChapter?.number ?? '—'} ·{' '}
+                    {currentChapterIndex >= 0 ? currentChapterIndex + 1 : 1} of{' '}
+                    {orderedChapters.length}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setChapterListOpen(false)}
+                  aria-label="Close chapter drawer"
+                  className="liquid-glass-subtle flex h-11 w-11 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full text-[#A1A1AA] hover:text-white"
+                >
+                  <X className="h-4.5 w-4.5" />
+                </button>
+              </div>
+
+              {/* Compact Quick Actions + Tab Switcher */}
+              <div className="px-4 sm:px-5 pt-3 pb-2.5 space-y-2.5 border-b border-white/8">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
-                    onClick={() => setDrawerTab('chapters')}
-                    className={`min-h-[34px] rounded-xl px-3 text-xs font-semibold transition-colors ${
-                      drawerTab === 'chapters'
-                        ? 'bg-white/14 text-white'
-                        : 'text-[#94A3B8] hover:text-white'
+                    onClick={handleTogglePinCurrentPage}
+                    className={`liquid-glass-subtle flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-colors ${
+                      isCurrentPagePinned
+                        ? 'border-white/35 bg-white/14 text-white'
+                        : 'text-[#D4D4D8] hover:text-white'
                     }`}
                   >
-                    Chapters ({orderedChapters.length})
+                    <Bookmark className={`h-3.5 w-3.5 shrink-0 ${isCurrentPagePinned ? 'fill-current' : ''}`} />
+                    <span className="truncate">{isCurrentPagePinned ? 'Pinned' : 'Pin Page'}</span>
                   </button>
+
                   <button
                     type="button"
-                    onClick={() => setDrawerTab('pins')}
-                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
-                      drawerTab === 'pins'
-                        ? 'bg-white/14 text-white'
-                        : 'text-[#94A3B8] hover:text-white'
+                    onClick={() => void toggleFavorite(series)}
+                    className={`liquid-glass-subtle flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-colors ${
+                      isFavorited
+                        ? 'border-white/35 bg-white/14 text-white'
+                        : 'text-[#D4D4D8] hover:text-white'
                     }`}
                   >
-                    <Bookmark className="h-3.5 w-3.5" />
-                    <span>Pins ({momentPins.length})</span>
+                    <Heart className={`h-3.5 w-3.5 shrink-0 ${isFavorited ? 'fill-current' : ''}`} />
+                    <span className="truncate">{isFavorited ? 'Favorited' : 'Favorite'}</span>
                   </button>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {drawerTab === 'chapters' && (
-                    <button
-                      type="button"
-                      onClick={() => setChapterListDesc((d) => !d)}
-                      aria-label="Reverse chapter order"
-                      className="liquid-glass-subtle inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-[#CBD5E1] hover:text-white transition-colors"
-                    >
-                      <ArrowUpDown className="h-3.5 w-3.5" />
-                      <span>{chapterListDesc ? 'Newest' : 'Oldest'}</span>
-                    </button>
-                  )}
+
                   <button
                     type="button"
-                    onClick={() => setChapterListOpen(false)}
-                    aria-label="Close chapter drawer"
-                    className="liquid-glass-subtle flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl text-[#94A3B8] hover:text-white"
+                    onClick={() => setChapterListDesc((d) => !d)}
+                    aria-label="Reverse chapter order"
+                    className="liquid-glass-subtle flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-[#D4D4D8] hover:text-white transition-colors"
                   >
-                    <X className="h-4 w-4" />
+                    <ArrowUpDown className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{chapterListDesc ? 'Newest' : 'Oldest'}</span>
                   </button>
                 </div>
+
+                <LiquidSegmentedControl<'chapters' | 'pins'>
+                  variant="grid"
+                  gridClassName="grid-cols-2"
+                  layoutId="reader-chapter-drawer-tab"
+                  ariaLabel="Chapter drawer section"
+                  value={drawerTab}
+                  onChange={setDrawerTab}
+                  options={[
+                    {value: 'chapters', label: 'Chapters', count: orderedChapters.length},
+                    {
+                      value: 'pins',
+                      label: 'Pins',
+                      count: momentPins.length,
+                      icon: <Bookmark className="h-3.5 w-3.5" />,
+                    },
+                  ]}
+                />
+
+                {drawerTab === 'chapters' && orderedChapters.length > 6 && (
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A]" />
+                    <input
+                      type="text"
+                      value={chapterSearch}
+                      onChange={(e) => setChapterSearch(e.target.value)}
+                      placeholder="Jump to chapter number or title..."
+                      className="liquid-glass-subtle min-h-[42px] w-full rounded-xl pl-10 pr-9 text-xs sm:text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
+                    />
+                    {chapterSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setChapterSearch('')}
+                        aria-label="Clear chapter search"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-lg text-[#A1A1AA] hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {drawerTab === 'pins' ? (
-                <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">
+                <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3 space-y-2">
                   {momentPins.length === 0 ? (
-                    <div className="py-10 text-center space-y-2">
-                      <Bookmark className="h-6 w-6 text-[#71717A] mx-auto" />
-                      <p className="text-sm font-medium text-[#E4E4E7]">No pinned moments yet</p>
-                      <p className="text-xs text-[#94A3B8] max-w-xs mx-auto">
-                        Tap the bookmark icon in the top reader bar to pin any favorite panel and jump straight back later.
-                      </p>
+                    <div className="py-10 text-center space-y-3">
+                      <div className="liquid-glass-subtle mx-auto flex h-12 w-12 items-center justify-center rounded-2xl text-[#A1A1AA]">
+                        <Bookmark className="h-5 w-5" />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-[#F4F4F5]">No pinned moments yet</p>
+                        <p className="text-xs text-[#A1A1AA] max-w-xs mx-auto leading-relaxed">
+                          Pin any panel to jump straight back to your favorite moments later.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleTogglePinCurrentPage}
+                        className="liquid-glass-accent inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 text-xs font-semibold text-white"
+                      >
+                        <Bookmark className="h-3.5 w-3.5" />
+                        <span>
+                          Pin Ch. {currentChapter?.number} · Pg {currentPage + 1}
+                        </span>
+                      </button>
                     </div>
                   ) : (
                     momentPins.map((pin) => (
                       <div
                         key={pin.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5"
+                        className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5"
                       >
                         <button
                           type="button"
@@ -1901,83 +2106,94 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                           type="button"
                           onClick={() => setMomentPins(removePageMoment(series.id, pin.id))}
                           aria-label="Remove pin"
-                          className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[#71717A] hover:text-white"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#71717A] hover:bg-white/[0.06] hover:text-white"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     ))
                   )}
                 </div>
               ) : (
-                <div className="flex-1 overflow-y-auto divide-y divide-white/8 px-3 py-2">
-                  {displayedDrawerChapters.map((ch) => {
-                    const isCurrent = ch.id === currentChapter?.id;
-                    const isRead = libEntry?.readChapterIds.includes(ch.id) ?? false;
-                    const isSavedOffline = Boolean(offlineChapters[ch.id]);
-                    const realIndex = orderedChapters.findIndex((c) => c.id === ch.id);
+                <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 py-2.5 space-y-1.5">
+                  {displayedDrawerChapters.length === 0 ? (
+                    <div className="py-10 text-center space-y-1">
+                      <p className="text-sm font-medium text-[#E4E4E7]">No matching chapters</p>
+                      <p className="text-xs text-[#71717A]">
+                        Try another chapter number or clear the filter.
+                      </p>
+                    </div>
+                  ) : (
+                    displayedDrawerChapters.map((ch) => {
+                      const isCurrent = ch.id === currentChapter?.id;
+                      const isRead = libEntry?.readChapterIds.includes(ch.id) ?? false;
+                      const isSavedOffline = Boolean(offlineChapters[ch.id]);
+                      const realIndex = orderedChapters.findIndex((c) => c.id === ch.id);
 
-                    return (
-                      <button
-                        key={ch.id}
-                        type="button"
-                        onClick={() => {
-                          if (realIndex >= 0 && !isCurrent) {
-                            switchChapter(realIndex);
-                          }
-                          setChapterListOpen(false);
-                        }}
-                        className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
-                          isCurrent
-                            ? 'bg-white/12 text-white'
-                            : 'hover:bg-white/[0.06]'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`font-mono text-sm font-semibold tabular-nums ${
-                                isCurrent
-                                  ? 'text-white'
-                                  : isRead
-                                    ? 'text-[#71717A]'
-                                    : 'text-[#F4F4F5]'
-                              }`}
-                            >
-                              Ch. {ch.number}
-                            </span>
-                            {ch.title && (
+                      return (
+                        <button
+                          key={ch.id}
+                          ref={isCurrent ? activeChapterRowRef : undefined}
+                          type="button"
+                          onClick={() => {
+                            if (realIndex >= 0 && !isCurrent) {
+                              switchChapter(realIndex);
+                            }
+                            setChapterListOpen(false);
+                          }}
+                          className={`flex min-h-[54px] w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-all ${
+                            isCurrent
+                              ? 'border-white/25 bg-white/[0.12] text-white shadow-[0_6px_20px_rgba(0,0,0,0.4)]'
+                              : 'border-transparent bg-white/[0.025] hover:border-white/12 hover:bg-white/[0.07]'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 min-w-0">
                               <span
-                                className={`truncate text-sm ${
+                                className={`font-mono text-sm font-semibold tabular-nums shrink-0 ${
                                   isCurrent
-                                    ? 'text-[#E4E4E7]'
+                                    ? 'text-white'
                                     : isRead
                                       ? 'text-[#71717A]'
-                                      : 'text-[#D4D4D8]'
+                                      : 'text-[#F4F4F5]'
                                 }`}
                               >
-                                {ch.title}
+                                Ch. {ch.number}
                               </span>
-                            )}
+                              {ch.title &&
+                                ch.title.toLowerCase() !== `chapter ${ch.number}`.toLowerCase() && (
+                                  <span
+                                    className={`truncate text-xs sm:text-sm ${
+                                      isCurrent
+                                        ? 'text-[#E4E4E7]'
+                                        : isRead
+                                          ? 'text-[#71717A]'
+                                          : 'text-[#D4D4D8]'
+                                    }`}
+                                  >
+                                    {ch.title}
+                                  </span>
+                                )}
+                            </div>
+                            <p className="mt-0.5 truncate text-[11px] text-[#71717A]">
+                              {ch.scanlator || 'Chapter'}
+                              {isSavedOffline ? ' · Saved offline' : ''}
+                            </p>
                           </div>
-                          <p className="text-[11px] text-[#71717A]">
-                            {ch.scanlator || 'Chapter'}
-                            {isSavedOffline ? ' · Saved offline' : ''}
-                          </p>
-                        </div>
 
-                        <div className="shrink-0">
-                          {isCurrent ? (
-                            <span className="font-mono text-[11px] font-semibold text-[#E4E4E7]">
-                              Reading
-                            </span>
-                          ) : isRead ? (
-                            <Check className="h-4 w-4 text-[#71717A]" />
-                          ) : null}
-                        </div>
-                      </button>
-                    );
-                  })}
+                          <div className="shrink-0 flex items-center gap-1.5">
+                            {isCurrent ? (
+                              <span className="rounded-lg border border-white/20 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-white">
+                                Reading
+                              </span>
+                            ) : isRead ? (
+                              <Check className="h-4 w-4 text-[#71717A]" />
+                            ) : null}
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
               )}
             </motion.div>

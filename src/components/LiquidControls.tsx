@@ -53,13 +53,20 @@ export function LiquidSegmentedControl<T extends string>({
   const thumbRadius = isPill ? 'rounded-full' : 'rounded-[13px]';
   const itemHeight = size === 'sm' ? 'min-h-[32px] px-3' : 'min-h-[42px] px-3.5';
 
+  const hasHiddenClass = /\bhidden\b/.test(className);
+  const layoutClass = isPill
+    ? hasHiddenClass
+      ? 'items-center gap-0.5'
+      : 'inline-flex items-center gap-0.5'
+    : hasHiddenClass
+      ? `${gridClassName} gap-1`
+      : `grid ${gridClassName} gap-1`;
+
   return (
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={`liquid-segment-track ${trackRadius} p-[3px] ${
-        isPill ? 'inline-flex items-center gap-0.5' : `grid ${gridClassName} gap-1`
-      } ${className}`}
+      className={`liquid-segment-track ${trackRadius} p-[3px] ${layoutClass} ${className}`}
     >
       {options.map((opt) => {
         const active = opt.value === value;

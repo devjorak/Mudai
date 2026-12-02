@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -83,6 +84,13 @@ class MainActivity : AppCompatActivity() {
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
             overScrollMode = WebView.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            isScrollbarFadingEnabled = true
+            isHapticFeedbackEnabled = true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            }
         }
         setContentView(webView)
 
@@ -248,6 +256,40 @@ class MainActivity : AppCompatActivity() {
             return WebResourceResponse(mimeType, encoding, 200, "OK", headers, stream)
         }
 
+        if (targetPath == "index.html" || !targetPath.contains('.')) {
+            val recoveryHtml = """
+                <!doctype html>
+                <html lang="en">
+                <head>
+                  <meta charset="utf-8" />
+                  <meta name="viewport" content="width=device-width, initial-scale=1" />
+                  <title>Mudai — Syncing Assets</title>
+                  <style>
+                    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#000;color:#F4F4F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:24px;box-sizing:border-box}
+                    .card{max-width:380px;border-radius:24px;border:1px solid rgba(255,255,255,.14);background:rgba(24,24,27,.85);padding:24px;text-align:center}
+                    h1{margin:0 0 8px;font-size:18px;letter-spacing:-.01em}
+                    p{margin:0;font-size:13px;line-height:1.55;color:#A1A1AA}
+                    code{color:#fff;background:rgba(255,255,255,.08);padding:2px 6px;border-radius:6px;font-size:12px}
+                  </style>
+                </head>
+                <body>
+                  <div class="card">
+                    <h1>Mudai Web Bundle Missing</h1>
+                    <p>Run <code>npm run build</code> in the project root, then rebuild the APK in Android Studio so <code>assets/www</code> is packaged into the app.</p>
+                  </div>
+                </body>
+                </html>
+            """.trimIndent()
+            return WebResourceResponse(
+                "text/html",
+                "utf-8",
+                200,
+                "OK",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                ByteArrayInputStream(recoveryHtml.toByteArray(Charsets.UTF_8))
+            )
+        }
+
         return WebResourceResponse(
             "text/plain",
             "utf-8",
@@ -259,11 +301,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openAssetOrFallback(relativePath: String): Pair<String, java.io.InputStream>? {
-        val candidates = mutableListOf(relativePath)
-        if (!relativePath.contains('.')) {
+        val normalized = relativePath.trimStart('/')
+        val candidates = mutableListOf<String>()
+        if (normalized.isNotEmpty()) {
+            candidates.add(normalized)
+        }
+        if (normalized.isEmpty() || !normalized.contains('.')) {
             candidates.add("index.html")
         }
-        for (candidate in candidates) {
+        for (candidate in candidates.distinct()) {
             try {
                 return candidate to assets.open("www/$candidate")
             } catch (_: Exception) {
@@ -413,11 +459,36 @@ class MainActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (webView.canGoBack()) {
-                        webView.goBack()
-                    } else {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
+                    val closeOverlayJs = """
+                        (function() {
+                          var selectors = [
+                            '[aria-label="Close chapters"]',
+                            '[aria-label="Close settings"]',
+                            '[aria-label="Close reader"]',
+                            '[aria-label="Close modal"]',
+                            '[aria-label="Close series details"]',
+                            '[aria-label="Close"]'
+                          ];
+                          for (var i = 0; i < selectors.length; i++) {
+                            var btn = document.querySelector(selectors[i]);
+                            if (btn && btn.offsetParent !== null) {
+                              btn.click();
+                              return 'handled';
+                            }
+                          }
+                          return 'none';
+                        })();
+                    """.trimIndent()
+                    webView.evaluateJavascript(closeOverlayJs) { result ->
+                        if (result == "\"handled\"") {
+                            return@evaluateJavascript
+                        }
+                        if (webView.canGoBack()) {
+                            webView.goBack()
+                        } else {
+                            isEnabled = false
+                            onBackPressedDispatcher.onBackPressed()
+                        }
                     }
                 }
             }

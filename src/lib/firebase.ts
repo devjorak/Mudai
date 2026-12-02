@@ -4,6 +4,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   OAuthProvider,
+  sendPasswordResetEmail,
   signInAnonymously,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -114,6 +115,10 @@ export async function signUpWithEmailPassword(email: string, password: string, d
 
 export async function signInWithEmailPassword(email: string, password: string) {
   return signInWithEmailAndPassword(auth, email.trim(), password);
+}
+
+export async function sendPasswordReset(email: string) {
+  return sendPasswordResetEmail(auth, email.trim());
 }
 
 export async function signInAsAnonymousGuest() {

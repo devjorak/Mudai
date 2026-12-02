@@ -410,19 +410,34 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     }
     setMigrateOpen(true);
 
-    const priorityIds = ['comix', 'asura', 'weebcentral', 'mangapill', 'mudai_manhwa', 'mudai_manga'];
+    const priorityIds = [
+      'asura',
+      'flame',
+      'weebcentral',
+      'mangakatana',
+      'comix',
+      'mudai_manhwa',
+      'mudai_manga',
+    ];
     const altMap = new Map<string, {id: string; name: string}>();
     for (const id of priorityIds) {
       if (id === series.sourceId) continue;
       const ext = extensions.find((e) => e.id === id);
       if (ext) {
         altMap.set(id, {id: ext.id, name: ext.name});
-      } else if (id === 'comix' || id === 'asura' || id === 'weebcentral' || id === 'mangapill') {
+      } else if (
+        id === 'asura' ||
+        id === 'flame' ||
+        id === 'weebcentral' ||
+        id === 'mangakatana' ||
+        id === 'comix'
+      ) {
         const labelMap: Record<string, string> = {
-          comix: 'Comix',
           asura: 'Asura Scans',
+          flame: 'Flame Comics',
           weebcentral: 'WeebCentral',
-          mangapill: 'MangaPill',
+          mangakatana: 'MangaKatana',
+          comix: 'Comix',
         };
         altMap.set(id, {id, name: labelMap[id]});
       }

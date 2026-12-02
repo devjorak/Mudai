@@ -7,6 +7,8 @@ import {
   Check,
   Clock,
   Copy,
+  Eye,
+  EyeOff,
   KeyRound,
   Mail,
   ShieldCheck,
@@ -77,6 +79,7 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
     dismissUnauthorizedDomain,
     signInWithEmail,
     signUpWithEmail,
+    sendPasswordReset,
     signInAsGuest,
     signInWithGoogle,
     signInWithApple,
@@ -87,8 +90,11 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
   const [authTab, setAuthTab] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [authSuccess, setAuthSuccess] = useState('');
   const [copiedDomain, setCopiedDomain] = useState(false);
 
   // Onboarding / Profile Setup fields (Display Name + Unique @username)
@@ -117,6 +123,8 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setAuthError('');
+    setAuthSuccess('');
+    setShowPassword(false);
     setHandleReason('');
     const suggestedName =
       profile.displayName && profile.displayName !== 'Reader'
@@ -173,16 +181,22 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
-    if (!email.trim() || !password) {
-      setAuthError('Please enter your email and password.');
+    setAuthSuccess('');
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setAuthError('Please enter a valid email address.');
+      return;
+    }
+    if (!password) {
+      setAuthError('Please enter your password.');
       return;
     }
     setAuthBusy(true);
     try {
       const res =
         authTab === 'signin'
-          ? await signInWithEmail(email, password)
-          : await signUpWithEmail(email, password);
+          ? await signInWithEmail(trimmedEmail, password)
+          : await signUpWithEmail(trimmedEmail, password);
       if (!res.ok) {
         setAuthError(res.message);
       } else {
@@ -190,6 +204,27 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
       }
     } finally {
       setAuthBusy(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setAuthError('');
+    setAuthSuccess('');
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setAuthError('Enter your email address above first so we can send a reset link.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const res = await sendPasswordReset(trimmedEmail);
+      if (res.ok) {
+        setAuthSuccess(res.message);
+      } else {
+        setAuthError(res.message);
+      }
+    } finally {
+      setResetBusy(false);
     }
   };
 
@@ -477,6 +512,7 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                   onChange={(next) => {
                     setAuthTab(next);
                     setAuthError('');
+                    setAuthSuccess('');
                   }}
                   options={[
                     {value: 'signin', label: 'Sign In'},
@@ -536,27 +572,54 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#A1A1AA] mb-1">
-                      Password
-                    </label>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label className="block text-xs font-medium text-[#A1A1AA]">
+                        Password
+                      </label>
+                      {authTab === 'signin' && (
+                        <button
+                          type="button"
+                          disabled={resetBusy || authBusy}
+                          onClick={() => void handleForgotPassword()}
+                          className="text-[11px] font-medium text-[#A1A1AA] hover:text-white transition-colors disabled:opacity-50"
+                        >
+                          {resetBusy ? 'Sending reset...' : 'Forgot password?'}
+                        </button>
+                      )}
+                    </div>
                     <div className="relative">
                       <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#71717A]" />
                       <input
-                        type="password"
+                        type={showPassword ? 'text' : 'password'}
                         required
                         minLength={6}
                         autoComplete={authTab === 'signin' ? 'current-password' : 'new-password'}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="At least 6 characters"
-                        className="liquid-glass-subtle min-h-[44px] w-full rounded-xl pl-10 pr-3.5 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
+                        className="liquid-glass-subtle min-h-[44px] w-full rounded-xl pl-10 pr-11 text-sm text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:text-white transition-colors"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
                     </div>
                   </div>
 
                   {authError && (
                     <div className="liquid-glass-subtle rounded-xl border-white/22 px-3.5 py-2.5 text-xs text-[#F4F4F5]">
                       {authError}
+                    </div>
+                  )}
+
+                  {authSuccess && (
+                    <div className="liquid-glass-subtle rounded-xl border-white/28 bg-white/[0.08] px-3.5 py-2.5 text-xs text-white flex items-start gap-2">
+                      <Check className="h-4 w-4 shrink-0 mt-0.5 text-white" />
+                      <span>{authSuccess}</span>
                     </div>
                   )}
 
