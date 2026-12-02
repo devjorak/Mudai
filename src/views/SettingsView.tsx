@@ -346,9 +346,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
             value={settings.defaultZoomFit}
             onChange={(fit) => void updateSettings({defaultZoomFit: fit})}
             options={[
+              {value: 'fit_height', label: 'Full Page'},
               {value: 'fit_width', label: 'Fit Width'},
-              {value: 'fit_height', label: 'Fit Height'},
-              {value: 'original', label: 'Original Size'},
+              {value: 'original', label: 'Original'},
             ]}
           />
         </div>

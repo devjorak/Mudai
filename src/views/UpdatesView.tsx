@@ -4,6 +4,7 @@ import {
   Bell,
   BellOff,
   BellRing,
+  BookOpen,
   CalendarClock,
   CheckCheck,
   FileText,
@@ -311,6 +312,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease, onOpenSo
 
         {filteredUpdates.length === 0 ? (
           <div className="liquid-glass rounded-3xl p-10 text-center">
+            <BookOpen className="mx-auto mb-3 h-8 w-8 text-[#64748B]" strokeWidth={1.5} />
             <p className="text-sm text-[#94A3B8]">
               {updates.length === 0
                 ? 'No chapter releases logged yet. Tap Check for Updates to scan your library sources.'

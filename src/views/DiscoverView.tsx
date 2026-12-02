@@ -3,6 +3,7 @@ import {AnimatePresence, motion} from 'motion/react';
 import {
   BookmarkCheck,
   BookmarkPlus,
+  BookOpen,
   ChevronUp,
   HardDrive,
   Languages,
@@ -94,6 +95,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   const [connectingRelay, setConnectingRelay] = useState(false);
   const [relayNotice, setRelayNotice] = useState<string | null>(null);
   const searchSeqRef = useRef(0);
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Close expanded search tray when tapping outside or pressing Escape
   useEffect(() => {
@@ -219,8 +221,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       const {items, failures, firstErrorMessage, activeSource} = await fetchCatalogPage(1);
       if (seq !== searchSeqRef.current) return;
       setResults(items);
-      const isLocalOnly = activeSource === 'local_pack';
-      setHasMore(!isLocalOnly && items.length >= 12);
+      const isLocalOnly = activeSource === 'local_pack' || activeSource === 'local';
+      setHasMore(!isLocalOnly && items.length >= 6);
       if (items.length === 0 && failures > 0) {
         setError(
           firstErrorMessage ||
@@ -266,7 +268,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         return fresh.length > 0 ? [...prev, ...fresh] : prev;
       });
       setPage(nextPage);
-      if (addedCount === 0 || items.length < 8) {
+      if (addedCount === 0 || items.length < 4) {
         setHasMore(false);
       }
     } catch {
@@ -284,6 +286,24 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
     }, 260);
     return () => clearTimeout(timer);
   }, [runSearch]);
+
+  // Seamless auto-infinite scroll: automatically fetches next catalog page as the user approaches the bottom
+  useEffect(() => {
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel || !hasMore || loading || loadingMore || sourceId === 'local_pack' || sourceId === 'local') {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          void handleLoadMore();
+        }
+      },
+      {rootMargin: '520px 0px'},
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, loading, loadingMore, sourceId, handleLoadMore]);
 
   const activeFilterCount =
     (author.trim() ? 1 : 0) +
@@ -688,7 +708,9 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
           {Array.from({length: 10}).map((_, i) => (
             <div key={i} className="space-y-2.5">
-              <div className="aspect-[3/4] w-full animate-pulse rounded-2xl bg-white/[0.04]" />
+              <div className="flex aspect-[3/4] w-full items-center justify-center rounded-2xl bg-white/[0.04]">
+                <BookOpen className="h-7 w-7 text-[#64748B]/55 animate-pulse" strokeWidth={1.5} />
+              </div>
               <div className="h-3.5 w-3/4 animate-pulse rounded bg-white/[0.04]" />
               <div className="h-3 w-1/2 animate-pulse rounded bg-white/[0.04]" />
             </div>
@@ -775,6 +797,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         </div>
       ) : results.length === 0 ? (
         <div className="liquid-glass rounded-3xl p-10 text-center">
+          <BookOpen className="mx-auto mb-3 h-8 w-8 text-[#64748B]" strokeWidth={1.5} />
           <p className="text-base font-semibold text-[#F5F7FA]">No matching titles</p>
           <p className="mt-1.5 text-sm text-[#94A3B8]">
             Try broadening your genre filters, author name, or switching sources.
@@ -870,8 +893,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             })}
           </div>
 
-          {hasMore && sourceId !== 'local_pack' && (
-            <div className="flex justify-center pt-2 pb-4">
+          {hasMore && sourceId !== 'local_pack' && sourceId !== 'local' && (
+            <div ref={loadMoreSentinelRef} className="flex justify-center pt-2 pb-4">
               <motion.button
                 type="button"
                 whileTap={{scale: 0.96}}

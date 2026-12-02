@@ -1,6 +1,9 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {BookOpen} from 'lucide-react';
-import {getSourceRelayUrl} from '../services/sourceRegistry';
+import {
+  DEFAULT_GITHUB_PAGES_RELAY,
+  getSourceRelayUrl,
+} from '../services/sourceRegistry';
 
 interface CoverImageProps {
   src: string;
@@ -9,29 +12,112 @@ interface CoverImageProps {
   priority?: boolean;
 }
 
-function buildCoverCandidates(rawSrc: string): string[] {
+const LOAD_TIMEOUT_MS = 8000;
+
+function isAndroidAssetRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as {MudaiNative?: {fetchUrl?: (u: string) => string}};
+  return (
+    window.location.hostname === 'appassets.androidplatform.net' ||
+    Boolean(win.MudaiNative?.fetchUrl)
+  );
+}
+
+function getPreferredApiOrigin(): string {
+  if (isAndroidAssetRuntime()) return '';
+  const relay = getSourceRelayUrl();
+  if (relay) return relay;
+  return '';
+}
+
+function unwrapProxyUrl(raw: string): {
+  kind: 'direct' | 'mangadex' | 'proxy';
+  innerUrl: string;
+  referer?: string;
+} {
+  try {
+    const base = typeof window !== 'undefined' ? window.location.origin : 'https://mudai.local';
+    const parsed = new URL(raw, base);
+    const path = parsed.pathname.toLowerCase();
+    if (path.endsWith('/api/mangadex/image')) {
+      const inner = parsed.searchParams.get('url')?.trim() || '';
+      if (inner) return {kind: 'mangadex', innerUrl: inner};
+    }
+    if (path.endsWith('/api/proxy/image')) {
+      const inner = parsed.searchParams.get('url')?.trim() || '';
+      const ref = parsed.searchParams.get('ref')?.trim() || undefined;
+      if (inner) return {kind: 'proxy', innerUrl: inner, referer: ref};
+    }
+  } catch {
+    // Fallback to raw URL
+  }
+  return {kind: 'direct', innerUrl: raw};
+}
+
+export function buildCoverCandidates(rawSrc: string): string[] {
   const cleaned = (rawSrc || '').trim();
   if (!cleaned) return [];
-  const candidates: string[] = [cleaned];
-
-  // If a MangaDex .512.jpg cover thumbnail 404s, fall back to .256.jpg then original image
-  if (cleaned.includes('.512.jpg')) {
-    candidates.push(cleaned.replace('.512.jpg', '.256.jpg'));
-    candidates.push(cleaned.replace('.512.jpg', ''));
+  if (cleaned.startsWith('data:') || cleaned.startsWith('blob:')) {
+    return [cleaned];
   }
 
-  // If a direct external cover fails (e.g. hotlink protection), retry via the Mudai image proxy
-  if (
-    /^https?:\/\//i.test(cleaned) &&
-    !cleaned.includes('/api/proxy/image') &&
-    !cleaned.includes('/api/mangadex/image')
-  ) {
-    const relayBase = getSourceRelayUrl();
-    const proxyPrefix = relayBase ? `${relayBase}/api/proxy/image` : '/api/proxy/image';
-    candidates.push(`${proxyPrefix}?url=${encodeURIComponent(cleaned)}`);
+  const unwrapped = unwrapProxyUrl(cleaned);
+  const innerUrl = unwrapped.innerUrl;
+  const referer = unwrapped.referer;
+  const apiOrigin = getPreferredApiOrigin();
+  const isMangadexCover =
+    unwrapped.kind === 'mangadex' ||
+    /uploads\.mangadex\.org/i.test(innerUrl);
+
+  const candidates: string[] = [];
+  const push = (url: string) => {
+    if (url && !candidates.includes(url)) {
+      candidates.push(url);
+    }
+  };
+
+  if (isMangadexCover && /^https?:\/\//i.test(innerUrl)) {
+    // Expand .512.jpg -> .256.jpg -> original cover file in case a resized thumb is missing
+    const variants: string[] = [innerUrl];
+    if (innerUrl.includes('.512.jpg')) {
+      variants.push(innerUrl.replace('.512.jpg', '.256.jpg'));
+      variants.push(innerUrl.replace('.512.jpg', ''));
+    } else if (innerUrl.includes('.256.jpg')) {
+      variants.push(innerUrl.replace('.256.jpg', '.512.jpg'));
+      variants.push(innerUrl.replace('.256.jpg', ''));
+    }
+
+    for (const v of variants) {
+      push(`${apiOrigin}/api/mangadex/image?url=${encodeURIComponent(v)}`);
+    }
+    // Secondary fallback via relay if running on another host (e.g. stale preview/offline relay)
+    if (apiOrigin !== DEFAULT_GITHUB_PAGES_RELAY && !isAndroidAssetRuntime()) {
+      for (const v of variants) {
+        push(`${DEFAULT_GITHUB_PAGES_RELAY}/api/mangadex/image?url=${encodeURIComponent(v)}`);
+      }
+    }
+    // Generic proxy fallback for MangaDex cover
+    push(`${apiOrigin}/api/proxy/image?url=${encodeURIComponent(innerUrl)}`);
+    return candidates;
   }
 
-  return Array.from(new Set(candidates));
+  if (/^https?:\/\//i.test(innerUrl)) {
+    const qs = `url=${encodeURIComponent(innerUrl)}${
+      referer ? `&ref=${encodeURIComponent(referer)}` : ''
+    }`;
+    // 1. Current host's active proxy (re-normalizes any saved Library cover from another host!)
+    push(`${apiOrigin}/api/proxy/image?${qs}`);
+    // 2. Direct CDN fallback with no-referrer (Flame, WeebCentral, Asura, Comix CDNs often serve directly!)
+    push(innerUrl);
+    // 3. Fallback to official Vercel relay if current host proxy fails
+    if (apiOrigin !== DEFAULT_GITHUB_PAGES_RELAY && !isAndroidAssetRuntime()) {
+      push(`${DEFAULT_GITHUB_PAGES_RELAY}/api/proxy/image?${qs}`);
+    }
+    return candidates;
+  }
+
+  push(cleaned);
+  return candidates;
 }
 
 export const CoverImage: React.FC<CoverImageProps> = ({
@@ -43,6 +129,7 @@ export const CoverImage: React.FC<CoverImageProps> = ({
   const candidates = useMemo(() => buildCoverCandidates(src), [src]);
   const [attemptIdx, setAttemptIdx] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setAttemptIdx(0);
@@ -50,6 +137,29 @@ export const CoverImage: React.FC<CoverImageProps> = ({
   }, [src]);
 
   const activeSrc = candidates[attemptIdx] || '';
+
+  // Handle already-cached images immediately + prevent infinite pulsing if a proxy hangs
+  useEffect(() => {
+    if (!activeSrc) return;
+    const img = imgRef.current;
+    if (img && img.complete) {
+      if (img.naturalWidth > 0) {
+        setLoaded(true);
+        return;
+      }
+      setLoaded(false);
+      setAttemptIdx((prev) => prev + 1);
+      return;
+    }
+
+    if (loaded) return;
+    const timer = window.setTimeout(() => {
+      setLoaded(false);
+      setAttemptIdx((prev) => prev + 1);
+    }, LOAD_TIMEOUT_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [activeSrc, loaded]);
 
   if (!activeSrc) {
     return (
@@ -66,9 +176,16 @@ export const CoverImage: React.FC<CoverImageProps> = ({
   return (
     <div className={`relative overflow-hidden bg-[#0B0D12] ${className}`}>
       {!loaded && (
-        <div className="absolute inset-0 animate-pulse bg-[#12151E]" aria-hidden="true" />
+        <div
+          className="absolute inset-0 flex items-center justify-center bg-[#12151E]"
+          aria-hidden="true"
+        >
+          <BookOpen className="h-7 w-7 text-[#64748B]/70 animate-pulse" strokeWidth={1.5} />
+        </div>
       )}
       <img
+        ref={imgRef}
+        key={activeSrc}
         src={activeSrc}
         alt={alt}
         referrerPolicy="no-referrer"

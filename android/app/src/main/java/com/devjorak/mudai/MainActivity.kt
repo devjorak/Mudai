@@ -9,6 +9,8 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
@@ -18,6 +20,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -33,8 +36,10 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val LOCAL_HOST = "appassets.androidplatform.net"
-        private const val MAX_IMAGE_BYTES = 15 * 1024 * 1024
-        private const val MAX_FETCH_BYTES = 4 * 1024 * 1024
+        private const val MANGADEX_API_BASE = "https://api.mangadex.org"
+        private const val MAX_IMAGE_BYTES = 18 * 1024 * 1024
+        private const val MAX_FETCH_BYTES = 6 * 1024 * 1024
+        private const val MAX_REDIRECTS = 5
         private val MANGADEX_IMAGE_HOST_REGEX =
             Regex("^(uploads\\.mangadex\\.org|[a-z0-9-]+\\.mangadex\\.network)$", RegexOption.IGNORE_CASE)
     }
@@ -42,9 +47,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val appHost: String by lazy { Uri.parse(BuildConfig.MUDAI_APP_URL).host.orEmpty() }
+
+    @Volatile
+    private var isReaderActive: Boolean = false
+    private var lastBackPressAt: Long = 0L
+
     @Volatile
     private var chromeUserAgent: String =
-        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
 
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -72,10 +82,16 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Pure OLED dark system bars
+        // Pure OLED black chrome + full notch/cutout support like Mihon/Tachiyomi
         WindowCompat.setDecorFitsSystemWindows(window, true)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
@@ -118,9 +134,32 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
     }
 
+    override fun onDestroy() {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        super.onDestroy()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         webView.saveState(outState)
+    }
+
+    /**
+     * Mihon / Tachiyomi-style hardware volume-key page turning while inside the Reader.
+     * Outside the Reader, volume keys control normal Android media volume.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isReaderActive && (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                val dir = if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) "next" else "prev"
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('mudai-volume-key', { detail: '$dir' }));",
+                    null
+                )
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -136,7 +175,7 @@ class MainActivity : AppCompatActivity() {
         settings.displayZoomControls = false
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         val cleanUa = settings.userAgentString.replace("; wv", "")
         chromeUserAgent = cleanUa
         settings.userAgentString = cleanUa
@@ -161,9 +200,28 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 val path = uri.path.orEmpty()
+
+                if (path == "/api/health") {
+                    val body = """{"ok":true,"mode":"android-standalone","version":"${BuildConfig.VERSION_NAME}"}"""
+                    return jsonResponse(200, "OK", body)
+                }
+
+                if (path == "/api/native/fetch") {
+                    return proxyNativeTextFetch(
+                        rawUrl = uri.getQueryParameter("url").orEmpty(),
+                        rawRef = uri.getQueryParameter("ref").orEmpty(),
+                        rawAccept = uri.getQueryParameter("accept").orEmpty()
+                    )
+                }
+
                 if (path == "/api/mangadex/image") {
                     return proxyMangaDexImage(uri.getQueryParameter("url").orEmpty())
                 }
+
+                if (path.startsWith("/api/mangadex/")) {
+                    return proxyMangaDexApi(uri)
+                }
+
                 if (path == "/api/proxy/image") {
                     return proxyGenericImage(
                         uri.getQueryParameter("url").orEmpty(),
@@ -216,6 +274,7 @@ class MainActivity : AppCompatActivity() {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "*/*"
                     }
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                     fileChooserLauncher.launch(intent)
                     true
                 } catch (_: Exception) {
@@ -226,8 +285,213 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun jsonResponse(status: Int, reason: String, body: String): WebResourceResponse {
+        val headers = mapOf(
+            "Access-Control-Allow-Origin" to "*",
+            "Cache-Control" to "no-cache"
+        )
+        return WebResourceResponse(
+            "application/json",
+            "utf-8",
+            status,
+            reason,
+            headers,
+            ByteArrayInputStream(body.toByteArray(Charsets.UTF_8))
+        )
+    }
+
+    private fun isSafePublicHttpUrl(parsed: URL): Boolean {
+        val proto = parsed.protocol.lowercase()
+        val host = parsed.host.lowercase()
+        if (proto != "https" && proto != "http") return false
+        if (host.isBlank() ||
+            host == "localhost" ||
+            host == "127.0.0.1" ||
+            host == "::1" ||
+            host.endsWith(".local") ||
+            host.endsWith(".internal")
+        ) {
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Opens an HttpURLConnection and manually follows cross-protocol redirects (HTTP <-> HTTPS),
+     * attaching real device Chrome UA, optional Referer/Origin, and WebView CookieManager cookies.
+     */
+    private fun openFollowedConnection(
+        rawUrl: String,
+        referer: String,
+        accept: String,
+        isImage: Boolean,
+        customUa: String = chromeUserAgent
+    ): Pair<HttpURLConnection, String> {
+        var currentUrl = rawUrl.trim()
+        var redirects = 0
+        while (true) {
+            val parsed = URL(currentUrl)
+            if (!isSafePublicHttpUrl(parsed)) {
+                throw SecurityException("Blocked non-public URL")
+            }
+            val conn = (parsed.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 12000
+                readTimeout = 20000
+                instanceFollowRedirects = false
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", customUa)
+                setRequestProperty("Accept", accept)
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+                if (isImage) {
+                    setRequestProperty("Sec-Fetch-Dest", "image")
+                    setRequestProperty("Sec-Fetch-Mode", "no-cors")
+                }
+                if (referer.isNotBlank() && referer.length <= 360) {
+                    try {
+                        val refUrl = URL(referer)
+                        if (isSafePublicHttpUrl(refUrl)) {
+                            val origin = "${refUrl.protocol}://${refUrl.host}"
+                            setRequestProperty("Referer", "$origin/")
+                            if (!isImage) {
+                                setRequestProperty("Origin", origin)
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // Ignore malformed referer
+                    }
+                }
+                val cookie = CookieManager.getInstance().getCookie(currentUrl)
+                if (!cookie.isNullOrBlank()) {
+                    setRequestProperty("Cookie", cookie)
+                }
+            }
+
+            val code = conn.responseCode
+            if (code in 301..303 || code == 307 || code == 308) {
+                val location = conn.getHeaderField("Location").orEmpty().trim()
+                conn.disconnect()
+                if (location.isBlank() || redirects >= MAX_REDIRECTS) {
+                    throw IllegalStateException("Too many redirects")
+                }
+                currentUrl = URL(parsed, location).toString()
+                redirects++
+                continue
+            }
+            return conn to currentUrl
+        }
+    }
+
+    /**
+     * Async on-device HTTP fetch endpoint for Mudai's standalone source engine
+     * (Asura Scans, Flame Comics, WeebCentral, MangaKatana, MangaPill, Mihon/Keiyoushi repos).
+     */
+    private fun proxyNativeTextFetch(rawUrl: String, rawRef: String, rawAccept: String): WebResourceResponse {
+        if (rawUrl.isBlank() || rawUrl.length > 1400) {
+            return WebResourceResponse("text/plain", "utf-8", 400, "Bad Request", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        }
+        var conn: HttpURLConnection? = null
+        return try {
+            val acceptHeader = rawAccept.ifBlank {
+                "text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7"
+            }
+            val (opened, finalUrl) = openFollowedConnection(
+                rawUrl = rawUrl,
+                referer = rawRef,
+                accept = acceptHeader,
+                isImage = false
+            )
+            conn = opened
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val bytes = if (stream != null) readBoundedBytes(stream, MAX_FETCH_BYTES) else ByteArray(0)
+            val contentType = (conn.contentType ?: "text/plain").substringBefore(';').trim()
+            val headers = mapOf(
+                "Access-Control-Allow-Origin" to "*",
+                "Access-Control-Expose-Headers" to "X-Final-Url",
+                "X-Final-Url" to finalUrl,
+                "Cache-Control" to "no-cache"
+            )
+            WebResourceResponse(
+                contentType.ifBlank { "text/plain" },
+                "utf-8",
+                code,
+                conn.responseMessage ?: if (code in 200..299) "OK" else "Error",
+                headers,
+                ByteArrayInputStream(bytes)
+            )
+        } catch (e: Exception) {
+            WebResourceResponse(
+                "text/plain",
+                "utf-8",
+                502,
+                "Bad Gateway",
+                mapOf("Access-Control-Allow-Origin" to "*"),
+                ByteArrayInputStream((e.message ?: "Upstream network error").toByteArray(Charsets.UTF_8))
+            )
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /**
+     * Direct on-device MangaDex REST API proxy (zero external server needed!).
+     */
+    private fun proxyMangaDexApi(uri: Uri): WebResourceResponse {
+        val path = uri.path.orEmpty()
+        val rawQuery = uri.encodedQuery?.let { if (it.isNotBlank()) "?$it" else "" } ?: ""
+
+        val upstreamUrl = when {
+            path == "/api/mangadex/tags" -> "$MANGADEX_API_BASE/manga/tag"
+            path == "/api/mangadex/manga" -> "$MANGADEX_API_BASE/manga$rawQuery"
+            path.startsWith("/api/mangadex/at-home/") -> {
+                val chapterId = path.removePrefix("/api/mangadex/at-home/").trim('/')
+                "$MANGADEX_API_BASE/at-home/server/$chapterId$rawQuery"
+            }
+            path.startsWith("/api/mangadex/manga/") -> {
+                val suffix = path.removePrefix("/api/mangadex/manga/")
+                "$MANGADEX_API_BASE/manga/$suffix$rawQuery"
+            }
+            else -> return jsonResponse(404, "Not Found", """{"error":"Unknown MangaDex route"}""")
+        }
+
+        var conn: HttpURLConnection? = null
+        return try {
+            val (opened, _) = openFollowedConnection(
+                rawUrl = upstreamUrl,
+                referer = "",
+                accept = "application/json",
+                isImage = false,
+                customUa = "MudaiAndroid/${BuildConfig.VERSION_NAME}"
+            )
+            conn = opened
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val bytes = if (stream != null) readBoundedBytes(stream, MAX_FETCH_BYTES) else ByteArray(0)
+            val headers = mapOf(
+                "Access-Control-Allow-Origin" to "*",
+                "Cache-Control" to "no-cache"
+            )
+            WebResourceResponse(
+                "application/json",
+                "utf-8",
+                code,
+                conn.responseMessage ?: "OK",
+                headers,
+                ByteArrayInputStream(bytes)
+            )
+        } catch (e: Exception) {
+            jsonResponse(502, "Bad Gateway", JSONObject().put("error", e.message ?: "MangaDex unreachable").toString())
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     private fun serveBundledAsset(rawPath: String): WebResourceResponse {
-        val cleaned = rawPath.trimStart('/').substringBefore('?').substringBefore('#')
+        val cleaned = rawPath
+            .trimStart('/')
+            .removePrefix("www/")
+            .substringBefore('?')
+            .substringBefore('#')
         if (cleaned.contains("..")) {
             return WebResourceResponse(
                 "text/plain",
@@ -263,7 +527,7 @@ class MainActivity : AppCompatActivity() {
                 <head>
                   <meta charset="utf-8" />
                   <meta name="viewport" content="width=device-width, initial-scale=1" />
-                  <title>Mudai — Syncing Assets</title>
+                  <title>Mudai — Bundle Missing</title>
                   <style>
                     body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#000;color:#F4F4F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:24px;box-sizing:border-box}
                     .card{max-width:380px;border-radius:24px;border:1px solid rgba(255,255,255,.14);background:rgba(24,24,27,.85);padding:24px;text-align:center}
@@ -329,15 +593,14 @@ class MainActivity : AppCompatActivity() {
             if (parsed.protocol.lowercase() != "https" || !MANGADEX_IMAGE_HOST_REGEX.matches(parsed.host)) {
                 return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
             }
-            conn = (parsed.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12000
-                readTimeout = 20000
-                instanceFollowRedirects = true
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "MudaiReaderPWA/1.3")
-                setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
-            }
+            val (opened, _) = openFollowedConnection(
+                rawUrl = rawUrl,
+                referer = "",
+                accept = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                isImage = true,
+                customUa = "MudaiAndroid/${BuildConfig.VERSION_NAME}"
+            )
+            conn = opened
             val code = conn.responseCode
             if (code !in 200..299) {
                 return WebResourceResponse("text/plain", "utf-8", code, "Upstream Error", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -360,42 +623,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun proxyGenericImage(rawUrl: String, rawRef: String): WebResourceResponse {
-        if (rawUrl.isBlank() || rawUrl.length > 900) {
+        if (rawUrl.isBlank() || rawUrl.length > 1000) {
             return WebResourceResponse("text/plain", "utf-8", 400, "Bad Request", emptyMap(), ByteArrayInputStream(ByteArray(0)))
         }
         var conn: HttpURLConnection? = null
         return try {
-            val parsed = URL(rawUrl)
-            val proto = parsed.protocol.lowercase()
-            val host = parsed.host.lowercase()
-            if ((proto != "https" && proto != "http") ||
-                host == "localhost" ||
-                host == "127.0.0.1" ||
-                host == "::1" ||
-                host.endsWith(".local") ||
-                host.endsWith(".internal")
-            ) {
-                return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-            }
-            conn = (parsed.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12000
-                readTimeout = 20000
-                instanceFollowRedirects = true
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", chromeUserAgent)
-                setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
-                if (rawRef.isNotBlank() && rawRef.length <= 300) {
-                    try {
-                        val refUrl = URL(rawRef)
-                        if (refUrl.protocol.lowercase() == "https" || refUrl.protocol.lowercase() == "http") {
-                            setRequestProperty("Referer", "${refUrl.protocol}://${refUrl.host}/")
-                        }
-                    } catch (_: Exception) {
-                        // Ignore invalid referer
-                    }
-                }
-            }
+            val (opened, _) = openFollowedConnection(
+                rawUrl = rawUrl,
+                referer = rawRef,
+                accept = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                isImage = true
+            )
+            conn = opened
             val code = conn.responseCode
             if (code !in 200..299) {
                 return WebResourceResponse("text/plain", "utf-8", code, "Upstream Error", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -454,6 +693,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Mihon-style layered Android Back navigation:
+     * 1. Dismiss tap guide / sheets / drawers / modals
+     * 2. Exit Reader back to series
+     * 3. Double-tap back to exit app cleanly without accidental closes
+     */
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(
             this,
@@ -461,17 +706,22 @@ class MainActivity : AppCompatActivity() {
                 override fun handleOnBackPressed() {
                     val closeOverlayJs = """
                         (function() {
+                          var guide = document.querySelector('[role="dialog"][aria-label="Reader controls guide"]');
+                          if (guide) { guide.click(); return 'handled'; }
                           var selectors = [
+                            '[aria-label="Close chapter drawer"]',
+                            '[aria-label="Close reader settings"]',
                             '[aria-label="Close chapters"]',
                             '[aria-label="Close settings"]',
-                            '[aria-label="Close reader"]',
-                            '[aria-label="Close modal"]',
                             '[aria-label="Close series details"]',
-                            '[aria-label="Close"]'
+                            '[aria-label="Close modal"]',
+                            '[aria-label="Close"]',
+                            '[aria-label="Exit reader"]',
+                            '[aria-label="Close reader"]'
                           ];
                           for (var i = 0; i < selectors.length; i++) {
                             var btn = document.querySelector(selectors[i]);
-                            if (btn && btn.offsetParent !== null) {
+                            if (btn) {
                               btn.click();
                               return 'handled';
                             }
@@ -485,9 +735,18 @@ class MainActivity : AppCompatActivity() {
                         }
                         if (webView.canGoBack()) {
                             webView.goBack()
+                            return@evaluateJavascript
+                        }
+                        val now = System.currentTimeMillis()
+                        if (now - lastBackPressAt < 2000L) {
+                            finish()
                         } else {
-                            isEnabled = false
-                            onBackPressedDispatcher.onBackPressed()
+                            lastBackPressAt = now
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Press back again to exit Mudai",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     }
                 }
@@ -530,6 +789,18 @@ class MainActivity : AppCompatActivity() {
 
     inner class MudaiNativeBridge {
         @JavascriptInterface
+        fun setReaderActive(active: Boolean) {
+            isReaderActive = active
+            runOnUiThread {
+                if (active) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun clearCacheAndReload() {
             runOnUiThread {
                 webView.clearCache(true)
@@ -551,36 +822,13 @@ class MainActivity : AppCompatActivity() {
         fun fetchUrl(rawUrl: String): String {
             var conn: HttpURLConnection? = null
             return try {
-                val parsed = URL(rawUrl.trim())
-                val proto = parsed.protocol.lowercase()
-                val host = parsed.host.lowercase()
-                if ((proto != "https" && proto != "http") ||
-                    host == "localhost" ||
-                    host == "127.0.0.1" ||
-                    host == "::1" ||
-                    host.endsWith(".local") ||
-                    host.endsWith(".internal")
-                ) {
-                    return JSONObject()
-                        .put("ok", false)
-                        .put("status", 403)
-                        .put("error", "URL host is not permitted.")
-                        .toString()
-                }
-
-                conn = (parsed.openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10000
-                    readTimeout = 15000
-                    instanceFollowRedirects = true
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", chromeUserAgent)
-                    setRequestProperty("Accept", "application/json, text/plain, */*")
-                    setRequestProperty("Accept-Language", "en-US,en;q=0.9")
-                    val cookie = CookieManager.getInstance().getCookie(parsed.toString())
-                    if (!cookie.isNullOrBlank()) {
-                        setRequestProperty("Cookie", cookie)
-                    }
-                }
+                val (opened, _) = openFollowedConnection(
+                    rawUrl = rawUrl,
+                    referer = "",
+                    accept = "application/json, text/plain, */*",
+                    isImage = false
+                )
+                conn = opened
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val bytes = if (stream != null) readBoundedBytes(stream, MAX_FETCH_BYTES) else ByteArray(0)
@@ -604,8 +852,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun showUnityInterstitial() {
             runOnUiThread {
-                // Unity Ads / AdMob Interstitial Hook:
-                // Initialize your ad SDK in onCreate() and trigger your interstitial here.
+                // Optional ad SDK hook
             }
         }
     }

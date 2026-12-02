@@ -2,6 +2,7 @@ import React, {useMemo, useState} from 'react';
 import {motion} from 'motion/react';
 import {
   ArrowUpDown,
+  BookOpen,
   Check,
   CheckSquare,
   Compass,
@@ -507,6 +508,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         {/* Cover Grid */}
         {filteredItems.length === 0 ? (
           <div className="liquid-glass rounded-3xl px-6 py-14 text-center">
+            <BookOpen className="mx-auto mb-3 h-8 w-8 text-[#64748B]" strokeWidth={1.5} />
             <p className="text-base font-semibold text-[#F5F7FA]">
               {allItems.length === 0 ? 'Your library is empty' : 'No titles in this shelf'}
             </p>

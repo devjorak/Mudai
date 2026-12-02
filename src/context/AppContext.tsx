@@ -103,7 +103,7 @@ const STORAGE_KEYS = {
 
 const DEFAULT_SETTINGS: ReaderSettings = {
   defaultReadingMode: 'long_strip',
-  defaultZoomFit: 'fit_width',
+  defaultZoomFit: 'fit_height',
   dataSaver: false,
   notificationsEnabled: true,
   preferEnglishTitles: true,

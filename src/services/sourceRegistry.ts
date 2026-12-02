@@ -1,3 +1,4 @@
+import {handleAndroidNativeApi} from './androidNativeSources';
 import {isPlaceholderRepoEntry} from './genericSourceEngine';
 import {listLocalPacks} from './offlineStore';
 import type {
@@ -411,6 +412,7 @@ function matchCatalogAdapter(
 
 interface MudaiNativeBridge {
   fetchUrl?: (url: string) => string;
+  setReaderActive?: (active: boolean) => void;
   clearCacheAndReload?: () => void;
   checkForUpdates?: () => void;
   getNativeVersion?: () => string;
@@ -460,7 +462,8 @@ export function getSourceRelayUrl(): string {
       ?.VITE_API_BASE_URL || '';
   const normalizedEnv = normalizeRelayBase(envBase);
   if (normalizedEnv) return normalizedEnv;
-  if (isStaticGitHubHost() || isAndroidAssetHost()) {
+  // Static GitHub Pages uses the relay; standalone Android APK runs 100% natively on-device like Mihon!
+  if (isStaticGitHubHost()) {
     return DEFAULT_GITHUB_PAGES_RELAY;
   }
   return '';
@@ -629,6 +632,29 @@ async function fetchExternalJson<T>(url: string): Promise<T> {
 }
 
 async function tryBackendJson<T>(input: string, init?: RequestInit): Promise<T | null> {
+  // Standalone Android APK executes live sources & MangaDex directly on-device (Mihon/Tachiyomi-style)
+  if (isAndroidAssetHost() && input.startsWith('/api/')) {
+    try {
+      const nativeResult = await handleAndroidNativeApi<T>(input, init);
+      if (nativeResult !== null) {
+        return nativeResult;
+      }
+    } catch {
+      // If an individual upstream site blocks the device IP, quietly fall back to optional relay if reachable
+    }
+    const fallbackRelay = getSourceRelayUrl() || DEFAULT_GITHUB_PAGES_RELAY;
+    try {
+      const res = await fetch(`${fallbackRelay}${input}`, init);
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (res.ok && ct.includes('application/json')) {
+        return (await res.json()) as T;
+      }
+    } catch {
+      // Offline or unreachable — return null cleanly
+    }
+    return null;
+  }
+
   const relayBase = getSourceRelayUrl();
   if (!relayBase && isStaticOrStandaloneHost()) return null;
   const targetUrl = relayBase && input.startsWith('/') ? `${relayBase}${input}` : input;
@@ -1431,7 +1457,7 @@ export const mangadexAdapter: SourceAdapter = {
       .filter((id): id is string => Boolean(id));
 
     const page = Math.max(1, filters.page || 1);
-    const perPage = 40;
+    const perPage = 60;
     const params = new URLSearchParams();
     if (filters.query.trim()) params.set('title', filters.query.trim());
     if (filters.author.trim()) params.set('author', filters.author.trim());
@@ -1453,7 +1479,7 @@ export const mangadexAdapter: SourceAdapter = {
         ...(filters.query.trim() ? {q: filters.query.trim()} : {}),
         ...(filters.format !== 'all' ? {format: filters.format} : {}),
         page: String(page),
-        limit: '32',
+        limit: '64',
       }).toString()}`,
     ).catch(() => null);
     if (liveFallback?.items?.length) {
@@ -1586,7 +1612,7 @@ function createLiveProviderAdapter(config: {
       if (filters.query.trim()) params.set('q', filters.query.trim());
       if (filters.format !== 'all') params.set('format', filters.format);
       params.set('page', String(page));
-      params.set('limit', '40');
+      params.set('limit', '60');
 
       let liveError: Error | null = null;
       const liveResp = await tryBackendJson<{items?: RemoteLiveSeriesItem[]}>(
@@ -1642,8 +1668,8 @@ function createLiveProviderAdapter(config: {
         if (filters.author.trim()) presetParams.set('author', filters.author.trim());
         const effectiveFormat = config.formatLock || filters.format;
         if (effectiveFormat !== 'all') presetParams.set('format', effectiveFormat);
-        presetParams.set('limit', '40');
-        if (page > 1) presetParams.set('offset', String((page - 1) * 40));
+        presetParams.set('limit', '60');
+        if (page > 1) presetParams.set('offset', String((page - 1) * 60));
         const presetResp = await tryBackendJson<{data?: LiveMangaItem[]}>(
           `/api/sources/preset/${encodeURIComponent(config.id)}/manga?${presetParams.toString()}`,
         ).catch(() => null);

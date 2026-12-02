@@ -14,7 +14,6 @@ import {
   HardDrive,
   Heart,
   HelpCircle,
-  List,
   Maximize2,
   Minimize2,
   Moon,
@@ -181,9 +180,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   });
   const isStripMode = mode === 'long_strip' || mode === 'long_strip_gap';
 
-  const [zoomFit, setZoomFit] = useState<ZoomFit>(settings.defaultZoomFit);
+  const [zoomFit, setZoomFit] = useState<ZoomFit>(() =>
+    series.format === 'manga' && settings.defaultZoomFit === 'fit_width'
+      ? 'fit_height'
+      : settings.defaultZoomFit,
+  );
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({x: 0, y: 0});
+  const [swipeOffsetX, setSwipeOffsetX] = useState(0);
+  const [swipeDragging, setSwipeDragging] = useState(false);
   const [hudVisible, setHudVisible] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [chapterListOpen, setChapterListOpen] = useState(false);
@@ -320,6 +325,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       setAutoScrollSpeed(0);
       setZoom(1);
       setPan({x: 0, y: 0});
+      setSwipeOffsetX(0);
+      setSwipeDragging(false);
+      // Ensure paged manga/comic view defaults to Full Page so zero edges are ever cut off
+      if (nextMode === 'rtl' || nextMode === 'ltr') {
+        setZoomFit((prev) => (prev === 'fit_width' ? 'fit_height' : prev));
+      }
       if (persistDefault) {
         void updateSettings({defaultReadingMode: nextMode});
       }
@@ -344,6 +355,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const touchStartRef = useRef<{x: number; y: number; time: number} | null>(null);
   const pinchStartRef = useRef<{dist: number; baseZoom: number} | null>(null);
   const dragStartRef = useRef<{x: number; y: number; baseX: number; baseY: number} | null>(null);
+  const swipePointerRef = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+    time: number;
+    lockedAxis: 'none' | 'x' | 'y';
+  } | null>(null);
+  const activePointersRef = useRef<Set<number>>(new Set());
+  const didSwipeRef = useRef<boolean>(false);
   const lastTapRef = useRef<number>(0);
 
   const flushSessionStats = useCallback(() => {
@@ -458,6 +478,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const targets = [
       pages[currentPage],
       pages[currentPage + 1],
+      pages[currentPage - 1],
       pages[currentPage + 2],
       pages[currentPage + 3],
       pages[currentPage + 4],
@@ -916,16 +937,27 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     return true;
   }, [isStripMode, proPrefs.dualPageMode, currentPage, pages.length, widePages]);
 
+  const resetPagedScrollPosition = useCallback(() => {
+    if (pagedStageRef.current) {
+      pagedStageRef.current.scrollTop = 0;
+      pagedStageRef.current.scrollLeft = 0;
+    }
+  }, []);
+
   const goNextPage = useCallback(() => {
     const step = isDualPairActive ? 2 : 1;
     if (currentPage + step < pages.length) {
       setCurrentPage((p) => Math.min(pages.length - 1, p + step));
       setZoom(1);
       setPan({x: 0, y: 0});
+      resetPagedScrollPosition();
+      triggerFeedback('tap');
     } else if (currentPage < pages.length - 1 && step > 1) {
       setCurrentPage(pages.length - 1);
       setZoom(1);
       setPan({x: 0, y: 0});
+      resetPagedScrollPosition();
+      triggerFeedback('tap');
     } else if (currentChapterIndex < orderedChapters.length - 1) {
       switchChapter(currentChapterIndex + 1);
     }
@@ -936,6 +968,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     currentChapterIndex,
     orderedChapters.length,
     switchChapter,
+    resetPagedScrollPosition,
   ]);
 
   const goPrevPage = useCallback(() => {
@@ -944,10 +977,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       setCurrentPage((p) => Math.max(0, p - step));
       setZoom(1);
       setPan({x: 0, y: 0});
+      resetPagedScrollPosition();
+      triggerFeedback('tap');
     } else if (currentChapterIndex > 0) {
       switchChapter(currentChapterIndex - 1);
     }
-  }, [currentPage, isStripMode, proPrefs.dualPageMode, widePages, currentChapterIndex, switchChapter]);
+  }, [currentPage, isStripMode, proPrefs.dualPageMode, widePages, currentChapterIndex, switchChapter, resetPagedScrollPosition]);
 
   const adjustZoom = useCallback((delta: number) => {
     setZoom((prev) => {
@@ -1038,11 +1073,34 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       }
     };
 
+    const onVolumeKey = (ev: Event) => {
+      const detail = (ev as CustomEvent<'next' | 'prev'>).detail;
+      if (isStripMode) {
+        if (stripContainerRef.current) {
+          stripContainerRef.current.scrollBy({
+            top: stripContainerRef.current.clientHeight * (detail === 'next' ? 0.72 : -0.72),
+            behavior: 'smooth',
+          });
+        }
+        return;
+      }
+      if (detail === 'next') goNextPage();
+      else if (detail === 'prev') goPrevPage();
+    };
+
+    const nativeBridge = (
+      window as unknown as {MudaiNative?: {setReaderActive?: (active: boolean) => void}}
+    ).MudaiNative;
+    nativeBridge?.setReaderActive?.(true);
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('mudai-volume-key', onVolumeKey);
     return () => {
+      nativeBridge?.setReaderActive?.(false);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('mudai-volume-key', onVolumeKey);
       if (arrowRaf) cancelAnimationFrame(arrowRaf);
     };
   }, [
@@ -1058,8 +1116,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     goPrevPage,
   ]);
 
-  // Double tap & tap zones (with Mihon scroll-stop tap guard so halting momentum scroll never pops HUD!)
+  // Double tap & tap zones (with Mihon scroll-stop tap guard + swipe suppression)
   const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (didSwipeRef.current) {
+      didSwipeRef.current = false;
+      return;
+    }
     if (isStripMode && touchHaltedScrollRef.current) {
       touchHaltedScrollRef.current = false;
       return;
@@ -1117,7 +1179,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   };
 
-  // Pinch-to-zoom + horizontal swipe on mobile + Scroll-stop tap guard
+  // Pinch-to-zoom on touchscreens + Scroll-stop tap guard
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (autoScrollSpeed > 0) setAutoScrollSpeed(0);
     // If long-strip was actively momentum scrolling within the last 140ms, this touch is stopping scroll!
@@ -1126,16 +1188,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       pinchStartRef.current = {dist: Math.hypot(dx, dy), baseZoom: zoom};
+      swipePointerRef.current = null;
+      setSwipeOffsetX(0);
+      setSwipeDragging(false);
       touchStartRef.current = null;
       return;
     }
-    if (e.touches.length === 1) {
+    if (e.touches.length === 1 && isStripMode) {
       const t = e.touches[0];
-      if (!isStripMode && zoom > 1.05) {
-        dragStartRef.current = {x: t.clientX, y: t.clientY, baseX: pan.x, baseY: pan.y};
-      } else {
-        touchStartRef.current = {x: t.clientX, y: t.clientY, time: Date.now()};
-      }
+      touchStartRef.current = {x: t.clientX, y: t.clientY, time: Date.now()};
     }
   };
 
@@ -1147,59 +1208,166 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       const nextZoom = Math.min(3, Math.max(1, Number((pinchStartRef.current.baseZoom * ratio).toFixed(2))));
       setZoom(nextZoom);
       if (nextZoom <= 1.02) setPan({x: 0, y: 0});
-      return;
-    }
-    if (!isStripMode && e.touches.length === 1 && dragStartRef.current && zoom > 1.05) {
-      const t = e.touches[0];
-      const stage = pagedStageRef.current;
-      const maxX = Math.max(180, (zoom - 1) * (stage?.clientWidth ?? 420) * 0.58);
-      const maxY = Math.max(180, (zoom - 1) * (stage?.clientHeight ?? 680) * 0.58);
-      const nx = Math.max(-maxX, Math.min(maxX, dragStartRef.current.baseX + (t.clientX - dragStartRef.current.x)));
-      const ny = Math.max(-maxY, Math.min(maxY, dragStartRef.current.baseY + (t.clientY - dragStartRef.current.y)));
-      setPan({x: nx, y: ny});
     }
   };
 
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+  const handleTouchEnd = () => {
     pinchStartRef.current = null;
-    dragStartRef.current = null;
-    if (isStripMode || zoom > 1.05 || !touchStartRef.current) return;
-    const changed = e.changedTouches[0];
-    if (!changed) return;
-    const dx = changed.clientX - touchStartRef.current.x;
-    const dy = changed.clientY - touchStartRef.current.y;
-    const dt = Date.now() - touchStartRef.current.time;
     touchStartRef.current = null;
+  };
 
-    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2 && dt < 600) {
+  // Unified bidirectional Pointer Swipe (Left & Right on Mobile Touch + Desktop Mouse) & Zoom Pan
+  const canNavigateForSwipeDelta = useCallback(
+    (dx: number): boolean => {
+      const isSwipingLeft = dx < 0;
+      const intendsNext = mode === 'rtl' ? !isSwipingLeft : isSwipingLeft;
+      if (intendsNext) {
+        return currentPage < pages.length - 1 || (currentChapterIndex >= 0 && currentChapterIndex < orderedChapters.length - 1);
+      }
+      return currentPage > 0 || currentChapterIndex > 0;
+    },
+    [mode, currentPage, pages.length, currentChapterIndex, orderedChapters.length],
+  );
+
+  const handlePagedPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isStripMode) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    activePointersRef.current.add(e.pointerId);
+    if (activePointersRef.current.size > 1) {
+      // Multi-touch pinch in progress; cancel single-pointer swipe/pan
+      swipePointerRef.current = null;
+      dragStartRef.current = null;
+      setSwipeOffsetX(0);
+      setSwipeDragging(false);
+      return;
+    }
+
+    if (zoom > 1.05) {
+      dragStartRef.current = {x: e.clientX, y: e.clientY, baseX: pan.x, baseY: pan.y};
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture failure
+      }
+      return;
+    }
+
+    swipePointerRef.current = {
+      pointerId: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      time: Date.now(),
+      lockedAxis: 'none',
+    };
+  };
+
+  const handlePagedPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isStripMode || activePointersRef.current.size > 1) return;
+
+    // Pan when zoomed in
+    if (dragStartRef.current && zoom > 1.05) {
+      const stage = pagedStageRef.current;
+      const maxX = Math.max(240, (zoom - 1) * (stage?.clientWidth ?? 600) * 0.68);
+      const maxY = Math.max(240, (zoom - 1) * (stage?.clientHeight ?? 800) * 0.68);
+      const dx = e.clientX - dragStartRef.current.x;
+      const dy = e.clientY - dragStartRef.current.y;
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+        didSwipeRef.current = true;
+      }
+      const nx = Math.max(-maxX, Math.min(maxX, dragStartRef.current.baseX + dx));
+      const ny = Math.max(-maxY, Math.min(maxY, dragStartRef.current.baseY + dy));
+      setPan({x: nx, y: ny});
+      return;
+    }
+
+    const swipe = swipePointerRef.current;
+    if (!swipe || swipe.pointerId !== e.pointerId || zoom > 1.05) return;
+
+    const dx = e.clientX - swipe.x;
+    const dy = e.clientY - swipe.y;
+
+    if (swipe.lockedAxis === 'none') {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        swipe.lockedAxis = 'x';
+        setSwipeDragging(true);
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore capture failure
+        }
+      } else if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+        swipe.lockedAxis = 'y';
+        return;
+      } else {
+        return;
+      }
+    }
+
+    if (swipe.lockedAxis === 'x') {
+      const canTurn = canNavigateForSwipeDelta(dx);
+      const visualOffset = canTurn
+        ? Math.max(-140, Math.min(140, dx * 0.62))
+        : Math.max(-42, Math.min(42, dx * 0.22));
+      setSwipeOffsetX(visualOffset);
+    }
+  };
+
+  const handlePagedPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (dragStartRef.current) {
+      dragStartRef.current = null;
+      if (didSwipeRef.current) {
+        window.setTimeout(() => {
+          didSwipeRef.current = false;
+        }, 80);
+      }
+      return;
+    }
+
+    const swipe = swipePointerRef.current;
+    if (!swipe || swipe.pointerId !== e.pointerId) return;
+    swipePointerRef.current = null;
+    setSwipeDragging(false);
+
+    const dx = e.clientX - swipe.x;
+    const dy = e.clientY - swipe.y;
+    const dt = Date.now() - swipe.time;
+    setSwipeOffsetX(0);
+
+    const isHorizontalGesture =
+      swipe.lockedAxis === 'x' || (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.15);
+    const passesThreshold =
+      Math.abs(dx) >= 36 || (Math.abs(dx) >= 22 && dt < 240);
+
+    if (isHorizontalGesture && passesThreshold) {
+      didSwipeRef.current = true;
+      window.setTimeout(() => {
+        didSwipeRef.current = false;
+      }, 90);
       if (dx < 0) {
+        // Swiped Right -> Left
         if (mode === 'rtl') goPrevPage();
         else goNextPage();
       } else {
+        // Swiped Left -> Right
         if (mode === 'rtl') goNextPage();
         else goPrevPage();
       }
+    } else if (swipe.lockedAxis === 'x' && Math.abs(dx) > 12) {
+      // Prevent tiny aborted drag from firing a tap-zone click
+      didSwipeRef.current = true;
+      window.setTimeout(() => {
+        didSwipeRef.current = false;
+      }, 80);
     }
   };
 
-  // Mouse drag pan when zoomed in on desktop
-  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (zoom <= 1.05 || isStripMode) return;
-    dragStartRef.current = {x: e.clientX, y: e.clientY, baseX: pan.x, baseY: pan.y};
-  };
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!dragStartRef.current || zoom <= 1.05) return;
-    const stage = pagedStageRef.current;
-    const maxX = Math.max(200, (zoom - 1) * (stage?.clientWidth ?? 800) * 0.58);
-    const maxY = Math.max(200, (zoom - 1) * (stage?.clientHeight ?? 800) * 0.58);
-    const nx = Math.max(-maxX, Math.min(maxX, dragStartRef.current.baseX + (e.clientX - dragStartRef.current.x)));
-    const ny = Math.max(-maxY, Math.min(maxY, dragStartRef.current.baseY + (e.clientY - dragStartRef.current.y)));
-    setPan({x: nx, y: ny});
-  };
-
-  const handleMouseUp = () => {
+  const handlePagedPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    swipePointerRef.current = null;
     dragStartRef.current = null;
+    setSwipeOffsetX(0);
+    setSwipeDragging(false);
   };
 
   const handleScrub = (nextPage: number) => {
@@ -1319,7 +1487,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col ${canvasBgClass} text-[#F5F7FA] select-none overflow-hidden transition-colors duration-200`}
+      className={`fixed inset-0 h-[100dvh] w-full z-50 flex flex-col ${canvasBgClass} text-[#F5F7FA] select-none overflow-hidden transition-colors duration-200`}
     >
       {/* Top Auto-Hiding Apple 3D Liquid Glass HUD */}
       <header
@@ -1398,13 +1566,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               onClick={handleTogglePinCurrentPage}
               aria-label={isCurrentPagePinned ? 'Remove page pin' : 'Pin this page moment'}
               title={isCurrentPagePinned ? 'Unpin page moment' : 'Pin this page moment'}
-              className={`liquid-hud-btn hidden sm:flex h-10 w-10 items-center justify-center rounded-full ${
+              className={`liquid-hud-btn flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full ${
                 isCurrentPagePinned
                   ? 'liquid-hud-btn-active'
                   : 'text-[#D4D4D8] hover:text-white'
               }`}
             >
-              <Bookmark className={`h-4 w-4 ${isCurrentPagePinned ? 'fill-current' : ''}`} />
+              <Bookmark className={`h-4.5 w-4.5 sm:h-4 sm:w-4 ${isCurrentPagePinned ? 'fill-current' : ''}`} />
             </button>
 
             <button
@@ -1418,22 +1586,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               }`}
             >
               <Heart className={`h-4 w-4 ${isFavorited ? 'fill-current' : ''}`} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerTab('chapters');
-                setChapterListOpen(true);
-              }}
-              aria-label="Chapters and pins"
-              className={`liquid-hud-btn flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full ${
-                chapterListOpen
-                  ? 'liquid-hud-btn-active'
-                  : 'text-[#D4D4D8] hover:text-white'
-              }`}
-            >
-              <List className="h-4.5 w-4.5 sm:h-4 sm:w-4" />
             </button>
 
             <button
@@ -1694,34 +1846,44 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </AnimatePresence>
         </div>
       ) : (
-        /* Paged Swipe Mode (RTL Manga / LTR Comic + Smart Dual-Page Spreads) */
+        /* Paged Swipe Mode (RTL Manga / LTR Comic + Full Uncropped Original Page + Dual-Page Spreads) */
         <div
           ref={pagedStageRef}
           onClick={handleStageClick}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
-          className={`relative flex flex-1 items-center justify-center overflow-hidden ${canvasBgClass} overscroll-none ${
-            zoom > 1.05 ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+          onPointerDown={handlePagedPointerDown}
+          onPointerMove={handlePagedPointerMove}
+          onPointerUp={handlePagedPointerUp}
+          onPointerCancel={handlePagedPointerCancel}
+          className={`relative flex-1 min-h-0 h-full w-full ${canvasBgClass} overscroll-x-none ${
+            zoom > 1.05
+              ? 'flex items-center justify-center overflow-hidden touch-none cursor-grab active:cursor-grabbing'
+              : isDualPairActive || zoomFit === 'fit_height'
+                ? 'flex items-center justify-center overflow-hidden touch-none cursor-pointer sm:p-2'
+                : 'flex flex-col items-center overflow-y-auto overflow-x-hidden touch-pan-y cursor-pointer no-scrollbar'
           }`}
         >
           {pages[currentPage] && (
             <div
               style={{
-                transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-                willChange: zoom > 1.02 ? 'transform' : undefined,
+                transform: `translate3d(${pan.x + swipeOffsetX}px, ${pan.y}px, 0) scale(${zoom})`,
+                willChange: zoom > 1.02 || swipeDragging ? 'transform' : undefined,
               }}
-              className={`flex max-h-full max-w-full items-center justify-center ${
-                zoom <= 1.02 ? 'transition-transform duration-150 ease-out' : ''
+              className={`flex items-center justify-center ${
+                isDualPairActive || zoomFit === 'fit_height'
+                  ? 'h-full w-full max-h-full max-w-full'
+                  : zoomFit === 'fit_width'
+                    ? 'w-full min-h-full'
+                    : 'w-full min-h-full sm:px-4'
+              } ${
+                !swipeDragging && zoom <= 1.02 ? 'transition-transform duration-180 ease-out' : ''
               } ${
                 isDualPairActive
                   ? mode === 'rtl'
-                    ? 'flex-row-reverse gap-1.5'
-                    : 'flex-row gap-1.5'
+                    ? 'flex-row-reverse gap-1.5 px-1'
+                    : 'flex-row gap-1.5 px-1'
                   : ''
               } ${proPrefs.ambientGlow ? 'drop-shadow-[0_0_48px_rgba(255,255,255,0.12)]' : ''}`}
             >
@@ -1767,6 +1929,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     }
                     alt={`${series.title} Chapter ${currentChapter?.number} page ${pageIdx + 1}`}
                     referrerPolicy="no-referrer"
+                    loading="eager"
                     decoding="async"
                     draggable={false}
                     style={{filter: pageFilterCss}}
@@ -1782,14 +1945,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     onError={() =>
                       setFailedPages((prev) => ({...prev, [pageIdx]: true}))
                     }
-                    className={`select-none ${
+                    className={`block select-none ${
                       isDualPairActive
-                        ? 'max-h-screen max-w-[49vw] object-contain'
+                        ? 'max-h-full max-w-[calc(50%-3px)] w-auto h-auto object-contain'
                         : zoomFit === 'fit_height'
-                          ? 'max-h-screen max-w-full object-contain'
+                          ? 'max-h-full max-w-full w-auto h-auto object-contain'
                           : zoomFit === 'fit_width'
-                            ? 'w-full max-w-3xl max-h-screen object-contain'
-                            : 'max-w-none'
+                            ? 'w-full max-w-4xl h-auto my-auto'
+                            : 'max-w-full sm:max-w-[min(100%,960px)] w-auto h-auto my-auto'
                     }`}
                   />
                 );
@@ -1797,34 +1960,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           )}
 
-          {/* Subtle desktop side navigation buttons when HUD is visible */}
-          {hudVisible && zoom <= 1.05 && (
-            <>
-              <button
-                type="button"
-                aria-label={mode === 'rtl' ? 'Next page' : 'Previous page'}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (mode === 'rtl') goNextPage();
-                  else goPrevPage();
-                }}
-                className="liquid-glass-lens hidden sm:flex fixed left-4 top-1/2 -translate-y-1/2 z-20 min-h-[48px] min-w-[48px] items-center justify-center rounded-2xl text-white hover:scale-105 active:scale-95 transition-transform"
-              >
-                <ChevronLeft className="h-6 w-6" />
-              </button>
-              <button
-                type="button"
-                aria-label={mode === 'rtl' ? 'Previous page' : 'Next page'}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (mode === 'rtl') goPrevPage();
-                  else goNextPage();
-                }}
-                className="liquid-glass-lens hidden sm:flex fixed right-4 top-1/2 -translate-y-1/2 z-20 min-h-[48px] min-w-[48px] items-center justify-center rounded-2xl text-white hover:scale-105 active:scale-95 transition-transform"
-              >
-                <ChevronRight className="h-6 w-6" />
-              </button>
-            </>
+          {/* Live directional swipe pill feedback while dragging Left or Right */}
+          {swipeDragging && Math.abs(swipeOffsetX) > 12 && (
+            <div className="liquid-glass-lens pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-30 rounded-full px-3.5 py-1.5 font-mono text-[11px] font-semibold text-white whitespace-nowrap">
+              {(() => {
+                const swipingLeft = swipeOffsetX < 0;
+                const intendsNext = mode === 'rtl' ? !swipingLeft : swipingLeft;
+                if (intendsNext) {
+                  if (currentPage < pages.length - 1) return `Next Page (${currentPage + 2}/${pages.length})`;
+                  return hasNextChapter ? 'Next Chapter' : 'Last Page';
+                }
+                if (currentPage > 0) return `Prev Page (${currentPage}/${pages.length})`;
+                return hasPrevChapter ? 'Prev Chapter' : 'First Page';
+              })()}
+            </div>
           )}
         </div>
       )}
@@ -1892,7 +2041,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   <p className="text-sm font-semibold text-[#F4F4F5]">
                     {activeGuide === 'rtl' ? 'Next Page' : 'Prev Page'}
                   </p>
-                  <p className="mt-1 text-[11px] text-[#A1A1AA]">Tap Left</p>
+                  <p className="mt-1 text-[11px] text-[#A1A1AA]">Tap Left or Swipe Right</p>
                 </div>
 
                 {/* Middle Tap Zone */}
@@ -1908,7 +2057,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     </p>
                     <p className="text-base font-semibold text-[#F4F4F5]">Tap Middle</p>
                     <p className="text-xs text-[#D4D4D8] leading-relaxed">
-                      Pop up the menu, chapters, and reading settings.
+                      Switch Left/Right direction, page fit, chapters, and settings.
                     </p>
                     <p className="pt-1 font-mono text-[10px] text-[#A1A1AA]">
                       Tap anywhere to dismiss
@@ -1924,7 +2073,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   <p className="text-sm font-semibold text-[#F4F4F5]">
                     {activeGuide === 'rtl' ? 'Prev Page' : 'Next Page'}
                   </p>
-                  <p className="mt-1 text-[11px] text-[#A1A1AA]">Tap Right</p>
+                  <p className="mt-1 text-[11px] text-[#A1A1AA]">Tap Right or Swipe Left</p>
                 </div>
               </div>
             )}
@@ -2117,7 +2266,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               ) : (
                 <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 py-2.5 space-y-1.5">
                   {displayedDrawerChapters.length === 0 ? (
-                    <div className="py-10 text-center space-y-1">
+                    <div className="py-10 text-center space-y-2">
+                      <BookOpen className="mx-auto h-7 w-7 text-[#64748B]" strokeWidth={1.5} />
                       <p className="text-sm font-medium text-[#E4E4E7]">No matching chapters</p>
                       <p className="text-xs text-[#71717A]">
                         Try another chapter number or clear the filter.
@@ -2279,7 +2429,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         void updateSettings({defaultZoomFit: val});
                       }}
                       options={[
-                        {value: 'fit_height', label: 'Fit Screen'},
+                        {value: 'fit_height', label: 'Full Page'},
                         {value: 'fit_width', label: 'Fit Width'},
                         {value: 'original', label: 'Original'},
                       ]}
@@ -2611,12 +2761,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           hudVisible ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0'
         }`}
       >
-        <div className="liquid-glass-lens pointer-events-auto mx-auto max-w-4xl rounded-3xl px-4 py-2.5 space-y-2">
-          {/* Transparent glass page scrubber shown only in paged RTL/LTR modes (Long Strip uses the compact glass side slider) */}
+        <div className="liquid-glass-lens pointer-events-auto mx-auto max-w-4xl rounded-3xl px-3 sm:px-4 py-2.5 space-y-2">
+          {/* Transparent glass page scrubber shown in paged RTL/LTR modes */}
           {!isStripMode && (
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 px-1">
               <span className="font-mono text-xs font-semibold text-[#F4F4F5] tabular-nums whitespace-nowrap">
-                {pages.length ? `Pg ${currentPage + 1} / ${pages.length}` : '0 / 0'}
+                {pages.length ? `${currentPage + 1}/${pages.length}` : '0/0'}
               </span>
 
               <div className="relative flex flex-1 items-center h-6">
@@ -2660,20 +2810,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 />
               </div>
 
-              <span className="font-mono text-xs text-[#A1A1AA] tabular-nums w-10 text-right shrink-0">
-                {Math.round(zoom * 100)}%
+              <span className="font-mono text-[11px] text-[#A1A1AA] tabular-nums whitespace-nowrap">
+                {pagePct}%
               </span>
             </div>
           )}
 
           {/* Controls row */}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 disabled={!hasPrevChapter}
                 onClick={() => switchChapter(currentChapterIndex - 1)}
-                className="liquid-hud-btn min-h-[40px] rounded-full px-3.5 text-xs font-medium text-[#F4F4F5] disabled:opacity-35 whitespace-nowrap"
+                className="liquid-hud-btn min-h-[38px] rounded-full px-3 text-xs font-medium text-[#F4F4F5] disabled:opacity-35 whitespace-nowrap"
               >
                 Prev Ch
               </button>
@@ -2681,7 +2831,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 type="button"
                 disabled={!hasNextChapter}
                 onClick={() => switchChapter(currentChapterIndex + 1)}
-                className="liquid-hud-btn min-h-[40px] rounded-full px-3.5 text-xs font-medium text-[#F4F4F5] disabled:opacity-35 whitespace-nowrap"
+                className="liquid-hud-btn min-h-[38px] rounded-full px-3 text-xs font-medium text-[#F4F4F5] disabled:opacity-35 whitespace-nowrap"
               >
                 Next Ch
               </button>
@@ -2693,6 +2843,73 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
 
             <div className="flex items-center gap-1">
+              {/* Instant Left-to-Right / Right-to-Left Direction Option in Paged Mode — opens Tap-Zone Guide */}
+              {!isStripMode && (
+                <div
+                  role="group"
+                  aria-label="Reading direction"
+                  className="inline-flex items-center rounded-full border border-white/12 bg-white/[0.04] p-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (mode !== 'rtl') {
+                        handleSwitchMode('rtl', true, false);
+                      }
+                    }}
+                    className={`min-h-[32px] rounded-full px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      mode === 'rtl'
+                        ? 'bg-white/20 text-white shadow-[0_0_12px_rgba(255,255,255,0.2)]'
+                        : 'text-[#A1A1AA] hover:text-white'
+                    }`}
+                  >
+                    ← RTL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (mode !== 'ltr') {
+                        handleSwitchMode('ltr', true, false);
+                      }
+                    }}
+                    className={`min-h-[32px] rounded-full px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      mode === 'ltr'
+                        ? 'bg-white/20 text-white shadow-[0_0_12px_rgba(255,255,255,0.2)]'
+                        : 'text-[#A1A1AA] hover:text-white'
+                    }`}
+                  >
+                    LTR →
+                  </button>
+                </div>
+              )}
+
+              {/* Quick Page Fit Cycle (Full Page / Fit Width / Original) on ALL screen sizes */}
+              {!isStripMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const order: ZoomFit[] = ['fit_height', 'fit_width', 'original'];
+                    const next = order[(order.indexOf(zoomFit) + 1) % order.length];
+                    setZoomFit(next);
+                    resetZoom();
+                    resetPagedScrollPosition();
+                    void updateSettings({defaultZoomFit: next});
+                  }}
+                  aria-label="Cycle page fit mode"
+                  title="Switch between Full Page, Fit Width, and Original"
+                  className="liquid-hud-btn inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-[#E4E4E7] hover:text-white whitespace-nowrap"
+                >
+                  {zoomFit === 'fit_height' ? (
+                    <Minimize2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <Maximize2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {zoomFit === 'fit_height' ? 'Full' : zoomFit === 'fit_width' ? 'Width' : 'Orig'}
+                  </span>
+                </button>
+              )}
+
               {isStripMode && (
                 <button
                   type="button"
@@ -2700,7 +2917,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     setAutoScrollSpeed((prev) => ((prev + 1) % 4) as AutoScrollSpeed)
                   }
                   aria-label="Toggle smooth auto scroll"
-                  className={`liquid-hud-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap ${
+                  className={`liquid-hud-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap ${
                     autoScrollSpeed > 0
                       ? 'liquid-hud-btn-active'
                       : 'text-[#CBD5E1] hover:text-white'
@@ -2728,7 +2945,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 onClick={() => adjustZoom(-0.25)}
                 disabled={zoom <= 1}
                 aria-label="Zoom out"
-                className="liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#F5F7FA] disabled:opacity-35"
+                className="liquid-hud-btn hidden sm:flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full text-[#F5F7FA] disabled:opacity-35"
               >
                 <ZoomOut className="h-4 w-4" />
               </button>
@@ -2737,7 +2954,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 onClick={resetZoom}
                 disabled={zoom === 1}
                 aria-label="Reset zoom"
-                className="liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#94A3B8] hover:text-white disabled:opacity-35"
+                className="liquid-hud-btn hidden sm:flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full text-[#94A3B8] hover:text-white disabled:opacity-35"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
@@ -2746,26 +2963,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 onClick={() => adjustZoom(0.25)}
                 disabled={zoom >= 3}
                 aria-label="Zoom in"
-                className="liquid-hud-btn flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#F5F7FA] disabled:opacity-35"
+                className="liquid-hud-btn hidden sm:flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full text-[#F5F7FA] disabled:opacity-35"
               >
                 <ZoomIn className="h-4 w-4" />
               </button>
-              {!isStripMode && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setZoomFit((prev) => (prev === 'fit_height' ? 'fit_width' : 'fit_height'))
-                  }
-                  aria-label="Toggle fit width or screen"
-                  className="liquid-hud-btn hidden sm:flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-[#94A3B8] hover:text-white"
-                >
-                  {zoomFit === 'fit_height' ? (
-                    <Maximize2 className="h-4 w-4" />
-                  ) : (
-                    <Minimize2 className="h-4 w-4" />
-                  )}
-                </button>
-              )}
             </div>
           </div>
         </div>

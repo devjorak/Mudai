@@ -259,8 +259,8 @@ async function startServer() {
       const tagIds = typeof req.query.tags === 'string'
         ? req.query.tags.split(',').map((t) => t.trim()).filter((t) => UUID_REGEX.test(t)).slice(0, 8)
         : [];
-      const limit = Math.min(Math.max(Number(req.query.limit) || 40, 1), 60);
-      const offset = Math.min(Math.max(Number(req.query.offset) || 0, 0), 2000);
+      const limit = Math.min(Math.max(Number(req.query.limit) || 60, 1), 100);
+      const offset = Math.min(Math.max(Number(req.query.offset) || 0, 0), 5000);
 
       const params = new URLSearchParams();
       params.set('limit', String(limit));
@@ -582,7 +582,7 @@ async function startServer() {
       const rawFormat = typeof req.query.format === 'string' ? req.query.format : 'all';
       const format = rawFormat === 'manhwa' || rawFormat === 'manga' ? rawFormat : 'all';
       const page = Math.max(1, Math.min(30, Number(req.query.page) || 1));
-      const limit = Math.max(1, Math.min(60, Number(req.query.limit) || 40));
+      const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 60));
       const items = await searchLiveProvider({provider, query: q, format, page, limit});
       res.setHeader('Cache-Control', 'public, max-age=120');
       res.json({provider, items});

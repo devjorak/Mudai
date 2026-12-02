@@ -11,8 +11,8 @@ android {
         applicationId = "com.devjorak.mudai"
         minSdk = 24
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.3.4"
+        versionCode = 10
+        versionName = "1.4.0"
 
         // 100% standalone bundled web app served directly from app/src/main/assets/www/
         // Runs fully offline with zero "Asset not found" errors.
@@ -72,9 +72,16 @@ val syncMudaiWebAssets by tasks.registering {
         val docsDir = file("${repoRoot}/docs")
         val targetWww = file("src/main/assets/www")
 
+        fun hasValidBundle(dir: java.io.File): Boolean {
+            val indexFile = java.io.File(dir, "index.html")
+            val assetsDir = java.io.File(dir, "assets")
+            val hasJs = assetsDir.isDirectory && (assetsDir.listFiles()?.any { it.extension == "js" } == true)
+            return indexFile.isFile && indexFile.length() > 200L && hasJs
+        }
+
         val sourceDir = when {
-            file("${distDir}/index.html").exists() -> distDir
-            file("${docsDir}/index.html").exists() -> docsDir
+            hasValidBundle(distDir) -> distDir
+            hasValidBundle(docsDir) -> docsDir
             else -> null
         }
 
@@ -88,7 +95,9 @@ val syncMudaiWebAssets by tasks.registering {
                 into(targetWww)
             }
             logger.lifecycle("Mudai: Synced standalone web assets from ${sourceDir.name}/ into assets/www/")
-        } else if (!file("${targetWww}/index.html").exists()) {
+        } else if (hasValidBundle(targetWww)) {
+            logger.lifecycle("Mudai: Using pre-bundled standalone assets/www/")
+        } else {
             logger.warn(
                 "Mudai: assets/www/index.html is missing and neither dist/ nor docs/ was found. " +
                     "Run `npm run build` in the repository root first."
