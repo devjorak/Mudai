@@ -2041,3 +2041,372 @@ html.mudai-scrolling::-webkit-scrollbar-thumb:active {
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================================
+   ANDROID WEBVIEW & TOUCH GPU SMOOTHNESS (60-120fps, Identical Dark Aesthetic)
+   Eliminates heavy 120px animated blur orbs, stacked 44px backdrop-filter
+   frame-buffer readbacks on scrolling cards, 3D preserve-3d perspective tilts,
+   and continuous drop-shadow repaints that cause lag & visual washout on Android.
+   ============================================================================ */
+html.mudai-android,
+html.mudai-android body {
+  background-color: #000000;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: coarse) {
+  .liquid-prism-orb {
+    display: none !important;
+  }
+
+  .liquid-prism-backdrop {
+    background:
+      radial-gradient(ellipse 85% 42% at 50% -6%, rgba(255, 255, 255, 0.055) 0%, transparent 66%),
+      radial-gradient(ellipse 60% 34% at 15% 18%, rgba(212, 212, 216, 0.032) 0%, transparent 65%);
+    transform: none !important;
+  }
+
+  /* Fast, crisp obsidian-glass surfaces on scrolling cards (no full-screen blur readback per card) */
+  .liquid-glass,
+  .liquid-glass-interactive,
+  .liquid-glass-subtle,
+  .liquid-glass-accent,
+  .liquid-search-bar,
+  .liquid-cookie-card {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    transform-style: flat !important;
+    transform: none !important;
+  }
+
+  .liquid-glass,
+  .liquid-glass-interactive {
+    background: linear-gradient(
+      180deg,
+      rgba(22, 23, 28, 0.94) 0%,
+      rgba(13, 14, 18, 0.96) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 8px 20px -10px rgba(0, 0, 0, 0.82);
+  }
+
+  .liquid-glass-subtle,
+  .liquid-search-bar {
+    background: rgba(24, 25, 31, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  }
+
+  .liquid-glass-accent {
+    background: linear-gradient(
+      180deg,
+      rgba(56, 58, 66, 0.96) 0%,
+      rgba(36, 38, 44, 0.96) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 6px 16px -6px rgba(0, 0, 0, 0.72);
+  }
+
+  .liquid-cookie-card {
+    background: linear-gradient(
+      145deg,
+      rgba(52, 36, 14, 0.92) 0%,
+      rgba(22, 17, 11, 0.96) 100%
+    );
+    border: 1px solid rgba(251, 191, 36, 0.30);
+    box-shadow:
+      inset 0 1px 0 rgba(254, 243, 199, 0.22),
+      0 10px 24px -10px rgba(0, 0, 0, 0.85);
+  }
+
+  /* Keep clean lightweight blur only on fixed navigation bars & modal overlays */
+  .liquid-glass-bar {
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
+    backdrop-filter: blur(12px) saturate(120%);
+    background: rgba(8, 9, 12, 0.88);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.10),
+      0 8px 24px rgba(0, 0, 0, 0.72);
+  }
+
+  .liquid-glass-modal {
+    -webkit-backdrop-filter: blur(14px) saturate(120%);
+    backdrop-filter: blur(14px) saturate(120%);
+    background: rgba(14, 15, 20, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 18px 40px rgba(0, 0, 0, 0.90);
+  }
+
+  .liquid-glass-lens,
+  .liquid-nav-lens,
+  .liquid-hud-btn {
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+
+  /* Remove mask-composite pseudo overlays & infinite shimmer filter repaints on mobile GPU */
+  .liquid-glass::before,
+  .liquid-glass-interactive::before,
+  .liquid-glass-modal::before,
+  .liquid-glass-subtle::before,
+  .liquid-glass-accent::before,
+  .liquid-search-bar::before,
+  .liquid-search-bar::after,
+  .liquid-glass::after,
+  .liquid-glass-interactive::after,
+  .liquid-cookie-card::after,
+  .liquid-cookie-btn::after {
+    display: none !important;
+  }
+
+  .liquid-text-shimmer-silver,
+  .liquid-text-shimmer-silver-soft,
+  .liquid-text-shimmer-gold,
+  .liquid-icon-glow-gold,
+  .liquid-nav-icon-glow,
+  .liquid-prism-fill,
+  .liquid-prism-fill-vertical,
+  .streak-flame-animated {
+    animation: none !important;
+    filter: none !important;
+  }
+
+  .liquid-prism-fill::after,
+  .liquid-prism-fill-vertical::after,
+  .liquid-click-bloom {
+    display: none !important;
+  }
+
+  .liquid-hover-group:hover,
+  .liquid-hover-group[data-liquid-touch-hover='true'] {
+    transform: none !important;
+  }
+}
+
+/* Also apply the same smooth GPU profile whenever running inside Android WebView regardless of pointer type */
+html.mudai-android .liquid-prism-orb {
+  display: none !important;
+}
+
+html.mudai-android .liquid-prism-backdrop {
+  background:
+    radial-gradient(ellipse 85% 42% at 50% -6%, rgba(255, 255, 255, 0.055) 0%, transparent 66%),
+    radial-gradient(ellipse 60% 34% at 15% 18%, rgba(212, 212, 216, 0.032) 0%, transparent 65%);
+  transform: none !important;
+}
+
+html.mudai-android .liquid-glass,
+html.mudai-android .liquid-glass-interactive,
+html.mudai-android .liquid-glass-subtle,
+html.mudai-android .liquid-glass-accent,
+html.mudai-android .liquid-search-bar,
+html.mudai-android .liquid-cookie-card {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transform-style: flat !important;
+  transform: none !important;
+}
+
+html.mudai-android .liquid-glass,
+html.mudai-android .liquid-glass-interactive {
+  background: linear-gradient(180deg, rgba(22, 23, 28, 0.95) 0%, rgba(13, 14, 18, 0.97) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 20px -10px rgba(0, 0, 0, 0.82);
+}
+
+html.mudai-android .liquid-glass-subtle,
+html.mudai-android .liquid-search-bar {
+  background: rgba(24, 25, 31, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+html.mudai-android .liquid-glass-bar {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  background: rgba(8, 9, 12, 0.90);
+}
+
+html.mudai-android .liquid-glass-modal {
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  background: rgba(14, 15, 20, 0.97);
+}
+
+html.mudai-android .liquid-glass::before,
+html.mudai-android .liquid-glass-interactive::before,
+html.mudai-android .liquid-glass-modal::before,
+html.mudai-android .liquid-glass-subtle::before,
+html.mudai-android .liquid-glass-accent::before,
+html.mudai-android .liquid-search-bar::before,
+html.mudai-android .liquid-search-bar::after,
+html.mudai-android .liquid-glass::after,
+html.mudai-android .liquid-glass-interactive::after,
+html.mudai-android .liquid-cookie-card::after,
+html.mudai-android .liquid-cookie-btn::after,
+html.mudai-android .liquid-click-bloom {
+  display: none !important;
+}
+
+html.mudai-android .liquid-text-shimmer-silver,
+html.mudai-android .liquid-text-shimmer-silver-soft,
+html.mudai-android .liquid-text-shimmer-gold,
+html.mudai-android .liquid-icon-glow-gold,
+html.mudai-android .liquid-nav-icon-glow,
+html.mudai-android .liquid-prism-fill,
+html.mudai-android .liquid-prism-fill-vertical,
+html.mudai-android .streak-flame-animated {
+  animation: none !important;
+  filter: none !important;
+}
+
+/* ============================================================================
+   SIMPLE MODE — ZERO VISUAL EFFECTS (Pure Fast Flat OLED Dark)
+   Activated via Settings -> Appearance & Performance -> Simple Mode.
+   Disables all glass blur, orbs, animations, glows, shimmers, and 3D tilts.
+   ============================================================================ */
+html.mudai-simple-mode,
+html.mudai-simple-mode body,
+html.mudai-simple-mode .liquid-ambient-canvas {
+  background: #000000 !important;
+  background-image: none !important;
+}
+
+html.mudai-simple-mode .liquid-prism-backdrop,
+html.mudai-simple-mode .liquid-prism-orb,
+html.mudai-simple-mode .liquid-click-bloom,
+html.mudai-simple-mode .liquid-nav-glow-burst {
+  display: none !important;
+}
+
+html.mudai-simple-mode *,
+html.mudai-simple-mode *::before,
+html.mudai-simple-mode *::after {
+  animation: none !important;
+  transition: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  text-shadow: none !important;
+}
+
+html.mudai-simple-mode .liquid-glass,
+html.mudai-simple-mode .liquid-glass-interactive,
+html.mudai-simple-mode .liquid-glass-modal {
+  background: #0E0F13 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  transform-style: flat !important;
+}
+
+html.mudai-simple-mode .liquid-glass-bar {
+  background: #090A0D !important;
+  background-image: none !important;
+  border-color: rgba(255, 255, 255, 0.10) !important;
+  box-shadow: none !important;
+}
+
+html.mudai-simple-mode .liquid-glass-subtle,
+html.mudai-simple-mode .liquid-search-bar,
+html.mudai-simple-mode .liquid-hud-btn,
+html.mudai-simple-mode .liquid-scroll-track {
+  background: #16181F !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html.mudai-simple-mode .liquid-glass-accent,
+html.mudai-simple-mode .liquid-glass-lens,
+html.mudai-simple-mode .liquid-nav-lens,
+html.mudai-simple-mode .liquid-scroll-thumb {
+  background: #272934 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html.mudai-simple-mode .liquid-cookie-card {
+  background: #18130B !important;
+  background-image: none !important;
+  border: 1px solid rgba(251, 191, 36, 0.32) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html.mudai-simple-mode .liquid-cookie-btn {
+  background: #F59E0B !important;
+  background-image: none !important;
+  border: 1px solid #FCD34D !important;
+  color: #140D05 !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html.mudai-simple-mode .liquid-glass::before,
+html.mudai-simple-mode .liquid-glass::after,
+html.mudai-simple-mode .liquid-glass-interactive::before,
+html.mudai-simple-mode .liquid-glass-interactive::after,
+html.mudai-simple-mode .liquid-glass-modal::before,
+html.mudai-simple-mode .liquid-glass-modal::after,
+html.mudai-simple-mode .liquid-glass-subtle::before,
+html.mudai-simple-mode .liquid-glass-subtle::after,
+html.mudai-simple-mode .liquid-glass-accent::before,
+html.mudai-simple-mode .liquid-glass-accent::after,
+html.mudai-simple-mode .liquid-search-bar::before,
+html.mudai-simple-mode .liquid-search-bar::after,
+html.mudai-simple-mode .liquid-cookie-card::before,
+html.mudai-simple-mode .liquid-cookie-card::after,
+html.mudai-simple-mode .liquid-cookie-btn::before,
+html.mudai-simple-mode .liquid-cookie-btn::after,
+html.mudai-simple-mode .liquid-prism-fill::after,
+html.mudai-simple-mode .liquid-prism-fill-vertical::after {
+  display: none !important;
+}
+
+html.mudai-simple-mode .liquid-text-shimmer-silver,
+html.mudai-simple-mode .liquid-text-shimmer-silver-soft {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: #F4F4F5 !important;
+  color: #F4F4F5 !important;
+  filter: none !important;
+}
+
+html.mudai-simple-mode .liquid-text-shimmer-gold {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: #FBBF24 !important;
+  color: #FBBF24 !important;
+  filter: none !important;
+}
+
+html.mudai-simple-mode .liquid-icon-glow-gold,
+html.mudai-simple-mode .liquid-nav-icon-glow,
+html.mudai-simple-mode [data-liquid-click-glow='true'] {
+  filter: none !important;
+  box-shadow: none !important;
+}
+
+html.mudai-simple-mode .liquid-prism-fill,
+html.mudai-simple-mode .liquid-prism-fill-vertical {
+  background-image: none !important;
+  background-color: #D4D4D8 !important;
+  box-shadow: none !important;
+}
+

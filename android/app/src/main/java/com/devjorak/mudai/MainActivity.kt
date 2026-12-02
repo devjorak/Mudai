@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -99,6 +100,7 @@ class MainActivity : AppCompatActivity() {
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             overScrollMode = WebView.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
@@ -112,6 +114,7 @@ class MainActivity : AppCompatActivity() {
 
         configureWebView()
         setupBackNavigation()
+        MudaiUnityAdsManager.initialize(this)
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
@@ -175,6 +178,10 @@ class MainActivity : AppCompatActivity() {
         settings.displayZoomControls = false
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
+        settings.textZoom = 100
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            settings.offscreenPreRaster = true
+        }
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         val cleanUa = settings.userAgentString.replace("; wv", "")
         chromeUserAgent = cleanUa
@@ -258,6 +265,14 @@ class MainActivity : AppCompatActivity() {
                     return true
                 }
                 return false
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                view?.evaluateJavascript(
+                    "document.documentElement.classList.add('mudai-android');",
+                    null
+                )
             }
         }
 
@@ -850,9 +865,29 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun isUnityAdsReady(): Boolean = MudaiUnityAdsManager.isInterstitialReady()
+
+        @JavascriptInterface
+        fun isUnityRewardedReady(): Boolean = MudaiUnityAdsManager.isRewardedReady()
+
+        @JavascriptInterface
         fun showUnityInterstitial() {
             runOnUiThread {
-                // Optional ad SDK hook
+                MudaiUnityAdsManager.showInterstitial(this@MainActivity)
+            }
+        }
+
+        @JavascriptInterface
+        fun showUnityRewarded() {
+            runOnUiThread {
+                MudaiUnityAdsManager.showRewarded(this@MainActivity) { completed ->
+                    webView.post {
+                        webView.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('mudai-unity-reward', { detail: { completed: $completed } }));",
+                            null
+                        )
+                    }
+                }
             }
         }
     }

@@ -25,6 +25,7 @@ import {SeriesDetailModal} from './components/SeriesDetailModal';
 import {ShopModal} from './components/ShopModal';
 import {SplashScreen} from './components/SplashScreen';
 import {AppProvider, useApp} from './context/AppContext';
+import {isAndroidStandaloneWebView, useSimpleMode} from './services/appearancePrefs';
 import {triggerFeedback} from './services/feedbackService';
 import {createMacReaderMotion, recordMacLaunchOrigin} from './services/macMotion';
 import type {LocalPackRecord} from './services/offlineStore';
@@ -160,6 +161,8 @@ const ReaderShell: React.FC = () => {
   const [forceUsernameModal, setForceUsernameModal] = useState(false);
   const [dismissedUsernamePromptUid, setDismissedUsernamePromptUid] = useState<string | null>(null);
   const [incognitoActive, setIncognitoActive] = useState<boolean>(getIncognitoMode);
+  const [simpleMode] = useSimpleMode();
+  const isAndroidNative = useMemo(() => isAndroidStandaloneWebView(), []);
 
   useEffect(() => subscribeIncognitoMode(setIncognitoActive), []);
 
@@ -340,29 +343,30 @@ const ReaderShell: React.FC = () => {
       if ((interactive as HTMLButtonElement).disabled) return;
       if (interactive.getAttribute('aria-disabled') === 'true') return;
 
-      // Trigger organic shape-fitting monochrome click glow (drop-shadow, never a hard rectangle)
-      const prevTimer = glowTimers.get(interactive);
-      if (prevTimer) window.clearTimeout(prevTimer);
-      interactive.removeAttribute('data-liquid-click-glow');
-      void interactive.offsetWidth;
-      interactive.setAttribute('data-liquid-click-glow', 'true');
-      const timerId = window.setTimeout(() => {
+      // Skip DOM click glow & feathered blur bloom when Simple Mode or Android/touch mode is active
+      if (!simpleMode && !isAndroidNative) {
+        const prevTimer = glowTimers.get(interactive);
+        if (prevTimer) window.clearTimeout(prevTimer);
         interactive.removeAttribute('data-liquid-click-glow');
-        glowTimers.delete(interactive);
-      }, 460);
-      glowTimers.set(interactive, timerId);
+        void interactive.offsetWidth;
+        interactive.setAttribute('data-liquid-click-glow', 'true');
+        const timerId = window.setTimeout(() => {
+          interactive.removeAttribute('data-liquid-click-glow');
+          glowTimers.delete(interactive);
+        }, 460);
+        glowTimers.set(interactive, timerId);
 
-      // Spawn a feathered moonlight bloom right at the pointer location
-      if (!reducedMotion.matches && (e.clientX !== 0 || e.clientY !== 0)) {
-        const bloom = document.createElement('span');
-        bloom.className = 'liquid-click-bloom';
-        bloom.setAttribute('aria-hidden', 'true');
-        bloom.style.left = `${e.clientX}px`;
-        bloom.style.top = `${e.clientY}px`;
-        document.body.appendChild(bloom);
-        window.setTimeout(() => {
-          bloom.remove();
-        }, 540);
+        if (!reducedMotion.matches && (e.clientX !== 0 || e.clientY !== 0)) {
+          const bloom = document.createElement('span');
+          bloom.className = 'liquid-click-bloom';
+          bloom.setAttribute('aria-hidden', 'true');
+          bloom.style.left = `${e.clientX}px`;
+          bloom.style.top = `${e.clientY}px`;
+          document.body.appendChild(bloom);
+          window.setTimeout(() => {
+            bloom.remove();
+          }, 540);
+        }
       }
 
       if (interactive.getAttribute('role') === 'switch') {
@@ -380,11 +384,11 @@ const ReaderShell: React.FC = () => {
       document.removeEventListener('pointerdown', onDocumentPointerDown, {capture: true});
       document.removeEventListener('click', onDocumentClick);
     };
-  }, []);
+  }, [simpleMode, isAndroidNative]);
 
   // Zero-rerender 3D Apple Liquid Glass perspective tilt, depth-shadow shift, specular rim & backdrop parallax
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || simpleMode || isAndroidNative) return;
     const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (!finePointer.matches || reducedMotion.matches) return;
@@ -548,7 +552,7 @@ const ReaderShell: React.FC = () => {
       document.removeEventListener('pointerover', onPointerOver);
       window.removeEventListener('pointerleave', onPointerLeaveWindow);
     };
-  }, []);
+  }, [simpleMode, isAndroidNative]);
 
   const handleOpenReader = (
     series: Series,
@@ -749,14 +753,20 @@ const ReaderShell: React.FC = () => {
   };
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={simpleMode ? 'always' : 'user'}>
       <div className="liquid-ambient-canvas min-h-screen text-[#F5F7FA] flex flex-col lg:flex-row">
-        {/* Ambient Apple prismatic refractive caustics behind dark glass */}
-        <div aria-hidden="true" className="liquid-prism-backdrop">
-          <div className="liquid-prism-orb liquid-prism-orb-blue" />
-          <div className="liquid-prism-orb liquid-prism-orb-violet" />
-          <div className="liquid-prism-orb liquid-prism-orb-warm" />
-        </div>
+        {/* Ambient refractive backdrop (omitted completely in Simple Mode) */}
+        {!simpleMode && (
+          <div aria-hidden="true" className="liquid-prism-backdrop">
+            {!isAndroidNative && (
+              <>
+                <div className="liquid-prism-orb liquid-prism-orb-blue" />
+                <div className="liquid-prism-orb liquid-prism-orb-violet" />
+                <div className="liquid-prism-orb liquid-prism-orb-warm" />
+              </>
+            )}
+          </div>
+        )}
         {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
         <AppUpdateBanner />
         <OfflineIndicator onOpenDownloads={() => setActiveTab('downloads')} />
@@ -1046,9 +1056,9 @@ const ReaderShell: React.FC = () => {
             <div className="hidden lg:flex lg:items-center lg:justify-between mb-7">
               <motion.h1
                 key={`title-${activeTab}`}
-                initial={{opacity: 0, y: 6, filter: 'blur(4px)'}}
-                animate={{opacity: 1, y: 0, filter: 'blur(0px)'}}
-                transition={{duration: 0.24, ease: EASE_FLOW}}
+                initial={simpleMode ? false : {opacity: 0, y: 4}}
+                animate={{opacity: 1, y: 0}}
+                transition={{duration: simpleMode ? 0 : 0.16, ease: EASE_FLOW}}
                 className="text-2xl font-bold tracking-tight liquid-text-shimmer-silver"
               >
                 {VIEW_TITLES[activeTab]}
@@ -1071,8 +1081,8 @@ const ReaderShell: React.FC = () => {
                 )}
                 <motion.button
                   type="button"
-                  whileHover={{scale: 1.02}}
-                  whileTap={{scale: 0.96}}
+                  whileHover={simpleMode ? undefined : {scale: 1.02}}
+                  whileTap={simpleMode ? undefined : {scale: 0.96}}
                   transition={SPRING_ICON}
                   onClick={() => openShop('buy')}
                   className="liquid-glass-subtle inline-flex min-h-[38px] items-center gap-2 rounded-2xl border-amber-400/25 px-3.5 text-xs font-semibold hover:bg-amber-400/10 transition-colors"
@@ -1090,10 +1100,10 @@ const ReaderShell: React.FC = () => {
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={activeTab}
-                initial={{opacity: 0, y: 8, scale: 0.994, filter: 'blur(3px)'}}
-                animate={{opacity: 1, y: 0, scale: 1, filter: 'blur(0px)'}}
-                exit={{opacity: 0, y: -5, scale: 0.996, filter: 'blur(2px)'}}
-                transition={{duration: 0.23, ease: EASE_FLOW}}
+                initial={simpleMode || isAndroidNative ? false : {opacity: 0, y: 6}}
+                animate={{opacity: 1, y: 0}}
+                exit={simpleMode || isAndroidNative ? undefined : {opacity: 0, y: -4}}
+                transition={{duration: simpleMode || isAndroidNative ? 0 : 0.16, ease: EASE_FLOW}}
               >
                 {activeTab === 'library' && (
                   <LibraryView

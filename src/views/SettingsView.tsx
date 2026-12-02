@@ -19,11 +19,13 @@ import {
   User as UserIcon,
   Vibrate,
   Volume2,
+  Zap,
 } from 'lucide-react';
 import {LiquidSegmentedControl, LiquidSwitch} from '../components/LiquidControls';
 import {InstallGuideModal} from '../components/PWAInstallButton';
 import {useApp} from '../context/AppContext';
 import {useAppUpdate, usePWAInstall} from '../hooks/usePWAInstall';
+import {useSimpleMode} from '../services/appearancePrefs';
 import {useFeedbackPrefs} from '../services/feedbackService';
 import {formatBytes} from '../services/offlineStore';
 import {
@@ -73,6 +75,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
   } = useApp();
 
   const {soundEnabled, hapticsEnabled, setSoundEnabled, setHapticsEnabled} = useFeedbackPrefs();
+  const [simpleMode, setSimpleMode] = useSimpleMode();
   const {isInstallable, isInstalled, isAndroid, install} = usePWAInstall();
   const {appVersion, needRefresh, checkingUpdate, checkForAppUpdate, applyAppUpdate} =
     useAppUpdate();
@@ -402,7 +405,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
         </div>
       </section>
 
-      {/* 3. Audio & Haptics */}
+      {/* 3. Appearance & Performance */}
+      <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-[#F4F4F5] flex items-center gap-2">
+            <Zap className="h-4 w-4 text-[#E4E4E7]" />
+            <span>Appearance &amp; Performance</span>
+          </h2>
+          <p className="mt-0.5 text-xs text-[#A1A1AA]">
+            Switch to a clean, flat OLED dark look with zero visual effects for maximum speed.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-start gap-2.5">
+            <Zap className="mt-0.5 h-4 w-4 shrink-0 text-[#D4D4D8]" />
+            <div>
+              <p className="text-sm font-medium text-[#F4F4F5]">Simple Mode (Turn Off All Effects)</p>
+              <p className="text-xs text-[#A1A1AA]">
+                Turns off glass blur, background orbs, glow, shimmers, and motion animations for ultra-smooth scrolling and longer battery life.
+              </p>
+            </div>
+          </div>
+          <LiquidSwitch
+            checked={simpleMode}
+            onChange={(next) => {
+              setSimpleMode(next);
+              notify(
+                next
+                  ? 'Simple Mode enabled — all visual effects turned off.'
+                  : 'Simple Mode disabled — visual effects restored.',
+              );
+            }}
+            ariaLabel="Simple Mode — Turn Off All Effects"
+          />
+        </div>
+      </section>
+
+      {/* 4. Audio & Haptics */}
       <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="text-base font-semibold text-[#F4F4F5]">Sound &amp; Haptics</h2>

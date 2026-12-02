@@ -891,12 +891,21 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       // and strictly respects Golden Cookie ad-free status + daily cap (zero effect on web browsers).
       if (nextIndex !== currentChapterIndex && typeof window !== 'undefined') {
         const nativeBridge = (
-          window as unknown as {MudaiNative?: {showUnityInterstitial?: () => void}}
+          window as unknown as {
+            MudaiNative?: {
+              showUnityInterstitial?: () => void;
+              isUnityAdsReady?: () => boolean;
+            };
+          }
         ).MudaiNative;
         const isSupporter = Boolean(profile.isAdFree || profile.cookieSupporter);
         const maxDailyAds =
           user && !user.isAnonymous ? SIGNED_IN_MAX_DAILY_ADS : GUEST_MAX_DAILY_ADS;
+        const unityReady = nativeBridge?.isUnityAdsReady
+          ? Boolean(nativeBridge.isUnityAdsReady())
+          : false;
         if (
+          unityReady &&
           nativeBridge?.showUnityInterstitial &&
           canShowChapterSupportAd(isSupporter, maxDailyAds)
         ) {

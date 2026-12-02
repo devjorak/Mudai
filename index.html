@@ -27,11 +27,29 @@
     />
     <style>
       html, body {
-        background-color: #050507;
+        background-color: #000000;
         color: #F5F7FA;
         margin: 0;
       }
     </style>
+    <script>
+      (function () {
+        try {
+          var root = document.documentElement;
+          var host = (window.location && window.location.hostname) || '';
+          if (
+            host === 'appassets.androidplatform.net' ||
+            typeof window.MudaiNative !== 'undefined' ||
+            /android/i.test(navigator.userAgent || '')
+          ) {
+            root.classList.add('mudai-android');
+          }
+          if (localStorage.getItem('mudai_simple_mode_v1') === '1') {
+            root.classList.add('mudai-simple-mode');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <script>
       if ('serviceWorker' in navigator) {
         (function () {

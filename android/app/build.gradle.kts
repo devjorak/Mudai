@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -11,8 +13,8 @@ android {
         applicationId = "com.devjorak.mudai"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.4.0"
+        versionCode = 11
+        versionName = "1.4.1"
 
         // 100% standalone bundled web app served directly from app/src/main/assets/www/
         // Runs fully offline with zero "Asset not found" errors.
@@ -33,6 +35,27 @@ android {
             "APK_DOWNLOAD_URL",
             "\"\""
         )
+
+        // =========================================================================
+        // Unity Ads Configuration
+        // Paste your Android Game ID from Unity Cloud Dashboard -> Monetization -> Ad Units
+        // Leave empty ("") to disable ads until you are ready.
+        // =========================================================================
+        buildConfigField(
+            "String",
+            "UNITY_GAME_ID",
+            "\"\""
+        )
+        buildConfigField(
+            "String",
+            "UNITY_INTERSTITIAL_PLACEMENT_ID",
+            "\"Interstitial_Android\""
+        )
+        buildConfigField(
+            "String",
+            "UNITY_REWARDED_PLACEMENT_ID",
+            "\"Rewarded_Android\""
+        )
     }
 
     buildFeatures {
@@ -43,6 +66,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            buildConfigField("boolean", "UNITY_TEST_MODE", "false")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -51,6 +75,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            buildConfigField("boolean", "UNITY_TEST_MODE", "true")
         }
     }
 
@@ -72,9 +97,9 @@ val syncMudaiWebAssets by tasks.registering {
         val docsDir = file("${repoRoot}/docs")
         val targetWww = file("src/main/assets/www")
 
-        fun hasValidBundle(dir: java.io.File): Boolean {
-            val indexFile = java.io.File(dir, "index.html")
-            val assetsDir = java.io.File(dir, "assets")
+        fun hasValidBundle(dir: File): Boolean {
+            val indexFile = File(dir, "index.html")
+            val assetsDir = File(dir, "assets")
             val hasJs = assetsDir.isDirectory && (assetsDir.listFiles()?.any { it.extension == "js" } == true)
             return indexFile.isFile && indexFile.length() > 200L && hasJs
         }
@@ -116,4 +141,5 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.google.android.material:material:1.12.0")
+    implementation("com.unity3d.ads:unity-ads:4.12.5")
 }
