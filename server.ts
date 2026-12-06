@@ -582,7 +582,7 @@ async function startServer() {
       const rawFormat = typeof req.query.format === 'string' ? req.query.format : 'all';
       const format = rawFormat === 'manhwa' || rawFormat === 'manga' ? rawFormat : 'all';
       const page = Math.max(1, Math.min(30, Number(req.query.page) || 1));
-      const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 60));
+      const limit = Math.max(1, Math.min(140, Number(req.query.limit) || 120));
       const items = await searchLiveProvider({provider, query: q, format, page, limit});
       res.setHeader('Cache-Control', 'public, max-age=120');
       res.json({provider, items});

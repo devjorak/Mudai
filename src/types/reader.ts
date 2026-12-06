@@ -209,6 +209,8 @@ export interface ReaderSettings {
   defaultReadingMode: ReadingMode;
   defaultZoomFit: ZoomFit;
   dataSaver: boolean;
+  autoDownloadWhileReading?: boolean;
+  autoDownloadAheadCount?: number;
   notificationsEnabled: boolean;
   preferEnglishTitles: boolean;
   autoUpdateExtensions?: boolean;

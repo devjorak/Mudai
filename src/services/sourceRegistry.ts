@@ -1367,7 +1367,7 @@ function createLiveProviderAdapter(config: {
       if (filters.query.trim()) params.set('q', filters.query.trim());
       if (filters.format !== 'all') params.set('format', filters.format);
       params.set('page', String(page));
-      params.set('limit', '60');
+      params.set('limit', '120');
 
       let liveError: Error | null = null;
       const liveResp = await tryBackendJson<{items?: RemoteLiveSeriesItem[]}>(

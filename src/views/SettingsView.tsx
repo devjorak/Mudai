@@ -387,6 +387,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
           />
         </div>
 
+        {/* Download While Reading */}
+        <div className="space-y-3 border-t border-white/8 pt-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-start gap-2.5">
+              <Download className="mt-0.5 h-4 w-4 shrink-0 text-[#D4D4D8]" />
+              <div>
+                <p className="text-sm font-medium text-[#F4F4F5]">Download While Reading</p>
+                <p className="text-xs text-[#A1A1AA]">
+                  Automatically save the current chapter and upcoming chapters offline in the background while you read.
+                </p>
+              </div>
+            </div>
+            <LiquidSwitch
+              checked={Boolean(settings.autoDownloadWhileReading)}
+              onChange={(next) => {
+                void updateSettings({autoDownloadWhileReading: next});
+                notify(
+                  next
+                    ? `Download While Reading ON — saving current + next ${settings.autoDownloadAheadCount ?? 3} chapters ahead.`
+                    : 'Download While Reading turned off.',
+                );
+              }}
+              ariaLabel="Download While Reading"
+            />
+          </div>
+          {settings.autoDownloadWhileReading && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pl-6">
+              <span className="text-xs text-[#A1A1AA]">Chapters to download ahead</span>
+              <div className="flex items-center gap-1.5">
+                {[1, 3, 5, 10].map((count) => {
+                  const active = (settings.autoDownloadAheadCount ?? 3) === count;
+                  return (
+                    <button
+                      key={count}
+                      type="button"
+                      onClick={() => void updateSettings({autoDownloadAheadCount: count})}
+                      className={`min-h-[32px] rounded-xl px-3 font-mono text-xs font-semibold transition-colors ${
+                        active
+                          ? 'bg-white text-black'
+                          : 'bg-white/[0.06] text-[#D4D4D8] hover:bg-white/[0.12] hover:text-white'
+                      }`}
+                    >
+                      +{count}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Incognito Mode */}
         <div className="flex items-center justify-between gap-4 border-t border-white/8 pt-4">
           <div className="flex items-start gap-2.5">

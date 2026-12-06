@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   EyeOff,
   HardDrive,
   Heart,
@@ -148,6 +149,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     recordReadingSession,
     toggleFavorite,
     offlineChapters,
+    downloadChapter,
     notify,
   } = useApp();
   const {soundEnabled, hapticsEnabled, setSoundEnabled, setHapticsEnabled} = useFeedbackPrefs();
@@ -171,6 +173,70 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     [orderedChapters, currentChapterId],
   );
   const currentChapter = orderedChapters[currentChapterIndex] ?? orderedChapters[0];
+
+  // Download While Reading: silently saves the active chapter + next N chapters offline
+  const [bgDownloadingNum, setBgDownloadingNum] = useState<string | null>(null);
+  const offlineChaptersRef = useRef(offlineChapters);
+  useEffect(() => {
+    offlineChaptersRef.current = offlineChapters;
+  }, [offlineChapters]);
+  const bgAttemptedRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    bgAttemptedRef.current.clear();
+  }, [series.id]);
+
+  useEffect(() => {
+    if (
+      !settings.autoDownloadWhileReading ||
+      series.sourceId === 'local' ||
+      !currentChapter ||
+      currentChapterIndex < 0
+    ) {
+      setBgDownloadingNum(null);
+      return;
+    }
+
+    let cancelled = false;
+    const aheadCount = Math.max(1, Math.min(10, settings.autoDownloadAheadCount ?? 3));
+    const queue = [
+      currentChapter,
+      ...orderedChapters.slice(currentChapterIndex + 1, currentChapterIndex + 1 + aheadCount),
+    ];
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        for (const ch of queue) {
+          if (cancelled) break;
+          if (offlineChaptersRef.current[ch.id] || bgAttemptedRef.current.has(ch.id)) {
+            continue;
+          }
+          bgAttemptedRef.current.add(ch.id);
+          setBgDownloadingNum(ch.number);
+          try {
+            await downloadChapter(series, ch, {silent: true});
+          } catch {
+            // Keep reading smooth and uninterrupted if a background chapter fails
+          }
+        }
+        if (!cancelled) setBgDownloadingNum(null);
+      })();
+    }, 1400);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      setBgDownloadingNum(null);
+    };
+  }, [
+    settings.autoDownloadWhileReading,
+    settings.autoDownloadAheadCount,
+    series,
+    currentChapter,
+    currentChapterIndex,
+    orderedChapters,
+    downloadChapter,
+  ]);
 
   const [mode, setMode] = useState<ReadingMode>(() => {
     if (series.format === 'manhwa') {
@@ -1548,6 +1614,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 {loadedFromOffline || isChapterOffline ? (
                   <span className="text-[#D4D4D8] shrink-0">· Offline</span>
                 ) : null}
+                {bgDownloadingNum ? (
+                  <span className="inline-flex items-center gap-1 text-[#A1A1AA] shrink-0">
+                    <Download className="h-3 w-3 animate-pulse" />
+                    <span>Saving Ch. {bgDownloadingNum}</span>
+                  </span>
+                ) : null}
                 <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#71717A] group-hover:text-white transition-colors" />
               </p>
             </button>
@@ -2716,6 +2788,58 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       onChange={(next) => void updateSettings({dataSaver: next})}
                       ariaLabel="Data Saver Mode"
                     />
+                  </div>
+                )}
+
+                {series.sourceId !== 'local' && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex items-start gap-2.5">
+                        <Download className="mt-0.5 h-4 w-4 shrink-0 text-[#D4D4D8]" />
+                        <div>
+                          <p className="text-sm font-medium text-[#F5F7FA]">Download While Reading</p>
+                          <p className="text-xs text-[#94A3B8]">
+                            Auto-save current &amp; upcoming chapters offline in the background.
+                          </p>
+                        </div>
+                      </div>
+                      <LiquidSwitch
+                        checked={Boolean(settings.autoDownloadWhileReading)}
+                        onChange={(next) => {
+                          void updateSettings({autoDownloadWhileReading: next});
+                          notify(
+                            next
+                              ? `Download While Reading ON (+${settings.autoDownloadAheadCount ?? 3} chapters ahead)`
+                              : 'Download While Reading OFF',
+                          );
+                        }}
+                        ariaLabel="Download While Reading"
+                      />
+                    </div>
+                    {settings.autoDownloadWhileReading && (
+                      <div className="flex items-center justify-between gap-2 pl-6">
+                        <span className="text-xs text-[#94A3B8]">Download ahead</span>
+                        <div className="flex items-center gap-1.5">
+                          {[1, 3, 5, 10].map((count) => {
+                            const active = (settings.autoDownloadAheadCount ?? 3) === count;
+                            return (
+                              <button
+                                key={count}
+                                type="button"
+                                onClick={() => void updateSettings({autoDownloadAheadCount: count})}
+                                className={`min-h-[30px] rounded-xl px-2.5 font-mono text-xs font-semibold transition-colors ${
+                                  active
+                                    ? 'bg-white text-black'
+                                    : 'bg-white/[0.06] text-[#D4D4D8] hover:bg-white/[0.12] hover:text-white'
+                                }`}
+                              >
+                                +{count}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-4">

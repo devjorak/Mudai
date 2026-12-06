@@ -99,6 +99,22 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
   const [chapterFilter, setChapterFilter] = useState<'all' | 'unread' | 'bookmarked' | 'offline'>('all');
   const [downloadingAll, setDownloadingAll] = useState(false);
   const [showBatchMenu, setShowBatchMenu] = useState(false);
+  const [customStartChapter, setCustomStartChapter] = useState('');
+  const [batchProgress, setBatchProgress] = useState<{
+    done: number;
+    total: number;
+    currentNum: string;
+  } | null>(null);
+  const cancelBatchRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cancelBatchRef.current = true;
+    };
+  }, []);
 
   // Personal notes, chapter bookmarks, and pinned page moments
   const [seriesNote, setSeriesNoteState] = useState(() => getSeriesNote(series.id));
@@ -323,6 +339,39 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     return earliestChapter ?? visibleChaptersByScanlator[0];
   }, [visibleChaptersByScanlator, libEntry?.lastChapterId, earliestChapter]);
 
+  const dedupedAscChapters = useMemo(() => {
+    return dedupeChaptersForReader(
+      visibleChaptersByScanlator,
+      settings.preferredScanlators || [],
+      showBlockedHere ? [] : settings.blockedScanlators || [],
+      selectedScanlator,
+    );
+  }, [
+    visibleChaptersByScanlator,
+    settings.preferredScanlators,
+    settings.blockedScanlators,
+    showBlockedHere,
+    selectedScanlator,
+  ]);
+
+  // Anchor chapter for "From Read Chapter Onwards" — uses highest read chapter or last opened chapter
+  const readAnchorChapter = useMemo(() => {
+    if (!dedupedAscChapters.length) return null;
+    let best: Chapter | null = null;
+    let bestNum = -Infinity;
+    for (const ch of dedupedAscChapters) {
+      const isMatch = readSet.has(ch.id) || libEntry?.lastChapterId === ch.id;
+      if (!isMatch) continue;
+      const n = parseFloat(ch.number);
+      const score = Number.isNaN(n) ? 0 : n;
+      if (!best || score >= bestNum) {
+        best = ch;
+        bestNum = score;
+      }
+    }
+    return best;
+  }, [dedupedAscChapters, readSet, libEntry?.lastChapterId]);
+
   const downloadedCount = useMemo(
     () => chapters.filter((c) => Boolean(offlineChapters[c.id])).length,
     [chapters, offlineChapters],
@@ -341,40 +390,93 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     }
   };
 
-  const handleBatchDownload = async (mode: 'next5' | 'next10' | 'unread' | 'bookmarked') => {
+  type BatchDownloadMode =
+    | 'from_read_10'
+    | 'from_read_25'
+    | 'from_read_all'
+    | 'from_ch1_25'
+    | 'from_ch1_all'
+    | 'from_custom'
+    | 'unread'
+    | 'bookmarked';
+
+  const handleBatchDownload = async (mode: BatchDownloadMode, customStartNum?: number) => {
     setShowBatchMenu(false);
-    if (downloadingAll || !visibleChaptersByScanlator.length) return;
-    const asc = [...visibleChaptersByScanlator].sort((a, b) => {
-      const na = parseFloat(a.number);
-      const nb = parseFloat(b.number);
-      return !Number.isNaN(na) && !Number.isNaN(nb) ? na - nb : a.number.localeCompare(b.number);
-    });
+    if (downloadingAll || !dedupedAscChapters.length) return;
+
+    const filterFromNumber = (startNum: number) =>
+      dedupedAscChapters.filter((c) => {
+        if (offlineChapters[c.id]) return false;
+        const n = parseFloat(c.number);
+        return Number.isNaN(n) ? true : n >= startNum;
+      });
 
     let targets: Chapter[] = [];
-    if (mode === 'next5' || mode === 'next10') {
-      const limit = mode === 'next5' ? 5 : 10;
-      targets = asc.filter((c) => !readSet.has(c.id) && !offlineChapters[c.id]).slice(0, limit);
-      if (targets.length === 0) {
-        targets = asc.filter((c) => !offlineChapters[c.id]).slice(0, limit);
+    if (mode === 'from_read_10' || mode === 'from_read_25' || mode === 'from_read_all') {
+      const anchor = readAnchorChapter ?? resumeChapter ?? dedupedAscChapters[0];
+      const anchorNum = anchor ? parseFloat(anchor.number) : 1;
+      const fromAnchor = Number.isNaN(anchorNum)
+        ? dedupedAscChapters.filter((c) => !offlineChapters[c.id])
+        : filterFromNumber(anchorNum);
+      if (mode === 'from_read_10') {
+        targets = fromAnchor.slice(0, 10);
+      } else if (mode === 'from_read_25') {
+        targets = fromAnchor.slice(0, 25);
+      } else {
+        targets = fromAnchor;
       }
+    } else if (mode === 'from_ch1_25') {
+      targets = filterFromNumber(1).slice(0, 25);
+    } else if (mode === 'from_ch1_all') {
+      targets = filterFromNumber(0);
+    } else if (mode === 'from_custom') {
+      const parsed =
+        typeof customStartNum === 'number' && Number.isFinite(customStartNum)
+          ? customStartNum
+          : parseFloat(customStartChapter.trim());
+      if (Number.isNaN(parsed)) {
+        notify('Enter a valid chapter number to start from.', 'error');
+        return;
+      }
+      targets = filterFromNumber(parsed);
     } else if (mode === 'unread') {
-      targets = asc.filter((c) => !readSet.has(c.id) && !offlineChapters[c.id]).slice(0, 20);
+      targets = dedupedAscChapters.filter((c) => !readSet.has(c.id) && !offlineChapters[c.id]);
     } else if (mode === 'bookmarked') {
-      targets = asc.filter((c) => bookmarkedSet.has(c.id) && !offlineChapters[c.id]).slice(0, 20);
+      targets = dedupedAscChapters.filter((c) => bookmarkedSet.has(c.id) && !offlineChapters[c.id]);
     }
 
     if (targets.length === 0) {
-      notify('No matching chapters to download.');
+      notify('All matching chapters are already downloaded.');
       return;
     }
 
+    cancelBatchRef.current = false;
     setDownloadingAll(true);
+    setBatchProgress({done: 0, total: targets.length, currentNum: targets[0].number});
+    let completed = 0;
     try {
       for (const ch of targets) {
-        await downloadChapter(series, ch);
+        if (cancelBatchRef.current) break;
+        if (mountedRef.current) {
+          setBatchProgress({done: completed, total: targets.length, currentNum: ch.number});
+        }
+        await downloadChapter(series, ch, {silent: true});
+        completed += 1;
+        if (mountedRef.current) {
+          setBatchProgress({done: completed, total: targets.length, currentNum: ch.number});
+        }
+      }
+      if (cancelBatchRef.current) {
+        notify(`Stopped batch download (${completed}/${targets.length} saved).`);
+      } else {
+        notify(`Downloaded ${completed} chapter${completed === 1 ? '' : 's'} for offline reading!`, 'success');
       }
     } finally {
-      setDownloadingAll(false);
+      if (mountedRef.current) {
+        setDownloadingAll(false);
+        setBatchProgress(null);
+      }
+      cancelBatchRef.current = false;
     }
   };
 
@@ -954,32 +1056,123 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                 <div className="relative">
                   <button
                     type="button"
-                    disabled={downloadingAll || !visibleChaptersByScanlator.length}
-                    onClick={() => setShowBatchMenu((v) => !v)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 text-xs font-medium text-[#F4F4F5] hover:bg-white/[0.09] disabled:opacity-40 transition-colors whitespace-nowrap"
+                    disabled={!visibleChaptersByScanlator.length}
+                    onClick={() => {
+                      if (downloadingAll) {
+                        cancelBatchRef.current = true;
+                      } else {
+                        if (!customStartChapter && readAnchorChapter) {
+                          setCustomStartChapter(readAnchorChapter.number);
+                        }
+                        setShowBatchMenu((v) => !v);
+                      }
+                    }}
+                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-medium disabled:opacity-40 transition-colors whitespace-nowrap ${
+                      downloadingAll
+                        ? 'border-white/30 bg-white/15 text-white hover:bg-white/25'
+                        : 'border-white/12 bg-white/[0.04] text-[#F4F4F5] hover:bg-white/[0.09]'
+                    }`}
                   >
                     <Download className="h-3.5 w-3.5 text-[#E4E4E7]" />
-                    <span>{downloadingAll ? 'Downloading...' : 'Batch Download'}</span>
+                    <span>
+                      {downloadingAll && batchProgress
+                        ? `Stop (${batchProgress.done}/${batchProgress.total})`
+                        : 'Download'}
+                    </span>
                   </button>
-                  {showBatchMenu && (
-                    <div className="liquid-glass-modal absolute right-0 top-11 z-30 w-44 rounded-2xl p-1.5 shadow-2xl space-y-0.5">
-                      {(
-                        [
-                          ['next5', 'Next 5 unread'],
-                          ['next10', 'Next 10 unread'],
-                          ['unread', 'All unread (up to 20)'],
-                          ['bookmarked', 'Bookmarked chapters'],
-                        ] as const
-                      ).map(([mode, label]) => (
+                  {showBatchMenu && !downloadingAll && (
+                    <div className="liquid-glass-modal absolute right-0 top-11 z-30 w-72 rounded-2xl p-2 shadow-2xl space-y-1.5">
+                      {readAnchorChapter && (
+                        <div className="space-y-0.5 pb-1.5 border-b border-white/10">
+                          <p className="px-2.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                            From Read Progress (Ch. {readAnchorChapter.number})
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => void handleBatchDownload('from_read_all')}
+                            className="flex min-h-[36px] w-full items-center justify-between rounded-xl px-2.5 text-left text-xs font-semibold text-white bg-white/[0.06] hover:bg-white/14 transition-colors"
+                          >
+                            <span>Ch. {readAnchorChapter.number} Onwards (All)</span>
+                          </button>
+                          <div className="grid grid-cols-2 gap-1 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleBatchDownload('from_read_10')}
+                              className="flex min-h-[34px] items-center justify-center rounded-xl px-2 text-xs font-medium text-[#E4E4E7] hover:bg-white/10 hover:text-white transition-colors"
+                            >
+                              Next 10 from {readAnchorChapter.number}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleBatchDownload('from_read_25')}
+                              className="flex min-h-[34px] items-center justify-center rounded-xl px-2 text-xs font-medium text-[#E4E4E7] hover:bg-white/10 hover:text-white transition-colors"
+                            >
+                              Next 25 from {readAnchorChapter.number}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="space-y-0.5 pb-1.5 border-b border-white/10">
+                        <p className="px-2.5 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                          From Beginning
+                        </p>
                         <button
-                          key={mode}
                           type="button"
-                          onClick={() => void handleBatchDownload(mode)}
-                          className="flex min-h-[36px] w-full items-center rounded-xl px-3 text-left text-xs font-medium text-[#E4E4E7] hover:bg-white/10 hover:text-white transition-colors"
+                          onClick={() => void handleBatchDownload('from_ch1_all')}
+                          className="flex min-h-[36px] w-full items-center rounded-xl px-2.5 text-left text-xs font-medium text-[#E4E4E7] hover:bg-white/10 hover:text-white transition-colors"
                         >
-                          {label}
+                          From Ch. {earliestChapter?.number ?? '1'} Onwards (All)
                         </button>
-                      ))}
+                        <button
+                          type="button"
+                          onClick={() => void handleBatchDownload('from_ch1_25')}
+                          className="flex min-h-[36px] w-full items-center rounded-xl px-2.5 text-left text-xs font-medium text-[#E4E4E7] hover:bg-white/10 hover:text-white transition-colors"
+                        >
+                          From Ch. {earliestChapter?.number ?? '1'} · First 25
+                        </button>
+                      </div>
+
+                      <div className="space-y-1.5 pb-1.5 border-b border-white/10 px-1.5">
+                        <p className="px-1 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                          Start From Chapter # Onwards
+                        </p>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            value={customStartChapter}
+                            onChange={(e) => setCustomStartChapter(e.target.value)}
+                            placeholder={readAnchorChapter?.number ?? '80'}
+                            className="h-9 w-full rounded-xl border border-white/12 bg-black/50 px-2.5 font-mono text-xs text-white placeholder:text-[#71717A] focus:border-white/30 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleBatchDownload('from_custom')}
+                            className="h-9 shrink-0 rounded-xl bg-white px-3 text-xs font-semibold text-black hover:bg-white/90 transition-colors"
+                          >
+                            Download
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1">
+                        <button
+                          type="button"
+                          onClick={() => void handleBatchDownload('unread')}
+                          className="flex min-h-[34px] items-center justify-center rounded-xl px-2 text-xs font-medium text-[#E4E4E7] hover:bg-white/10 hover:text-white transition-colors"
+                        >
+                          All Unread
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleBatchDownload('bookmarked')}
+                          className="flex min-h-[34px] items-center justify-center rounded-xl px-2 text-xs font-medium text-[#E4E4E7] hover:bg-white/10 hover:text-white transition-colors"
+                        >
+                          Bookmarked
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -993,6 +1186,41 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                 </button>
               </div>
             </div>
+
+            {batchProgress && (
+              <div className="liquid-glass-subtle rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-white truncate">
+                      Downloading Ch. {batchProgress.currentNum}…
+                    </span>
+                    <span className="font-mono text-[11px] text-[#A1A1AA] tabular-nums shrink-0">
+                      {batchProgress.done} / {batchProgress.total}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-white transition-all duration-200"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round((batchProgress.done / Math.max(1, batchProgress.total)) * 100),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    cancelBatchRef.current = true;
+                  }}
+                  className="min-h-[32px] shrink-0 rounded-xl border border-white/15 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
+                >
+                  Stop
+                </button>
+              </div>
+            )}
 
             {/* Chapter Filter Chips (All / Unread / Bookmarked / Offline) */}
             <div className="flex flex-wrap items-center gap-1.5">

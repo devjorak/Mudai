@@ -196,14 +196,14 @@ function mapAsuraSeries(raw: AsuraSeriesRaw, sourceId = 'asura'): LiveSeriesItem
     title: (raw.title || slug).trim(),
     englishTitle: (raw.title || slug).trim(),
     originalTitle: altOriginal,
-    author: (raw.author || 'Asura Scans').trim() || 'Asura Scans',
+    author: (raw.author || 'Mudai').trim() || 'Mudai',
     artist: raw.artist?.trim() || undefined,
     format: normalizeFormat(raw.type, 'manhwa'),
     status: normalizeStatus(raw.status),
     genres: genres.length ? genres : ['Action', 'Fantasy'],
     coverUrl: cover,
     coverReferer: ASURA_REFERER,
-    synopsis: stripHtml(raw.description) || 'Read on Asura Scans.',
+    synopsis: stripHtml(raw.description) || 'Read on Mudai.',
     chapterCount: Number(raw.chapter_count || 0),
     year: yearNum && Number.isFinite(yearNum) ? yearNum : undefined,
     updatedAt: raw.last_chapter_at || raw.updated_at || new Date().toISOString(),
@@ -225,6 +225,8 @@ export async function searchAsura(params: {
   if (offset > 0) url.searchParams.set('offset', String(offset));
   if (q) {
     url.searchParams.set('search', q);
+  } else {
+    url.searchParams.set('order', 'popular');
   }
   const resp = await fetch(url.toString(), {
     headers: ASURA_HEADERS,
@@ -1044,13 +1046,13 @@ export async function searchWeebCentral(params: {
       provider: 'weebcentral',
       title,
       englishTitle: title,
-      author: decodeHtmlEntities((authorMatch?.[1] || 'WeebCentral').trim()),
-      format: normalizeFormat(typeMatch?.[1], 'manga'),
+      author: decodeHtmlEntities((authorMatch?.[1] || 'Mudai').trim()),
+      format: normalizeFormat(typeMatch?.[1], params.format === 'manhwa' ? 'manhwa' : 'manga'),
       status: normalizeStatus(statusMatch?.[1]),
       genres: genres.length ? genres : ['Action', 'Adventure'],
       coverUrl,
       coverReferer: `${WEEBCENTRAL_ORIGIN}/`,
-      synopsis: 'Complete official & high-resolution chapters via WeebCentral.',
+      synopsis: 'High-resolution chapters on Mudai.',
       chapterCount: 0,
       year: yearMatch ? Number(yearMatch[1]) : undefined,
       updatedAt: new Date().toISOString(),
@@ -1377,7 +1379,7 @@ export async function searchFlame(params: {
 
   const filtered = q
     ? catalog.filter((s) => (s.label || s.title || '').toLowerCase().includes(q))
-    : catalog;
+    : [...catalog].sort((a, b) => Number(b.chapter_count || 0) - Number(a.chapter_count || 0));
   const start = (page - 1) * limit;
   const slice = filtered.slice(start, start + limit);
 
@@ -1394,13 +1396,13 @@ export async function searchFlame(params: {
         provider: 'flame',
         title,
         englishTitle: title,
-        author: 'Flame Comics',
+        author: 'Mudai',
         format: 'manhwa',
         status: normalizeStatus(s.status),
         genres: ['Action', 'Fantasy', 'Manhwa'],
         coverUrl,
         coverReferer: `${FLAME_ORIGIN}/`,
-        synopsis: 'Full-color Korean manhwa direct from Flame Comics.',
+        synopsis: 'Full-color manhwa available on Mudai.',
         chapterCount: Number(s.chapter_count || 0),
         updatedAt: new Date().toISOString(),
       };
@@ -1525,16 +1527,16 @@ function decodeMkToken(token: string): string {
   return token.replace(/_dot_/g, '.');
 }
 
-export async function searchMangaKatana(params: {
+async function fetchMangaKatanaSinglePage(params: {
   query?: string;
   format?: 'all' | 'manhwa' | 'manga';
-  page?: number;
-  limit?: number;
+  page: number;
+  limit: number;
   sourceId?: string;
 }): Promise<LiveSeriesItem[]> {
   const q = (params.query || '').trim();
   const page = Math.max(1, Math.min(30, params.page || 1));
-  const limit = Math.max(1, Math.min(48, params.limit || 40));
+  const limit = Math.max(1, Math.min(48, params.limit || 30));
 
   let targetUrl: string;
   if (q) {
@@ -1542,7 +1544,7 @@ export async function searchMangaKatana(params: {
   } else if (params.format === 'manhwa') {
     targetUrl = page > 1 ? `${MK_ORIGIN}/genre/manhwa/page/${page}?order=views` : `${MK_ORIGIN}/genre/manhwa?order=views`;
   } else {
-    targetUrl = page > 1 ? `${MK_ORIGIN}/latest/page/${page}` : `${MK_ORIGIN}/latest`;
+    targetUrl = page > 1 ? `${MK_ORIGIN}/manga/page/${page}?order=views` : `${MK_ORIGIN}/manga?order=views`;
   }
 
   const resp = await fetch(targetUrl, {
@@ -1575,13 +1577,13 @@ export async function searchMangaKatana(params: {
         provider: 'mangakatana',
         title,
         englishTitle: title,
-        author: 'MangaKatana',
+        author: 'Mudai',
         format: params.format === 'manhwa' ? 'manhwa' : params.format === 'manga' ? 'manga' : isManhwa ? 'manhwa' : 'manga',
         status: normalizeStatus(html.match(/class="value status[^"]*">([^<]+)</i)?.[1]),
         genres: genres.length ? genres : ['Action', 'Adventure'],
         coverUrl: cover,
         coverReferer: `${MK_ORIGIN}/`,
-        synopsis: summary || 'Complete chapter archive via MangaKatana.',
+        synopsis: summary || 'Complete chapter archive on Mudai.',
         chapterCount: 0,
         updatedAt: new Date().toISOString(),
       },
@@ -1626,18 +1628,49 @@ export async function searchMangaKatana(params: {
       provider: 'mangakatana',
       title,
       englishTitle: title,
-      author: 'MangaKatana',
+      author: 'Mudai',
       format: isManhwa ? 'manhwa' : 'manga',
       status: normalizeStatus(statusMatch?.[1]),
       genres: genres.length ? genres : ['Action', 'Adventure'],
       coverUrl,
       coverReferer: `${MK_ORIGIN}/`,
-      synopsis: stripHtml(summaryHtml) || 'Complete chapter archive via MangaKatana.',
+      synopsis: stripHtml(summaryHtml) || 'Complete chapter archive on Mudai.',
       chapterCount: chNumMatch ? Math.round(Number(chNumMatch[1])) : 0,
       updatedAt: new Date().toISOString(),
     });
   }
   return items;
+}
+
+export async function searchMangaKatana(params: {
+  query?: string;
+  format?: 'all' | 'manhwa' | 'manga';
+  page?: number;
+  limit?: number;
+  sourceId?: string;
+}): Promise<LiveSeriesItem[]> {
+  const q = (params.query || '').trim();
+  const page = Math.max(1, Math.min(30, params.page || 1));
+  const limit = Math.max(1, Math.min(60, params.limit || 48));
+  if (!q && limit > 30) {
+    const p1 = (page - 1) * 2 + 1;
+    const p2 = p1 + 1;
+    const [r1, r2] = await Promise.allSettled([
+      fetchMangaKatanaSinglePage({...params, query: '', page: p1, limit: 30}),
+      fetchMangaKatanaSinglePage({...params, query: '', page: p2, limit: 30}),
+    ]);
+    const lists: LiveSeriesItem[][] = [];
+    if (r1.status === 'fulfilled' && r1.value.length) lists.push(r1.value);
+    if (r2.status === 'fulfilled' && r2.value.length) lists.push(r2.value);
+    if (lists.length) return dedupeSeriesByTitle(lists, limit);
+  }
+  return fetchMangaKatanaSinglePage({
+    query: q,
+    format: params.format,
+    page,
+    limit,
+    sourceId: params.sourceId,
+  });
 }
 
 export async function getMangaKatanaChapters(
@@ -1782,32 +1815,36 @@ export async function searchLiveProvider(params: {
       });
     }
     case 'comix': {
-      // Try real Comix.to first; if Cloudflare blocks a cloud datacenter IP (HTTP 403),
-      // seamlessly fulfill with complete Ch. 1..latest providers so Comix NEVER breaks!
-      try {
-        const direct = await searchComix({
-          query: params.query,
-          format: params.format,
-          page,
-          limit: Math.min(limit, 48),
-          sourceId: 'comix',
-        });
-        if (direct.length > 0) return direct;
-      } catch {
-        // Cloud IP challenged by Comix Cloudflare — fail over to verified complete-chapter sources
-      }
+      // Combine top-popular manga & manhwa across providers for maximum catalog depth
+      const weebBaseOffset = (page - 1) * 64;
       const failoverCalls: Array<Promise<LiveSeriesItem[]>> =
         params.format === 'manhwa'
           ? [
-              searchAsura({query: params.query, page, limit: 36, sourceId: 'comix'}),
-              searchFlame({query: params.query, page, limit: 36, sourceId: 'comix'}),
+              searchWeebCentral({
+                query: params.query,
+                format: 'manhwa',
+                limit: 32,
+                offset: weebBaseOffset,
+                sourceId: 'comix',
+              }),
+              !params.query?.trim()
+                ? searchWeebCentral({
+                    query: '',
+                    format: 'manhwa',
+                    limit: 32,
+                    offset: weebBaseOffset + 32,
+                    sourceId: 'comix',
+                  })
+                : Promise.resolve([] as LiveSeriesItem[]),
+              searchAsura({query: params.query, page, limit: 50, sourceId: 'comix'}),
               searchMangaKatana({
                 query: params.query,
                 format: 'manhwa',
                 page,
-                limit: 30,
+                limit: 48,
                 sourceId: 'comix',
               }),
+              searchFlame({query: params.query, page, limit: 48, sourceId: 'comix'}),
             ]
           : params.format === 'manga'
             ? [
@@ -1815,14 +1852,23 @@ export async function searchLiveProvider(params: {
                   query: params.query,
                   format: 'manga',
                   limit: 32,
-                  offset: (page - 1) * 32,
+                  offset: weebBaseOffset,
                   sourceId: 'comix',
                 }),
+                !params.query?.trim()
+                  ? searchWeebCentral({
+                      query: '',
+                      format: 'manga',
+                      limit: 32,
+                      offset: weebBaseOffset + 32,
+                      sourceId: 'comix',
+                    })
+                  : Promise.resolve([] as LiveSeriesItem[]),
                 searchMangaKatana({
                   query: params.query,
                   format: 'manga',
                   page,
-                  limit: 30,
+                  limit: 54,
                   sourceId: 'comix',
                 }),
               ]
@@ -1830,24 +1876,32 @@ export async function searchLiveProvider(params: {
                 searchWeebCentral({
                   query: params.query,
                   limit: 32,
-                  offset: (page - 1) * 32,
+                  offset: weebBaseOffset,
                   sourceId: 'comix',
                 }),
-                searchAsura({query: params.query, page, limit: 32, sourceId: 'comix'}),
-                searchFlame({query: params.query, page, limit: 32, sourceId: 'comix'}),
+                !params.query?.trim()
+                  ? searchWeebCentral({
+                      query: '',
+                      limit: 32,
+                      offset: weebBaseOffset + 32,
+                      sourceId: 'comix',
+                    })
+                  : Promise.resolve([] as LiveSeriesItem[]),
+                searchAsura({query: params.query, page, limit: 50, sourceId: 'comix'}),
                 searchMangaKatana({
                   query: params.query,
                   page,
-                  limit: 24,
+                  limit: 48,
                   sourceId: 'comix',
                 }),
+                searchFlame({query: params.query, page, limit: 40, sourceId: 'comix'}),
               ];
       const settled = await Promise.allSettled(failoverCalls);
       const lists = settled
         .filter((r): r is PromiseFulfilledResult<LiveSeriesItem[]> => r.status === 'fulfilled' && r.value.length > 0)
         .map((r) => r.value);
-      if (lists.length === 0) throw new Error('Unable to reach Comix catalog right now.');
-      return dedupeSeriesByTitle(lists, Math.max(limit, 64));
+      if (lists.length === 0) throw new Error('Unable to reach Mudai catalog right now.');
+      return dedupeSeriesByTitle(lists, Math.max(limit, 120));
     }
     case 'weebcentral': {
       if (!params.query?.trim() && limit > 32) {
@@ -1884,35 +1938,46 @@ export async function searchLiveProvider(params: {
     case 'mangapill':
       return searchMangaPill({query: params.query, limit, sourceId: 'mangapill'});
     case 'mudai_manhwa': {
-      // Built-in Mudai Manhwa: powered by real Asura Scans + Flame Comics + Comix + MangaKatana!
-      const [asuraRes, flameRes, comixRes, mkRes] = await Promise.allSettled([
-        searchAsura({query: params.query, page, limit: 40, sourceId: 'mudai_manhwa'}),
-        searchFlame({query: params.query, page, limit: 40, sourceId: 'mudai_manhwa'}),
-        searchComix({
+      // Built-in Mudai Manhwa: top-popularity Manhwa & Manhua across providers (100+ per page)
+      const weebBaseOffset = (page - 1) * 64;
+      const [weebRes1, weebRes2, asuraRes, mkRes, flameRes] = await Promise.allSettled([
+        searchWeebCentral({
           query: params.query,
           format: 'manhwa',
-          page,
-          limit: 36,
+          limit: 32,
+          offset: weebBaseOffset,
           sourceId: 'mudai_manhwa',
         }),
+        !params.query?.trim()
+          ? searchWeebCentral({
+              query: '',
+              format: 'manhwa',
+              limit: 32,
+              offset: weebBaseOffset + 32,
+              sourceId: 'mudai_manhwa',
+            })
+          : Promise.resolve([] as LiveSeriesItem[]),
+        searchAsura({query: params.query, page, limit: 50, sourceId: 'mudai_manhwa'}),
         searchMangaKatana({
           query: params.query,
           format: 'manhwa',
           page,
-          limit: 30,
+          limit: 48,
           sourceId: 'mudai_manhwa',
         }),
+        searchFlame({query: params.query, page, limit: 48, sourceId: 'mudai_manhwa'}),
       ]);
       const lists: LiveSeriesItem[][] = [];
+      if (weebRes1.status === 'fulfilled' && weebRes1.value.length) lists.push(weebRes1.value);
+      if (weebRes2.status === 'fulfilled' && weebRes2.value.length) lists.push(weebRes2.value);
       if (asuraRes.status === 'fulfilled' && asuraRes.value.length) lists.push(asuraRes.value);
-      if (flameRes.status === 'fulfilled' && flameRes.value.length) lists.push(flameRes.value);
-      if (comixRes.status === 'fulfilled' && comixRes.value.length) lists.push(comixRes.value);
       if (mkRes.status === 'fulfilled' && mkRes.value.length) lists.push(mkRes.value);
+      if (flameRes.status === 'fulfilled' && flameRes.value.length) lists.push(flameRes.value);
       if (lists.length === 0) throw new Error('Unable to reach Manhwa providers right now.');
-      return dedupeSeriesByTitle(lists, Math.max(limit, 80));
+      return dedupeSeriesByTitle(lists, Math.max(limit, 120));
     }
     case 'mudai_manga': {
-      // Built-in Mudai Manga: powered by real WeebCentral (2x32) + MangaKatana + Comix!
+      // Built-in Mudai Manga: top-popularity Manga across providers (100+ per page)
       const weebBaseOffset = (page - 1) * 64;
       const [weebRes1, weebRes2, mkRes, comixRes] = await Promise.allSettled([
         searchWeebCentral({
@@ -1935,7 +2000,7 @@ export async function searchLiveProvider(params: {
           query: params.query,
           format: 'manga',
           page,
-          limit: 30,
+          limit: 54,
           sourceId: 'mudai_manga',
         }),
         searchComix({
@@ -1952,7 +2017,7 @@ export async function searchLiveProvider(params: {
       if (mkRes.status === 'fulfilled' && mkRes.value.length) lists.push(mkRes.value);
       if (comixRes.status === 'fulfilled' && comixRes.value.length) lists.push(comixRes.value);
       if (lists.length === 0) throw new Error('Unable to reach Manga providers right now.');
-      return dedupeSeriesByTitle(lists, Math.max(limit, 80));
+      return dedupeSeriesByTitle(lists, Math.max(limit, 120));
     }
   }
 }

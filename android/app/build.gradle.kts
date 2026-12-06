@@ -13,8 +13,8 @@ android {
         applicationId = "com.devjorak.mudai"
         minSdk = 24
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.4.7"
+        versionCode = 18
+        versionName = "1.4.8"
 
         // 100% standalone bundled web app served directly from app/src/main/assets/www/
         // Runs fully offline with zero "Asset not found" errors.

@@ -108,6 +108,8 @@ const DEFAULT_SETTINGS: ReaderSettings = {
   defaultReadingMode: 'long_strip',
   defaultZoomFit: 'fit_height',
   dataSaver: false,
+  autoDownloadWhileReading: false,
+  autoDownloadAheadCount: 3,
   notificationsEnabled: true,
   preferEnglishTitles: true,
   autoUpdateExtensions: true,
@@ -371,7 +373,11 @@ interface AppContextValue {
     patchSettings?: Partial<ReaderSettings>,
   ) => Promise<void>;
 
-  downloadChapter: (series: Series, chapter: Chapter) => Promise<void>;
+  downloadChapter: (
+    series: Series,
+    chapter: Chapter,
+    options?: {silent?: boolean},
+  ) => Promise<void>;
   removeDownloadedChapter: (chapterId: string) => Promise<void>;
   clearOfflineDownloads: () => Promise<void>;
 
@@ -454,6 +460,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const [downloadProgress, setDownloadProgress] = useState<
     Record<string, {current: number; total: number}>
   >({});
+  const downloadInFlightRef = useRef<Set<string>>(new Set());
   const [notificationPermission, setNotificationPermission] = useState<NotificationSupportStatus>(
     () => getNotificationStatus(),
   );
@@ -2888,8 +2895,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   );
 
   const downloadChapter = useCallback(
-    async (series: Series, chapter: Chapter) => {
-      if (downloadProgress[chapter.id]) return;
+    async (series: Series, chapter: Chapter, options?: {silent?: boolean}) => {
+      if (downloadInFlightRef.current.has(chapter.id)) return;
+      downloadInFlightRef.current.add(chapter.id);
       try {
         const adapter = resolveAdapter(series.sourceId, extensionsRef.current);
         const pageUrls = await adapter.getChapterPages(chapter.id, {
@@ -2920,10 +2928,15 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         });
 
         setOfflineChapters((prev) => ({...prev, [meta.chapterId]: meta}));
-        notify(`Downloaded Ch. ${chapter.number} for offline reading.`, 'success');
+        if (!options?.silent) {
+          notify(`Downloaded Ch. ${chapter.number} for offline reading.`, 'success');
+        }
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Download failed.', 'error');
+        if (!options?.silent) {
+          notify(err instanceof Error ? err.message : 'Download failed.', 'error');
+        }
       } finally {
+        downloadInFlightRef.current.delete(chapter.id);
         setDownloadProgress((prev) => {
           const next = {...prev};
           delete next[chapter.id];
@@ -2931,7 +2944,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         });
       }
     },
-    [downloadProgress, notify],
+    [notify],
   );
 
   const removeDownloadedChapter = useCallback(
