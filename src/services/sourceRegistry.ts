@@ -29,336 +29,15 @@ export const ALL_GENRES = [
 
 export const BUILTIN_MUDAI_STORE_ID = 'store_mudai_official';
 
-export const BUILTIN_MUDAI_STORE: ExtensionStoreRepo = {
-  id: BUILTIN_MUDAI_STORE_ID,
-  name: 'Mudai',
-  repoUrl: 'https://mudai.app/official-store',
-  websiteUrl: '',
-  communityUrl: '',
-  description:
-    'Built-in official source store by devjorak — live Asura Scans, Comix.to, WeebCentral, and complete Chapter 1-to-latest Manhwa & Manga feeds.',
-  addedAt: 0,
-  isBuiltIn: true,
-  creator: 'devjorak',
-};
+// Play Store compliant: Mudai ships with ZERO pre-installed online sources or third-party stores.
+// Users import their own local files or connect external repository / JSON catalog URLs in Sources.
+export const DEFAULT_EXTENSION_STORES: ExtensionStoreRepo[] = [];
 
-export const DEFAULT_EXTENSION_STORES: ExtensionStoreRepo[] = [BUILTIN_MUDAI_STORE];
+export const MUDAI_OFFICIAL_PACKAGES: StoreCatalogPackage[] = [];
 
-export const MUDAI_OFFICIAL_PACKAGES: StoreCatalogPackage[] = [
-  {
-    id: 'asura',
-    storeId: BUILTIN_MUDAI_STORE_ID,
-    name: 'Asura Scans',
-    type: 'asura',
-    language: 'en',
-    version: '2.1.0',
-    endpointUrl: 'https://asurascans.com',
-    description:
-      'Direct live Asura Scans API — complete full-color Korean manhwa from Chapter 1 to latest.',
-    formats: 'Manhwa · Long Strip',
-    category: 'manhwa',
-    tags: ['Asura', 'Action', 'Fantasy', 'Complete'],
-    hasScanlators: true,
-    featured: true,
-  },
-  {
-    id: 'comix',
-    storeId: BUILTIN_MUDAI_STORE_ID,
-    name: 'Comix',
-    type: 'comix',
-    language: 'en',
-    version: '2.1.0',
-    endpointUrl: 'https://comix.to',
-    description:
-      'Direct live Comix.to feed — complete Chapter 1 to latest across official & scanlator releases.',
-    formats: 'Manhwa & Manga',
-    category: 'multi',
-    tags: ['Comix.to', 'Official', 'Complete', 'HD'],
-    hasScanlators: true,
-    featured: true,
-  },
-  {
-    id: 'weebcentral',
-    storeId: BUILTIN_MUDAI_STORE_ID,
-    name: 'WeebCentral',
-    type: 'store_pkg',
-    language: 'en',
-    version: '2.1.0',
-    endpointUrl: 'https://weebcentral.com',
-    description:
-      'Complete official-quality Manga & Manhwa archive from Chapter 1 with zero missing early chapters.',
-    formats: 'Manga & Manhwa',
-    category: 'multi',
-    tags: ['Official Scans', 'Complete', 'High-Res'],
-    hasScanlators: true,
-    featured: true,
-  },
-  {
-    id: 'mudai_manhwa',
-    storeId: BUILTIN_MUDAI_STORE_ID,
-    name: 'Manhwa',
-    type: 'store_pkg',
-    language: 'en',
-    version: '2.1.0',
-    endpointUrl: 'https://mudai.app/sources/manhwa',
-    description:
-      'Built-in Mudai Manhwa hub combining live Asura Scans + Comix.to for complete Chapter 1-to-latest vertical reading.',
-    formats: 'Manhwa · Long Strip',
-    category: 'manhwa',
-    tags: ['Manhwa', 'Full Color', 'Complete'],
-    hasScanlators: true,
-    featured: true,
-  },
-  {
-    id: 'mudai_manga',
-    storeId: BUILTIN_MUDAI_STORE_ID,
-    name: 'Manga',
-    type: 'store_pkg',
-    language: 'en',
-    version: '2.1.0',
-    endpointUrl: 'https://mudai.app/sources/manga',
-    description:
-      'Built-in Mudai Manga hub combining live WeebCentral + Comix.to for complete Chapter 1-to-latest series.',
-    formats: 'Manga · Paged',
-    category: 'manga',
-    tags: ['Manga', 'High-Res', 'Complete'],
-    hasScanlators: true,
-    featured: true,
-  },
-];
+export const STORE_PACKAGES_CATALOG: StoreCatalogPackage[] = [];
 
-export const STORE_PACKAGES_CATALOG: StoreCatalogPackage[] = [
-  ...MUDAI_OFFICIAL_PACKAGES,
-  // Keiyoushi Extension Store Packages
-  {
-    id: 'mangadex',
-    storeId: 'store_keiyoushi',
-    name: 'MangaDex',
-    type: 'mangadex',
-    language: 'en',
-    version: '1.4.210',
-    endpointUrl: 'https://api.mangadex.org',
-    description: 'Official community catalog with full scanlator groups, tags, and author filtering.',
-    formats: 'Manhwa & Manga',
-    category: 'multi',
-    tags: ['Multi-Scanlator', 'Tags', 'Official'],
-    hasScanlators: true,
-  },
-  {
-    id: 'reaper',
-    storeId: 'store_keiyoushi',
-    name: 'Reaper Scans',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.4.36',
-    endpointUrl: 'https://reaperscans.com',
-    description: 'Dark fantasy, regressor, and hunter manhwa releases in full color.',
-    formats: 'Manhwa · Long Strip',
-    category: 'manhwa',
-    tags: ['Dark Fantasy', 'Regressor', 'Action'],
-    hasScanlators: true,
-  },
-  {
-    id: 'flame',
-    storeId: 'store_keiyoushi',
-    name: 'Flame Comics',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.4.29',
-    endpointUrl: 'https://flamecomics.xyz',
-    description: 'Direct live Flame Comics feed — murim, martial arts, and full-color manhwa from Chapter 1.',
-    formats: 'Manhwa · Long Strip',
-    category: 'manhwa',
-    tags: ['Action', 'Murim', 'Complete'],
-    hasScanlators: true,
-  },
-  {
-    id: 'mangakatana',
-    storeId: 'store_keiyoushi',
-    name: 'MangaKatana',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.4.48',
-    endpointUrl: 'https://mangakatana.com',
-    description: 'Direct live MangaKatana archive — complete Chapter 1 to latest across manga and manhwa.',
-    formats: 'Manga & Manhwa',
-    category: 'multi',
-    tags: ['Complete', 'Fast', 'Archive'],
-    hasScanlators: true,
-  },
-  {
-    id: 'mangapark',
-    storeId: 'store_keiyoushi',
-    name: 'MangaPark',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.4.62',
-    endpointUrl: 'https://mangapark.net',
-    description: 'Massive multi-mirror archive spanning popular Japanese manga and Korean manhwa.',
-    formats: 'Manga & Manhwa',
-    category: 'multi',
-    tags: ['Archive', 'Multi-Scanlator', 'Popular'],
-    hasScanlators: true,
-  },
-  {
-    id: 'mangasee',
-    storeId: 'store_keiyoushi',
-    name: 'MangaSee',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.4.55',
-    endpointUrl: 'https://mangasee123.com',
-    description: 'Clean high-resolution seinen and official-grade Japanese manga scans.',
-    formats: 'Manga · Paged',
-    category: 'manga',
-    tags: ['Seinen', 'High-Res', 'Japanese'],
-    hasScanlators: true,
-  },
-  {
-    id: 'bato',
-    storeId: 'store_keiyoushi',
-    name: 'Bato.to',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.4.41',
-    endpointUrl: 'https://bato.to',
-    description: 'Community hub for romance, drama, josei, and full-color manhwa translations.',
-    formats: 'Manhwa & Manga',
-    category: 'multi',
-    tags: ['Romance', 'Drama', 'Community'],
-    hasScanlators: true,
-  },
-  {
-    id: 'webtoons',
-    storeId: 'store_keiyoushi',
-    name: 'Webtoons Live',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.4.19',
-    endpointUrl: 'https://www.webtoons.com',
-    description: 'Vertical full-color long-strip webtoons tuned for seamless scrolling.',
-    formats: 'Manhwa · Long Strip',
-    category: 'manhwa',
-    tags: ['Webtoon', 'Full Color', 'Long Strip'],
-    hasScanlators: true,
-  },
-  {
-    id: 'luminous',
-    storeId: 'store_keiyoushi',
-    name: 'Luminous Scans',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.3.84',
-    endpointUrl: 'https://luminouscomics.org',
-    description: 'Supernatural, academy, and action manhwa with fast chapter drops.',
-    formats: 'Manhwa · Long Strip',
-    category: 'manhwa',
-    tags: ['Supernatural', 'Fantasy', 'Korean'],
-    hasScanlators: true,
-  },
-  {
-    id: 'zero_scans',
-    storeId: 'store_keiyoushi',
-    name: 'Zero Scans',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.3.22',
-    endpointUrl: 'https://zscans.com',
-    description: 'Adventure and fantasy manhwa & manhua curated by dedicated scan teams.',
-    formats: 'Manhwa · Long Strip',
-    category: 'manhwa',
-    tags: ['Adventure', 'Manhua', 'Fantasy'],
-    hasScanlators: true,
-  },
-
-  // Cursed Yūzōnō Extension Store Packages
-  {
-    id: 'mangakakalot',
-    storeId: 'store_cursed_yuzono',
-    name: 'Mangakakalot',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.4.70',
-    endpointUrl: 'https://mangakakalot.com',
-    description: 'Fast-updating Japanese shounen and adventure manga mirror.',
-    formats: 'Manga · Paged',
-    category: 'manga',
-    tags: ['Shounen', 'Adventure', 'Fast'],
-    hasScanlators: true,
-  },
-  {
-    id: 'komikcast',
-    storeId: 'store_cursed_yuzono',
-    name: 'KomikCast Mirror',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.4.14',
-    endpointUrl: 'https://komikcast.bz',
-    description: 'Fresh daily uploads across Korean manhwa, Japanese manga, and manhua.',
-    formats: 'Manhwa & Manga',
-    category: 'multi',
-    tags: ['Daily', 'Latest', 'Multi-Origin'],
-    hasScanlators: true,
-  },
-  {
-    id: 'toonily',
-    storeId: 'store_cursed_yuzono',
-    name: 'Toonily Mirror',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.3.42',
-    endpointUrl: 'https://toonily.com',
-    description: 'Korean drama, thriller, and emotional long-strip webtoons.',
-    formats: 'Manhwa · Long Strip',
-    category: 'manhwa',
-    tags: ['Drama', 'Thriller', 'Long Strip'],
-    hasScanlators: true,
-  },
-  {
-    id: 'dynasty',
-    storeId: 'store_cursed_yuzono',
-    name: 'Dynasty Archive',
-    type: 'store_pkg',
-    language: 'en',
-    version: '1.3.18',
-    endpointUrl: 'https://dynasty-scans.com',
-    description: 'Curated slice-of-life and romance manga scanlation library.',
-    formats: 'Manga · Paged',
-    category: 'manga',
-    tags: ['Slice of Life', 'Romance', 'Scanlations'],
-    hasScanlators: true,
-  },
-  {
-    id: 'local',
-    storeId: 'store_cursed_yuzono',
-    name: 'Local Device Packs',
-    type: 'local',
-    language: 'en',
-    version: '1.0.0',
-    endpointUrl: 'local://indexeddb',
-    description: 'Import image chapters directly from your device for offline reading.',
-    formats: 'Local Offline',
-    category: 'offline',
-    tags: ['Offline', 'Local Files'],
-    hasScanlators: false,
-  },
-];
-
-export const DEFAULT_EXTENSIONS: SourceExtension[] = MUDAI_OFFICIAL_PACKAGES.filter(
-  (pkg) => pkg.featured,
-).map((pkg, idx) => ({
-  id: pkg.id,
-  name: pkg.name,
-  type: pkg.type,
-  endpointUrl: pkg.endpointUrl,
-  language: pkg.language,
-  storeId: pkg.storeId,
-  version: pkg.version,
-  description: pkg.description,
-  enabled: true,
-  pinned: true,
-  addedAt: idx + 1,
-}));
+export const DEFAULT_EXTENSIONS: SourceExtension[] = [];
 
 /**
  * Compares two dotted version strings (e.g. "1.4.52" vs "1.4.48").
@@ -377,37 +56,10 @@ export function compareSemver(a?: string, b?: string): number {
 }
 
 function matchCatalogAdapter(
-  name: string,
-  endpointUrl: string,
+  _name: string,
+  _endpointUrl: string,
 ): StoreCatalogPackage | undefined {
-  const n = name.toLowerCase();
-  const u = endpointUrl.toLowerCase();
-  return STORE_PACKAGES_CATALOG.find((pkg) => {
-    const pn = pkg.name.toLowerCase();
-    return (
-      n === pn ||
-      n.includes(pn) ||
-      pn.includes(n) ||
-      (pkg.id === 'asura' && (n.includes('asura') || u.includes('asura'))) ||
-      (pkg.id === 'comix' && (n.includes('comix') || u.includes('comix'))) ||
-      (pkg.id === 'weebcentral' && (n.includes('weebcentral') || n.includes('weeb central') || u.includes('weebcentral'))) ||
-      (pkg.id === 'mangapill' && (n.includes('mangapill') || u.includes('mangapill'))) ||
-      (pkg.id === 'mangakatana' && (n.includes('mangakatana') || u.includes('mangakatana'))) ||
-      (pkg.id === 'mangadex' && (n.includes('mangadex') || u.includes('mangadex'))) ||
-      (pkg.id === 'reaper' && (n.includes('reaper') || u.includes('reaper'))) ||
-      (pkg.id === 'flame' && (n.includes('flame') || u.includes('flame'))) ||
-      (pkg.id === 'mangapark' && (n.includes('mangapark') || u.includes('mangapark'))) ||
-      (pkg.id === 'mangasee' && (n.includes('mangasee') || u.includes('mangasee'))) ||
-      (pkg.id === 'bato' && (n.includes('bato') || u.includes('bato'))) ||
-      (pkg.id === 'webtoons' && (n.includes('webtoon') || u.includes('webtoon'))) ||
-      (pkg.id === 'luminous' && (n.includes('luminous') || u.includes('luminous'))) ||
-      (pkg.id === 'zero_scans' && (n.includes('zero scans') || u.includes('zscans'))) ||
-      (pkg.id === 'mangakakalot' && (n.includes('mangakakalot') || n.includes('manganato'))) ||
-      (pkg.id === 'komikcast' && n.includes('komikcast')) ||
-      (pkg.id === 'toonily' && n.includes('toonily')) ||
-      (pkg.id === 'dynasty' && n.includes('dynasty'))
-    );
-  });
+  return undefined;
 }
 
 interface MudaiNativeBridge {
@@ -462,7 +114,7 @@ export function getSourceRelayUrl(): string {
       ?.VITE_API_BASE_URL || '';
   const normalizedEnv = normalizeRelayBase(envBase);
   if (normalizedEnv) return normalizedEnv;
-  // Static GitHub Pages uses the relay; standalone Android APK runs 100% natively on-device like Mihon!
+  // Static GitHub Pages uses the relay; standalone Android APK runs natively on-device.
   if (isStaticGitHubHost()) {
     return DEFAULT_GITHUB_PAGES_RELAY;
   }
@@ -616,7 +268,7 @@ async function fetchExternalText(url: string): Promise<{ok: boolean; status: num
       !getSourceRelayUrl()
     ) {
       throw new Error(
-        'GitHub Pages is static-only and MangaDex blocks direct browser CORS requests. Add a free Source Proxy Relay URL in Settings (or deploy this repo on Vercel / Android APK) to load live sources.',
+        'Static hosting cannot bypass browser CORS for this feed. Add a Source Proxy Relay URL in Settings (or use the Android app) to load external sources.',
       );
     }
     throw err;
@@ -632,7 +284,7 @@ async function fetchExternalJson<T>(url: string): Promise<T> {
 }
 
 async function tryBackendJson<T>(input: string, init?: RequestInit): Promise<T | null> {
-  // Standalone Android APK executes live sources & MangaDex directly on-device (Mihon/Tachiyomi-style)
+  // Standalone Android APK executes user-added sources directly on-device
   if (isAndroidAssetHost() && input.startsWith('/api/')) {
     try {
       const nativeResult = await handleAndroidNativeApi<T>(input, init);
@@ -698,6 +350,7 @@ function parseRepoIndexJson(
   endpointUrl?: string;
   description?: string;
   changelog?: string;
+  type?: 'store_pkg' | 'custom_json';
 }> {
   const items: Array<{
     id: string;
@@ -707,18 +360,26 @@ function parseRepoIndexJson(
     endpointUrl?: string;
     description?: string;
     changelog?: string;
+    type?: 'store_pkg' | 'custom_json';
   }> = [];
+  const rawObj = rawData && typeof rawData === 'object' ? (rawData as Record<string, unknown>) : null;
   const entries = Array.isArray(rawData)
     ? rawData
-    : rawData && typeof rawData === 'object' && Array.isArray((rawData as {packages?: unknown}).packages)
-      ? ((rawData as {packages: unknown[]}).packages)
-      : [];
+    : rawObj && Array.isArray(rawObj.packages)
+      ? rawObj.packages
+      : rawObj && Array.isArray(rawObj.sources)
+        ? rawObj.sources
+        : rawObj && Array.isArray(rawObj.extensions)
+          ? rawObj.extensions
+          : rawObj && Array.isArray(rawObj.items)
+            ? rawObj.items
+            : [];
 
   for (const entry of entries) {
     if (!entry || typeof entry !== 'object') continue;
     const obj = entry as Record<string, unknown>;
     const sources = Array.isArray(obj.sources) ? obj.sources : [];
-    const version = typeof obj.version === 'string' ? obj.version : '1.0.0';
+    const version = typeof obj.version === 'string' && obj.version.trim() ? obj.version.trim() : '1.0.0';
     const lang = typeof obj.lang === 'string' ? obj.lang : typeof obj.language === 'string' ? obj.language : 'en';
     const changelog = typeof obj.changelog === 'string' ? obj.changelog : undefined;
 
@@ -727,7 +388,7 @@ function parseRepoIndexJson(
         if (!src || typeof src !== 'object') continue;
         const s = src as Record<string, unknown>;
         const name = String(s.name || obj.name || '').trim();
-        const baseUrl = String(s.baseUrl || s.endpointUrl || '').trim();
+        const baseUrl = String(s.baseUrl || s.endpointUrl || s.url || '').trim();
         if (!name || isPlaceholderRepoEntry(name, baseUrl)) continue;
         const slug = String(s.id || name)
           .toLowerCase()
@@ -736,15 +397,17 @@ function parseRepoIndexJson(
         items.push({
           id: slug || `ext_${items.length + 1}`,
           name,
-          language: String(s.lang || lang || 'en'),
-          version,
+          language: String(s.lang || s.language || lang || 'en'),
+          version: typeof s.version === 'string' && s.version.trim() ? s.version.trim() : version,
           endpointUrl: baseUrl,
-          changelog,
+          description: typeof s.description === 'string' ? s.description : typeof obj.description === 'string' ? obj.description : undefined,
+          changelog: typeof s.changelog === 'string' ? s.changelog : changelog,
+          type: baseUrl.toLowerCase().endsWith('.json') || s.type === 'custom_json' ? 'custom_json' : 'store_pkg',
         });
       }
     } else if (typeof obj.name === 'string' && obj.name.trim()) {
       const cleanName = obj.name.replace(/^[^:]+:\s*/, '').trim();
-      const endpointUrl = typeof obj.endpointUrl === 'string' ? obj.endpointUrl : '';
+      const endpointUrl = String(obj.endpointUrl || obj.baseUrl || obj.url || '').trim();
       if (isPlaceholderRepoEntry(cleanName, endpointUrl)) continue;
       const slug = String(obj.id || obj.pkg || cleanName)
         .toLowerCase()
@@ -755,9 +418,10 @@ function parseRepoIndexJson(
         name: cleanName,
         language: lang,
         version,
-        endpointUrl: typeof obj.endpointUrl === 'string' ? obj.endpointUrl : '',
+        endpointUrl,
         description: typeof obj.description === 'string' ? obj.description : undefined,
         changelog,
+        type: endpointUrl.toLowerCase().endsWith('.json') || obj.type === 'custom_json' ? 'custom_json' : 'store_pkg',
       });
     }
   }
@@ -767,14 +431,6 @@ function parseRepoIndexJson(
 export async function syncExtensionStoreRepo(
   store: ExtensionStoreRepo,
 ): Promise<{packages: StoreCatalogPackage[]; parsedFromRemote: boolean; fetchedAt: number}> {
-  if (store.id === BUILTIN_MUDAI_STORE_ID || store.isBuiltIn) {
-    const now = Date.now();
-    return {
-      packages: MUDAI_OFFICIAL_PACKAGES.map((pkg) => ({...pkg, updatedAt: now})),
-      parsedFromRemote: true,
-      fetchedAt: now,
-    };
-  }
   let fetchedAt = Date.now();
   let parsedFromRemote = false;
   let remoteList: Array<{
@@ -785,6 +441,7 @@ export async function syncExtensionStoreRepo(
     endpointUrl?: string;
     description?: string;
     changelog?: string;
+    type?: 'store_pkg' | 'custom_json';
   }> = [];
 
   const backendJson = await tryBackendJson<{
@@ -797,12 +454,12 @@ export async function syncExtensionStoreRepo(
     body: JSON.stringify({url: store.repoUrl}),
   }).catch(() => null);
 
-  if (backendJson) {
+  if (backendJson && Array.isArray(backendJson.packages) && backendJson.packages.length > 0) {
     fetchedAt = backendJson.fetchedAt || Date.now();
     parsedFromRemote = Boolean(backendJson.parsedFromRemote);
-    remoteList = Array.isArray(backendJson.packages) ? backendJson.packages : [];
+    remoteList = backendJson.packages;
   } else {
-    // Direct / Android-native repo manifest sync for GitHub Pages PWA & Standalone APK
+    // Direct / Android-native repo manifest sync strictly from the user's provided repository URL
     const candidateUrls = [store.repoUrl];
     if (store.repoUrl.endsWith('.json') === false && store.repoUrl.includes('/repo')) {
       candidateUrls.push(store.repoUrl.replace(/\/index\.min\.json$/i, '/index.json'));
@@ -821,18 +478,14 @@ export async function syncExtensionStoreRepo(
           }
         }
       } catch {
-        // Try next or fallback to compatible catalog adapters
+        // Try next candidate URL
       }
     }
   }
 
-  const lowerUrl = store.repoUrl.toLowerCase();
-  const isKeiyoushiLike = lowerUrl.includes('keiyoushi');
-  const isYuzonoLike = lowerUrl.includes('yuzono');
-
   const merged = new Map<string, StoreCatalogPackage>();
 
-  // 1. Ingest every real live package returned from the remote repository manifest
+  // Ingest strictly the sources returned by the user's external repository manifest (no built-in fallback list)
   for (const item of remoteList) {
     if (isPlaceholderRepoEntry(item.name, item.endpointUrl || '')) continue;
     const adapterMatch = matchCatalogAdapter(item.name, item.endpointUrl || '');
@@ -843,35 +496,21 @@ export async function syncExtensionStoreRepo(
     merged.set(id, {
       id,
       storeId: store.id,
-      name: adapterMatch ? adapterMatch.name : item.name,
-      type: adapterMatch ? adapterMatch.type : 'store_pkg',
-      language: item.language || adapterMatch?.language || 'en',
-      version: item.version || adapterMatch?.version || '1.0.0',
-      endpointUrl: item.endpointUrl || adapterMatch?.endpointUrl || store.repoUrl,
+      name: item.name,
+      type: item.type || 'store_pkg',
+      language: item.language || 'en',
+      version: item.version || '1.0.0',
+      endpointUrl: item.endpointUrl || store.repoUrl,
       description:
         item.description ||
-        adapterMatch?.description ||
-        `Live community catalog extension synced from ${store.name}.`,
-      formats: adapterMatch?.formats || 'Manhwa & Manga',
-      category: adapterMatch?.category || 'multi',
-      tags: adapterMatch?.tags || ['Community', 'Repo Synced'],
-      hasScanlators: adapterMatch?.hasScanlators ?? true,
+        `External catalog source synced from ${store.name}.`,
+      formats: 'Comics & Manga',
+      category: 'multi',
+      tags: ['External Repo'],
+      hasScanlators: true,
       changelog: item.changelog,
       updatedAt: fetchedAt,
     });
-  }
-
-  // 2. If the repo is a known protobuf-only mirror that couldn't be JSON-decoded directly,
-  // expose its compatible catalog adapters bound to this store so the repo works smoothly.
-  if (merged.size === 0) {
-    const fallbackBase = isKeiyoushiLike
-      ? STORE_PACKAGES_CATALOG.filter((p) => p.storeId === 'store_keiyoushi')
-      : isYuzonoLike
-        ? STORE_PACKAGES_CATALOG.filter((p) => p.storeId === 'store_cursed_yuzono' && p.category !== 'offline')
-        : STORE_PACKAGES_CATALOG.filter((p) => p.category !== 'offline');
-    for (const pkg of fallbackBase) {
-      merged.set(pkg.id, {...pkg, storeId: store.id, updatedAt: fetchedAt});
-    }
   }
 
   return {
@@ -980,7 +619,7 @@ function matchesFilters(series: Series, filters: SearchFilters): boolean {
   return true;
 }
 
-// Shared Live Catalog Mapper (MangaDex, Asura Scans, Comix)
+// Shared External Catalog Mapper
 interface LiveTagItem {
   id: string;
   attributes: {name: Record<string, string>};
@@ -1144,7 +783,7 @@ const CLIENT_PRESET_CONFIGS: Record<
   mudai_fresh: {orderKey: 'order[latestUploadedChapter]'},
   mudai_completed: {orderKey: 'order[rating]', statuses: ['completed']},
 
-  // Keiyoushi & Cursed Yūzōnō Compatible Presets
+  // Optional External Source Presets
   asura: {langs: ['ko'], orderKey: 'order[latestUploadedChapter]'},
   comix: {orderKey: 'order[rating]'},
   reaper: {langs: ['ko'], orderKey: 'order[followedCount]', tagNames: ['fantasy']},
@@ -1884,11 +1523,17 @@ const customManifestCache = new Map<string, {fetchedAt: number; series: CustomMa
 export async function fetchCustomExtensionManifest(url: string): Promise<{
   name?: string;
   language?: string;
+  version?: string;
+  description?: string;
+  changelog?: string;
   series: CustomManifestSeries[];
 }> {
   const backend = await tryBackendJson<{
     name?: string;
     language?: string;
+    version?: string;
+    description?: string;
+    changelog?: string;
     series: CustomManifestSeries[];
   }>('/api/extensions/fetch', {
     method: 'POST',
@@ -1900,6 +1545,9 @@ export async function fetchCustomExtensionManifest(url: string): Promise<{
   const parsed = await fetchExternalJson<{
     name?: string;
     language?: string;
+    version?: string;
+    description?: string;
+    changelog?: string;
     series?: CustomManifestSeries[];
   }>(url);
   if (!Array.isArray(parsed.series)) {
@@ -1908,6 +1556,9 @@ export async function fetchCustomExtensionManifest(url: string): Promise<{
   return {
     name: parsed.name,
     language: parsed.language,
+    version: typeof parsed.version === 'string' && parsed.version.trim() ? parsed.version.trim() : undefined,
+    description: typeof parsed.description === 'string' ? parsed.description : undefined,
+    changelog: typeof parsed.changelog === 'string' ? parsed.changelog : undefined,
     series: parsed.series,
   };
 }

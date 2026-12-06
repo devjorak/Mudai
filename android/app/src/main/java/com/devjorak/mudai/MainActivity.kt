@@ -137,7 +137,6 @@ class MainActivity : AppCompatActivity() {
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             overScrollMode = WebView.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
@@ -203,7 +202,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Mihon / Tachiyomi-style hardware volume-key page turning while inside the Reader.
+     * Hardware volume-key page turning while inside the Reader.
      * Outside the Reader, volume keys control normal Android media volume.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -528,8 +527,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Async on-device HTTP fetch endpoint for Mudai's standalone source engine
-     * (Asura Scans, Flame Comics, WeebCentral, MangaKatana, MangaPill, Mihon/Keiyoushi repos).
+     * Async on-device HTTP fetch endpoint for user-added external source repositories and feeds.
      */
     private fun proxyNativeTextFetch(rawUrl: String, rawRef: String, rawAccept: String): WebResourceResponse {
         if (rawUrl.isBlank() || rawUrl.length > 1400) {
@@ -840,7 +838,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Mihon-style layered Android Back navigation:
+     * Layered Android Back navigation:
      * 1. Dismiss tap guide / sheets / drawers / modals
      * 2. Exit Reader back to series
      * 3. Double-tap back to exit app cleanly without accidental closes

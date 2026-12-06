@@ -1,11 +1,9 @@
 /**
- * Standalone On-Device Android Source Engine (Mihon/Tachiyomi-style).
+ * Standalone On-Device Android Source Engine.
  *
- * When Mudai runs as a standalone Android APK (https://appassets.androidplatform.net),
- * all live sources (Asura Scans, WeebCentral, Flame Comics, MangaKatana, MangaPill,
- * Mudai Manhwa/Manga hubs, MangaDex, and external Mihon/Keiyoushi extension repos)
- * execute directly on the Android device via MainActivity.kt's async background-thread
- * `/api/native/fetch` interceptor — using the phone's own IP with zero external server required.
+ * When Mudai runs as a standalone Android app (https://appassets.androidplatform.net),
+ * user-added external repositories and sources execute directly on-device via
+ * MainActivity.kt's async background-thread `/api/native/fetch` interceptor.
  */
 
 export interface NativeLiveSeriesItem {
@@ -829,7 +827,7 @@ export async function handleAndroidNativeApi<T>(
     return (await res.json()) as T;
   }
 
-  // Extension repo sync & validation directly on-device (Mihon/Keiyoushi JSON repos)
+  // External source repository sync & validation directly on-device
   if (input === '/api/extensions/sync-repo' || input === '/api/extensions/validate-store') {
     const bodyObj = init?.body ? (JSON.parse(String(init.body)) as {repoUrl?: string}) : {};
     const repoUrl = (bodyObj.repoUrl || '').trim();

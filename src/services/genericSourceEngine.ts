@@ -25,8 +25,6 @@ const PLACEHOLDER_PACKAGE_PATTERNS = [
   /^warning$/i,
   /outdated\s+app/i,
   /please\s+update/i,
-  /\bmihon\b/i,
-  /\btachiyomi\b/i,
 ];
 
 const PLACEHOLDER_HOSTS = new Set([
@@ -34,10 +32,6 @@ const PLACEHOLDER_HOSTS = new Set([
   'example.org',
   'localhost',
   '127.0.0.1',
-  'mihon.app',
-  'tachiyomi.org',
-  'keiyoushi.github.io',
-  'yuzono.github.io',
 ]);
 
 export function isPlaceholderRepoEntry(name: string, endpointUrl: string): boolean {

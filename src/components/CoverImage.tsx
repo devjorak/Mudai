@@ -174,13 +174,13 @@ export const CoverImage: React.FC<CoverImageProps> = ({
   }
 
   return (
-    <div className={`relative overflow-hidden bg-[#0B0D12] ${className}`}>
+    <div className={`relative overflow-hidden bg-[#0B0D12] [contain:layout_paint] ${className}`}>
       {!loaded && (
         <div
           className="absolute inset-0 flex items-center justify-center bg-[#12151E]"
           aria-hidden="true"
         >
-          <BookOpen className="h-7 w-7 text-[#64748B]/70 animate-pulse" strokeWidth={1.5} />
+          <BookOpen className="h-7 w-7 text-[#64748B]/60" strokeWidth={1.5} />
         </div>
       )}
       <img
@@ -196,7 +196,7 @@ export const CoverImage: React.FC<CoverImageProps> = ({
           setLoaded(false);
           setAttemptIdx((prev) => prev + 1);
         }}
-        className={`h-full w-full object-cover transition-opacity duration-200 ${
+        className={`h-full w-full object-cover transition-opacity duration-150 ${
           loaded ? 'opacity-100' : 'opacity-0'
         }`}
       />

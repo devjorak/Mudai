@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {CoverImage} from '../components/CoverImage';
 import {useApp} from '../context/AppContext';
+import {isMobileOrTouchDevice, useSimpleMode} from '../services/appearancePrefs';
 import {triggerFeedback} from '../services/feedbackService';
 import {
   ALL_GENRES,
@@ -46,6 +47,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   initialSourceId,
 }) => {
   const {extensions, library, settings, updateSettings, addOrUpdateLibrary} = useApp();
+  const [simpleMode] = useSimpleMode();
+  const isMobileFast = useMemo(() => simpleMode || isMobileOrTouchDevice(), [simpleMode]);
 
   const enabledExtensions = useMemo(() => {
     const enabled = extensions.filter((e) => e.enabled);
@@ -819,28 +822,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 extensions.find((e) => e.id === item.sourceId)?.name || item.sourceId;
               const displayTitle = getDisplayTitle(item, settings.preferEnglishTitles);
 
-              return (
-                <motion.div
-                  key={`${item.sourceId}_${item.id}`}
-                  initial={{opacity: 0, y: 12, scale: 0.96}}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                    scale: 1,
-                    transition: {
-                      type: 'spring',
-                      stiffness: 400,
-                      damping: 28,
-                      delay: Math.min((idx % 20) * 0.015, 0.2),
-                    },
-                  }}
-                  whileHover={{y: -5}}
-                  whileTap={{scale: 0.965}}
-                  transition={{type: 'spring', stiffness: 440, damping: 28}}
-                  className="liquid-hover-group group flex flex-col"
-                >
+              const cardBody = (
+                <>
                   <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/24 transition-colors">
-                    <span aria-hidden="true" className="liquid-cover-sheen" />
+                    {!isMobileFast && <span aria-hidden="true" className="liquid-cover-sheen" />}
                     <button
                       type="button"
                       onClick={() => onSelectSeries(item)}
@@ -853,15 +838,14 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       />
                     </button>
 
-                    <motion.button
+                    <button
                       type="button"
-                      whileTap={{scale: 0.9}}
                       aria-label={inLib ? 'Saved in library' : 'Add to library'}
                       onClick={() => void addOrUpdateLibrary(item, {shelf: 'plan_to_read'})}
-                      className={`absolute top-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-xl backdrop-blur-xl border transition-colors ${
+                      className={`absolute top-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-xl border active:scale-90 transition-transform ${
                         inLib
-                          ? 'border-white/40 bg-white/25 text-white'
-                          : 'border-white/15 bg-black/55 text-[#E4E4E7] hover:bg-white/20 hover:text-white'
+                          ? 'border-white/40 bg-black/80 text-white'
+                          : 'border-white/15 bg-black/75 text-[#E4E4E7] hover:bg-white/20 hover:text-white'
                       }`}
                     >
                       {inLib ? (
@@ -869,7 +853,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       ) : (
                         <BookmarkPlus className="h-4 w-4" />
                       )}
-                    </motion.button>
+                    </button>
                   </div>
 
                   <button
@@ -888,6 +872,41 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       {item.genres.length ? ` · ${item.genres.slice(0, 2).join(', ')}` : ''}
                     </p>
                   </button>
+                </>
+              );
+
+              if (isMobileFast) {
+                return (
+                  <div
+                    key={`${item.sourceId}_${item.id}`}
+                    className="mudai-card-virtual liquid-hover-group group flex flex-col active:scale-[0.98] transition-transform duration-100"
+                  >
+                    {cardBody}
+                  </div>
+                );
+              }
+
+              return (
+                <motion.div
+                  key={`${item.sourceId}_${item.id}`}
+                  initial={{opacity: 0, y: 12, scale: 0.96}}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                    transition: {
+                      type: 'spring',
+                      stiffness: 400,
+                      damping: 28,
+                      delay: Math.min((idx % 20) * 0.015, 0.2),
+                    },
+                  }}
+                  whileHover={{y: -5}}
+                  whileTap={{scale: 0.965}}
+                  transition={{type: 'spring', stiffness: 440, damping: 28}}
+                  className="mudai-card-virtual liquid-hover-group group flex flex-col"
+                >
+                  {cardBody}
                 </motion.div>
               );
             })}

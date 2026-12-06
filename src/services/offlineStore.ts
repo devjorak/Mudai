@@ -258,7 +258,7 @@ function readXmlTag(xml: string, tag: string): string {
 }
 
 /**
- * In-memory CBZ / ZIP archive reader (Mihon zero-temp-file style).
+ * In-memory CBZ / ZIP archive reader (zero-temp-file).
  * Auto-parses ComicInfo.xml when present and sorts pages with natural numeric order.
  */
 export async function importComicArchiveFile(file: File): Promise<LocalPackRecord> {

@@ -1,6 +1,6 @@
-/* Mudai Service Worker — Version 1.3.5 (PWA, Vercel & GitHub Pages Ready) */
-const CORE_CACHE = 'mudai-core-v1.3.5';
-const RUNTIME_CACHE = 'mudai-runtime-v1.3.5';
+/* Mudai Service Worker — Version 1.4.0 (PWA, Vercel & GitHub Pages Ready) */
+const CORE_CACHE = 'mudai-core-v1.4.0';
+const RUNTIME_CACHE = 'mudai-runtime-v1.4.0';
 
 function isDevPreviewHost() {
   const host = (self.location && self.location.hostname) || '';
@@ -21,7 +21,6 @@ const CORE_ASSETS = [
   './icon-512.png',
   './icon-maskable-512.png',
   './apple-touch-icon.png',
-  './icon.svg',
 ];
 
 // Hosts that must ALWAYS stay live/online (never cached by the Service Worker)

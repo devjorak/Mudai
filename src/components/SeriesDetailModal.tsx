@@ -378,7 +378,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     }
   };
 
-  // Toggle read/unread for a chapter AND auto-sync duplicate scanlator chapters of the same number (Mihon v0.18+)
+  // Toggle read/unread for a chapter AND auto-sync duplicate scanlator chapters of the same number
   const handleToggleChapterRead = (ch: Chapter) => {
     const currentlyRead = readSet.has(ch.id);
     const sameNumberIds = chapters
@@ -402,7 +402,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     notify(`Marked through Ch. ${ch.number} as read.`, 'success');
   };
 
-  // 1-Tap Source Migration search across other enabled extensions + built-in complete sources
+  // 1-Tap Source Migration search strictly across user-installed enabled sources
   const handleOpenSourceMigration = async (forceOpen = false) => {
     if (!forceOpen && migrateOpen) {
       setMigrateOpen(false);
@@ -410,38 +410,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     }
     setMigrateOpen(true);
 
-    const priorityIds = [
-      'asura',
-      'flame',
-      'weebcentral',
-      'mangakatana',
-      'comix',
-      'mudai_manhwa',
-      'mudai_manga',
-    ];
     const altMap = new Map<string, {id: string; name: string}>();
-    for (const id of priorityIds) {
-      if (id === series.sourceId) continue;
-      const ext = extensions.find((e) => e.id === id);
-      if (ext) {
-        altMap.set(id, {id: ext.id, name: ext.name});
-      } else if (
-        id === 'asura' ||
-        id === 'flame' ||
-        id === 'weebcentral' ||
-        id === 'mangakatana' ||
-        id === 'comix'
-      ) {
-        const labelMap: Record<string, string> = {
-          asura: 'Asura Scans',
-          flame: 'Flame Comics',
-          weebcentral: 'WeebCentral',
-          mangakatana: 'MangaKatana',
-          comix: 'Comix',
-        };
-        altMap.set(id, {id, name: labelMap[id]});
-      }
-    }
     for (const ext of extensions) {
       if (ext.enabled && ext.type !== 'local' && ext.id !== series.sourceId && !altMap.has(ext.id)) {
         altMap.set(ext.id, {id: ext.id, name: ext.name});
@@ -761,7 +730,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                 </div>
               )}
 
-              {/* Collapsible Personal Series Notes (Mihon v0.19+) */}
+              {/* Collapsible Personal Series Notes */}
               <AnimatePresence initial={false}>
                 {notesOpen && (
                   <motion.div
@@ -791,7 +760,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                 )}
               </AnimatePresence>
 
-              {/* 1-Tap Source Migration Finder (Mihon signature feature!) */}
+              {/* 1-Tap Source Migration Finder */}
               <AnimatePresence initial={false}>
                 {migrateOpen && (
                   <motion.div
@@ -880,7 +849,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                 parseFloat(earliestChapter.number) > 1.5 && (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5">
                     <p className="text-xs text-[#D4D4D8]">
-                      Starts at <span className="font-mono font-semibold text-white">Ch. {earliestChapter.number}</span> on {sourceName}. Earlier chapters may be complete on Comix, Asura Scans, or WeebCentral.
+                      Starts at <span className="font-mono font-semibold text-white">Ch. {earliestChapter.number}</span> on {sourceName}. Check another installed source to see if earlier chapters are available.
                     </p>
                     <button
                       type="button"
@@ -895,7 +864,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Saved Page Moment Pins (Beyond Mihon!) */}
+          {/* Saved Page Moment Pins */}
           {pageMoments.length > 0 && (
             <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 space-y-2">
               <p className="text-xs font-semibold text-[#E4E4E7] flex items-center gap-1.5">

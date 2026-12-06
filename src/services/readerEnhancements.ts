@@ -77,7 +77,7 @@ interface ChapterPagesCacheEntry {
   dataSaver: boolean;
 }
 
-const CHAPTER_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (Mihon-grade cache)
+const CHAPTER_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours cache
 const MAX_CACHED_CHAPTERS = 80;
 
 function readJson<T>(key: string, fallback: T): T {
@@ -128,7 +128,7 @@ export function saveReaderProPrefs(patch: Partial<ReaderProPrefs>): ReaderProPre
 
 /**
  * Computes CSS filter string for manga/manhwa page <img> elements ONLY
- * (never applied to HUD, controls, or transition screens — matching Mihon's fix!).
+ * (never applied to HUD, controls, or transition screens).
  */
 export function buildPageFilterCss(prefs: ReaderProPrefs): string | undefined {
   const parts: string[] = [];
@@ -256,7 +256,7 @@ export function toggleBookmarkedChapter(seriesId: string, chapterId: string): st
 }
 
 // ---------------------------------------------------------------------------
-// 5. Moment Pins (Per-Page Panel Bookmarks — Beyond Mihon!)
+// 5. Moment Pins (Per-Page Panel Bookmarks)
 // ---------------------------------------------------------------------------
 export function getAllPageMoments(): Record<string, PageMomentPin[]> {
   return readJson<Record<string, PageMomentPin[]>>(KEYS.pageMoments, {});
@@ -315,7 +315,7 @@ export function removePageMoment(seriesId: string, pinId: string): PageMomentPin
 }
 
 // ---------------------------------------------------------------------------
-// 6. 24-Hour Chapter Page URL Cache (Mihon-grade instant reopen + prefetch)
+// 6. 24-Hour Chapter Page URL Cache (instant reopen + prefetch)
 // ---------------------------------------------------------------------------
 export function getCachedChapterPages(
   chapterId: string,
@@ -375,7 +375,7 @@ export function clearChapterPagesCache(): void {
 }
 
 // ---------------------------------------------------------------------------
-// 7. Smart Release Cadence Prediction (Mihon v0.21 median interval capped at 28d)
+// 7. Smart Release Cadence Prediction (median interval capped at 28d)
 // ---------------------------------------------------------------------------
 export function predictNextRelease(
   seriesId: string,
@@ -417,7 +417,7 @@ export function predictNextRelease(
       ? (intervalsDays[mid - 1] + intervalsDays[mid]) / 2
       : intervalsDays[mid];
 
-  // Mihon v0.21 caps interval at 28 days so long hiatuses don't skew prediction
+  // Cap interval at 28 days so long hiatuses don't skew prediction
   const clampedMedian = Math.max(1, Math.min(28, Math.round(median)));
   const last = recent[recent.length - 1];
   const predictedNextAt = last.ts + clampedMedian * 86400_000;
@@ -456,7 +456,7 @@ export function formatReleasePredictionLabel(pred: ReleaseCadencePrediction): st
 }
 
 // ---------------------------------------------------------------------------
-// 8. Power Library Search Parser (Mihon-style operators)
+// 8. Power Library Search Parser (filter operators)
 //    Supports: author:X, genre:X / tag:X, src:X, shelf:X,
 //    unread>N, unread<N, unread=N, fav:yes, -exclude, OR / ||
 // ---------------------------------------------------------------------------
@@ -549,7 +549,7 @@ export function matchesLibraryPowerQuery(
 }
 
 // ---------------------------------------------------------------------------
-// 9. Full JSON Backup Export, Mihon-Style Safe Merge Restore & CSV Export
+// 9. Full JSON Backup Export, Safe Merge Restore & CSV Export
 // ---------------------------------------------------------------------------
 export interface MudaiBackupPayload {
   schema: 'mudai-backup-v1';
@@ -588,7 +588,7 @@ export function buildMudaiBackupPayload(params: {
 }
 
 /**
- * Mihon v0.21-style Safe Merge Restore:
+ * Safe Merge Restore:
  * Never blindly wipes existing library progress — unions read chapters, keeps
  * the latest progress/rating/favorite, and restores notes, bookmarks, and moments.
  */

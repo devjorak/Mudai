@@ -23,6 +23,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {LiquidSwitch} from '../components/LiquidControls';
 import {useApp} from '../context/AppContext';
 import {triggerFeedback} from '../services/feedbackService';
 import {CUSTOM_EXTENSION_SCHEMA_EXAMPLE} from '../services/sourceRegistry';
@@ -48,6 +49,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
     extensionUpdates,
     syncingStores,
     settings,
+    updateSettings,
     toggleBlockScanlator,
     togglePreferScanlator,
     clearScanlatorFilters,
@@ -363,14 +365,40 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
           whileTap={{scale: 0.94}}
           disabled={syncingStores}
           onClick={handleRefreshStores}
-          aria-label="Sync repositories and check extension updates"
-          title="Check extension updates"
+          aria-label="Sync repositories and check source updates"
+          title="Check source updates"
           className="liquid-glass-subtle flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-2 rounded-xl px-3 text-xs font-medium text-[#F5F7FA] hover:border-white/20 disabled:opacity-60 transition-colors"
         >
           <RefreshCw className={`h-4 w-4 ${syncingStores ? 'animate-spin text-white' : ''}`} />
           <span className="hidden sm:inline">{syncingStores ? 'Syncing...' : 'Check Updates'}</span>
         </motion.button>
       </div>
+
+      {/* Auto-Update Sources Control Bar */}
+      {(subTab === 'stores' || subTab === 'installed') && (
+        <div className="liquid-glass-subtle flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#F4F4F5]">Auto-Update Sources</p>
+            <p className="text-[11px] text-[#94A3B8] leading-snug">
+              {settings.autoUpdateExtensions !== false
+                ? 'Automatically applies newer source versions from your added repositories & JSON feeds.'
+                : 'Manual review mode — tap Check Updates to approve source updates yourself.'}
+            </p>
+          </div>
+          <LiquidSwitch
+            checked={settings.autoUpdateExtensions !== false}
+            onChange={(next) => {
+              void updateSettings({autoUpdateExtensions: next});
+              notify(
+                next
+                  ? 'Auto-update enabled — sources will stay up to date automatically.'
+                  : 'Auto-update paused — updates will appear here for manual approval.',
+              );
+            }}
+            ariaLabel="Auto-Update Sources"
+          />
+        </div>
+      )}
 
       {/* Live Extension Push Updates Banner */}
       <AnimatePresence initial={false}>

@@ -17,7 +17,8 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
+    <link rel="shortcut icon" type="image/png" href="./icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -26,11 +27,29 @@
     />
     <style>
       html, body {
-        background-color: #050507;
+        background-color: #000000;
         color: #F5F7FA;
         margin: 0;
       }
     </style>
+    <script>
+      (function () {
+        try {
+          var root = document.documentElement;
+          var host = (window.location && window.location.hostname) || '';
+          if (
+            host === 'appassets.androidplatform.net' ||
+            typeof window.MudaiNative !== 'undefined' ||
+            /android/i.test(navigator.userAgent || '')
+          ) {
+            root.classList.add('mudai-android');
+          }
+          if (localStorage.getItem('mudai_simple_mode_v1') === '1') {
+            root.classList.add('mudai-simple-mode');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <script>
       if ('serviceWorker' in navigator) {
         (function () {
@@ -105,8 +124,8 @@
         })();
       }
     </script>
-    <script type="module" crossorigin src="./assets/index-BhgRoqR-.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DeqmcL3f.css">
+    <script type="module" crossorigin src="./assets/index-B6ba8mz7.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-ChD9iYCQ.css">
   </head>
   <body class="bg-black text-[#F5F7FA] antialiased selection:bg-white/25 selection:text-white">
     <div id="root"></div>

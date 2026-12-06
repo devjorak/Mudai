@@ -226,7 +226,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease, onOpenSo
         </div>
       </section>
 
-      {/* Upcoming Predicted Releases Schedule (Mihon v0.21 smart cadence) */}
+      {/* Upcoming Predicted Releases Schedule (smart cadence) */}
       {upcomingSchedule.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center justify-between border-b border-white/8 pb-2.5">

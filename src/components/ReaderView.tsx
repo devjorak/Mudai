@@ -213,7 +213,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     });
   }, []);
 
-  // Pro Mihon+ preferences (page-only color filters, dual-page, custom gap/padding, ambient glow, ETA)
+  // Pro reader preferences (page-only color filters, dual-page, custom gap/padding, ambient glow, ETA)
   const [proPrefs, setProPrefs] = useState<ReaderProPrefs>(loadReaderProPrefs);
   const updateProPrefs = useCallback((patch: Partial<ReaderProPrefs>) => {
     setProPrefs((prev) => {
@@ -540,7 +540,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     settings.dataSaver,
   ]);
 
-  // Cross-Source Chapter Failover (Beyond Mihon!): try finding the same chapter on another enabled source
+  // Cross-Source Chapter Failover: try finding the same chapter on another enabled source
   const handleTryAnotherSource = useCallback(async () => {
     if (!currentChapter || failoverLoading) return;
     const altSources = extensions.filter(
@@ -1007,7 +1007,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setPan({x: 0, y: 0});
   }, []);
 
-  // Keyboard navigation + smooth held ArrowUp / ArrowDown continuous scroll in Long Strip (Mihon fix!)
+  // Keyboard navigation + smooth held ArrowUp / ArrowDown continuous scroll in Long Strip
   useEffect(() => {
     let heldDir = 0; // -1 up, 1 down
     let arrowRaf = 0;
@@ -1126,7 +1126,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     goPrevPage,
   ]);
 
-  // Double tap & tap zones (with Mihon scroll-stop tap guard + swipe suppression)
+  // Double tap & tap zones (with scroll-stop tap guard + swipe suppression)
   const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (didSwipeRef.current) {
       didSwipeRef.current = false;

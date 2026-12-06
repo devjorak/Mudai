@@ -211,6 +211,7 @@ export interface ReaderSettings {
   dataSaver: boolean;
   notificationsEnabled: boolean;
   preferEnglishTitles: boolean;
+  autoUpdateExtensions?: boolean;
   blockedScanlators: string[];
   preferredScanlators: string[];
 }

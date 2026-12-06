@@ -18,6 +18,7 @@ import {
 import {AboutMudaiModal} from './components/AboutMudaiModal';
 import {AuthAndUsernameModal} from './components/AuthAndUsernameModal';
 import {ErrorBoundary} from './components/ErrorBoundary';
+import {PerformanceSetupModal} from './components/PerformanceSetupModal';
 import {AppUpdateBanner, OfflineIndicator, PWAInstallButton} from './components/PWAInstallButton';
 import {ReaderChatDrawer} from './components/ReaderChatDrawer';
 import {ReaderView} from './components/ReaderView';
@@ -25,7 +26,12 @@ import {SeriesDetailModal} from './components/SeriesDetailModal';
 import {ShopModal} from './components/ShopModal';
 import {SplashScreen} from './components/SplashScreen';
 import {AppProvider, useApp} from './context/AppContext';
-import {isAndroidStandaloneWebView, useSimpleMode} from './services/appearancePrefs';
+import {
+  hasCompletedVisualModePrompt,
+  isAndroidStandaloneWebView,
+  isMobileOrTouchDevice,
+  useSimpleMode,
+} from './services/appearancePrefs';
 import {triggerFeedback} from './services/feedbackService';
 import {createMacReaderMotion, recordMacLaunchOrigin} from './services/macMotion';
 import type {LocalPackRecord} from './services/offlineStore';
@@ -163,6 +169,10 @@ const ReaderShell: React.FC = () => {
   const [incognitoActive, setIncognitoActive] = useState<boolean>(getIncognitoMode);
   const [simpleMode] = useSimpleMode();
   const isAndroidNative = useMemo(() => isAndroidStandaloneWebView(), []);
+  const isMobileDevice = useMemo(() => isMobileOrTouchDevice(), []);
+  const [visualModePromptOpen, setVisualModePromptOpen] = useState<boolean>(
+    () => !hasCompletedVisualModePrompt(),
+  );
 
   useEffect(() => subscribeIncognitoMode(setIncognitoActive), []);
 
@@ -239,15 +249,16 @@ const ReaderShell: React.FC = () => {
   }, [readerSession, aboutOpen, shopOpen, chatOpen, authModalOpen, forceUsernameModal, selectedSeries]);
 
   // Show Sign Up / Sign In modal right when opening Mudai if not signed in yet
+  // (wait until first-time Smooth/Glass visual setup prompt is completed)
   useEffect(() => {
-    if (showSplash || !authReady || startupAuthHandled) return;
+    if (showSplash || visualModePromptOpen || !authReady || startupAuthHandled) return;
     setStartupAuthHandled(true);
     if (!user) {
       setIsStartupWelcome(true);
       setForceUsernameModal(false);
       setAuthModalOpen(true);
     }
-  }, [showSplash, authReady, user, startupAuthHandled]);
+  }, [showSplash, visualModePromptOpen, authReady, user, startupAuthHandled]);
 
   // Direct newly signed-in users (Google, Apple, Email, Guest) straight to Display Name + @username setup
   useEffect(() => {
@@ -257,8 +268,10 @@ const ReaderShell: React.FC = () => {
     }
   }, [needsUsernameClaim, user, dismissedUsernamePromptUid]);
 
-  // Auto-hide scrollbars globally: only reveal the frosted scrollbar thumb while actively scrolling
+  // Auto-hide scrollbars globally on desktop only (mobile already uses native overlay scrollbars;
+  // mutating classList on <html> during touch scrolling triggers costly style recalcs on phones)
   useEffect(() => {
+    if (isMobileDevice || isAndroidNative || simpleMode) return;
     const scrollTimers = new WeakMap<HTMLElement, number>();
     const onAnyScroll = (e: Event) => {
       const rawTarget = e.target;
@@ -283,7 +296,7 @@ const ReaderShell: React.FC = () => {
       document.removeEventListener('scroll', onAnyScroll, {capture: true});
       window.removeEventListener('scroll', onAnyScroll);
     };
-  }, []);
+  }, [isMobileDevice, isAndroidNative, simpleMode]);
 
   const handleSelectTab = (tab: AppTab) => {
     triggerFeedback('nav');
@@ -312,10 +325,12 @@ const ReaderShell: React.FC = () => {
     const onDocumentPointerDown = (e: PointerEvent) => {
       if (!e.isTrusted) return;
       const target = e.target as HTMLElement | null;
-      recordMacLaunchOrigin(e.clientX, e.clientY, target);
+      if (!isMobileDevice && !simpleMode) {
+        recordMacLaunchOrigin(e.clientX, e.clientY, target);
+      }
 
-      // On touch/pen pointers, resting or lightly tapping a card triggers its 3s hover glow until clicked
-      if (e.pointerType !== 'mouse') {
+      // Skip touch-hover attribute churn on phones/Android so scrolling never triggers style recalcs
+      if (!isMobileDevice && !isAndroidNative && !simpleMode && e.pointerType !== 'mouse') {
         const hoverGroup = target?.closest('.liquid-hover-group') as HTMLElement | null;
         if (hoverGroup !== activeTouchHover) {
           clearTouchHover();
@@ -333,7 +348,9 @@ const ReaderShell: React.FC = () => {
     const onDocumentClick = (e: MouseEvent) => {
       if (!e.isTrusted) return;
       const target = e.target as HTMLElement | null;
-      recordMacLaunchOrigin(e.clientX, e.clientY, target);
+      if (!isMobileDevice && !simpleMode) {
+        recordMacLaunchOrigin(e.clientX, e.clientY, target);
+      }
       clearTouchHover();
 
       const interactive = target?.closest(
@@ -343,8 +360,8 @@ const ReaderShell: React.FC = () => {
       if ((interactive as HTMLButtonElement).disabled) return;
       if (interactive.getAttribute('aria-disabled') === 'true') return;
 
-      // Skip click glow & bloom only when Simple Mode is enabled
-      if (!simpleMode) {
+      // Skip forced synchronous offsetWidth reflow & DOM bloom on mobile/Android/Simple Mode
+      if (!simpleMode && !isMobileDevice && !isAndroidNative) {
         const prevTimer = glowTimers.get(interactive);
         if (prevTimer) window.clearTimeout(prevTimer);
         interactive.removeAttribute('data-liquid-click-glow');
@@ -356,7 +373,7 @@ const ReaderShell: React.FC = () => {
         }, 460);
         glowTimers.set(interactive, timerId);
 
-        if (!isAndroidNative && !reducedMotion.matches && (e.clientX !== 0 || e.clientY !== 0)) {
+        if (!reducedMotion.matches && (e.clientX !== 0 || e.clientY !== 0)) {
           const bloom = document.createElement('span');
           bloom.className = 'liquid-click-bloom';
           bloom.setAttribute('aria-hidden', 'true');
@@ -384,7 +401,7 @@ const ReaderShell: React.FC = () => {
       document.removeEventListener('pointerdown', onDocumentPointerDown, {capture: true});
       document.removeEventListener('click', onDocumentClick);
     };
-  }, [simpleMode, isAndroidNative]);
+  }, [simpleMode, isAndroidNative, isMobileDevice]);
 
   // Zero-rerender 3D Apple Liquid Glass perspective tilt, depth-shadow shift, specular rim & backdrop parallax
   useEffect(() => {
@@ -1181,10 +1198,10 @@ const ReaderShell: React.FC = () => {
           </div>
         </main>
 
-        {/* Mobile Floating Liquid Glass Capsule Dock (consistent across web & Android APK) */}
+        {/* Mobile Floating Liquid Glass Capsule Dock (docked solid OLED bar in Smooth Mode) */}
         <nav
           aria-label="Mobile navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 pointer-events-none px-2.5 pb-2 pb-safe"
+          className="mudai-mobile-nav-shell lg:hidden fixed bottom-0 left-0 right-0 z-30 pointer-events-none px-2.5 pb-2 pb-safe"
         >
           <div className="liquid-glass-lens pointer-events-auto mx-auto max-w-md rounded-[28px] px-1 py-1">
             <div className="grid grid-cols-6 h-[56px] items-center">
@@ -1371,6 +1388,19 @@ const ReaderShell: React.FC = () => {
           onRequestAuth={() => {
             setForceUsernameModal(false);
             setAuthModalOpen(true);
+          }}
+        />
+
+        {/* First-Time Smooth Mode vs Liquid Glass Setup Modal */}
+        <PerformanceSetupModal
+          open={!showSplash && visualModePromptOpen}
+          onComplete={(chosenSmooth) => {
+            setVisualModePromptOpen(false);
+            notify(
+              chosenSmooth
+                ? 'Smooth Mode active — crisp OLED interface with zero lag.'
+                : 'Liquid Glass Mode active — switch anytime in Settings.',
+            );
           }}
         />
 

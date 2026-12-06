@@ -49,11 +49,9 @@ import {
 import {getIncognitoMode, getSeriesNote, setSeriesNote} from '../services/readerEnhancements';
 import {isPlaceholderRepoEntry} from '../services/genericSourceEngine';
 import {
-  BUILTIN_MUDAI_STORE,
   BUILTIN_MUDAI_STORE_ID,
   DEFAULT_EXTENSIONS,
   DEFAULT_EXTENSION_STORES,
-  MUDAI_OFFICIAL_PACKAGES,
   compareSemver,
   fetchCustomExtensionManifest,
   resolveAdapter,
@@ -100,7 +98,7 @@ const STORAGE_KEYS = {
   profile: 'mudai_profile_v3',
   updates: 'mudai_updates_v3',
   friends: 'mudai_friends_v1',
-  builtinSeededV21: 'mudai_builtin_v21_seeded',
+  playStoreCleanV1: 'mudai_playstore_clean_v1',
 };
 
 const DEFAULT_SETTINGS: ReaderSettings = {
@@ -109,6 +107,7 @@ const DEFAULT_SETTINGS: ReaderSettings = {
   dataSaver: false,
   notificationsEnabled: true,
   preferEnglishTitles: true,
+  autoUpdateExtensions: true,
   blockedScanlators: [],
   preferredScanlators: [],
 };
@@ -170,11 +169,6 @@ function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
-function withBuiltInMudaiStore(stores: ExtensionStoreRepo[]): ExtensionStoreRepo[] {
-  const external = stores.filter((s) => s.id !== BUILTIN_MUDAI_STORE_ID && !s.isBuiltIn);
-  return [{...BUILTIN_MUDAI_STORE}, ...external];
-}
-
 const DEPRECATED_MUDAI_EXT_IDS = new Set([
   'mudai_prime',
   'mudai_fresh',
@@ -184,54 +178,43 @@ const DEPRECATED_MUDAI_EXT_IDS = new Set([
   'mudai_isekai',
   'mudai_romance',
   'mudai_scifi',
+  'mudai_manhwa',
+  'mudai_manga',
 ]);
 
-function withBuiltInMudaiCatalog(
-  catalog: Record<string, StoreCatalogPackage[]>,
-): Record<string, StoreCatalogPackage[]> {
-  return {
-    ...catalog,
-    [BUILTIN_MUDAI_STORE_ID]: MUDAI_OFFICIAL_PACKAGES,
-  };
+function stripBuiltInStore(stores: ExtensionStoreRepo[]): ExtensionStoreRepo[] {
+  return stores.filter((s) => s.id !== BUILTIN_MUDAI_STORE_ID && !s.isBuiltIn);
 }
 
-function mergeBuiltInMudaiExtensionsOnce(list: SourceExtension[]): SourceExtension[] {
-  const byId = new Map<string, SourceExtension>();
-  for (const ext of list) {
-    const official = MUDAI_OFFICIAL_PACKAGES.find((p) => p.id === ext.id);
-    if (official) {
-      byId.set(ext.id, {
-        ...ext,
-        name: official.name,
-        type: official.type,
-        endpointUrl: official.endpointUrl,
-        storeId: BUILTIN_MUDAI_STORE_ID,
-        version: official.version,
-        description: official.description,
-      });
-    } else {
-      byId.set(ext.id, ext);
-    }
-  }
-  let alreadySeeded = false;
+function stripBuiltInCatalog(
+  catalog: Record<string, StoreCatalogPackage[]>,
+): Record<string, StoreCatalogPackage[]> {
+  const next = {...catalog};
+  delete next[BUILTIN_MUDAI_STORE_ID];
+  return next;
+}
+
+function cleanLegacySeededExtensions(list: SourceExtension[]): SourceExtension[] {
+  let alreadyCleaned = false;
   try {
-    alreadySeeded = localStorage.getItem(STORAGE_KEYS.builtinSeededV21) === '1';
+    alreadyCleaned = localStorage.getItem(STORAGE_KEYS.playStoreCleanV1) === '1';
   } catch {
-    alreadySeeded = false;
+    alreadyCleaned = true;
   }
-  if (!alreadySeeded) {
-    for (const def of DEFAULT_EXTENSIONS) {
-      if (!byId.has(def.id)) {
-        byId.set(def.id, {...def, addedAt: Date.now()});
-      }
-    }
+  const filtered = list.filter((ext) => {
+    if (ext.id === 'curated' || DEPRECATED_MUDAI_EXT_IDS.has(ext.id)) return false;
+    // Remove legacy pre-bundled store packages on upgrade; keep any user-added repos, custom JSON, or local packs
+    if (ext.storeId === BUILTIN_MUDAI_STORE_ID) return false;
+    return ext.type === 'local' || !isPlaceholderRepoEntry(ext.name, ext.endpointUrl);
+  });
+  if (!alreadyCleaned) {
     try {
-      localStorage.setItem(STORAGE_KEYS.builtinSeededV21, '1');
+      localStorage.setItem(STORAGE_KEYS.playStoreCleanV1, '1');
     } catch {
       // Ignore storage error
     }
   }
-  return Array.from(byId.values());
+  return filtered;
 }
 
 export interface ToastItem {
@@ -422,17 +405,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     loadJson(STORAGE_KEYS.logs, createInitialLogs()),
   );
   const [extensions, setExtensions] = useState<SourceExtension[]>(() =>
-    mergeBuiltInMudaiExtensionsOnce(
-      loadJson(STORAGE_KEYS.extensions, DEFAULT_EXTENSIONS).filter(
-        (e) =>
-          e.id !== 'curated' &&
-          !DEPRECATED_MUDAI_EXT_IDS.has(e.id) &&
-          (e.type === 'local' || !isPlaceholderRepoEntry(e.name, e.endpointUrl)),
-      ),
-    ),
+    cleanLegacySeededExtensions(loadJson(STORAGE_KEYS.extensions, DEFAULT_EXTENSIONS)),
   );
   const [extensionStores, setExtensionStores] = useState<ExtensionStoreRepo[]>(() =>
-    withBuiltInMudaiStore(loadJson(STORAGE_KEYS.stores, DEFAULT_EXTENSION_STORES)),
+    stripBuiltInStore(loadJson(STORAGE_KEYS.stores, DEFAULT_EXTENSION_STORES)),
   );
   const [storePackagesByStoreId, setStorePackagesByStoreId] = useState<
     Record<string, StoreCatalogPackage[]>
@@ -440,12 +416,16 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     const raw = loadJson<Record<string, StoreCatalogPackage[]>>(STORAGE_KEYS.storeCatalog, {});
     const cleaned: Record<string, StoreCatalogPackage[]> = {};
     for (const [sid, list] of Object.entries(raw)) {
+      if (sid === BUILTIN_MUDAI_STORE_ID) continue;
       cleaned[sid] = Array.isArray(list)
         ? list.filter((pkg) => !isPlaceholderRepoEntry(pkg.name, pkg.endpointUrl))
         : [];
     }
-    return withBuiltInMudaiCatalog(cleaned);
+    return stripBuiltInCatalog(cleaned);
   });
+  const [customSourcePendingUpdates, setCustomSourcePendingUpdates] = useState<
+    Record<string, StoreCatalogPackage>
+  >({});
   const [syncingStores, setSyncingStores] = useState(false);
   const [settings, setSettings] = useState<ReaderSettings>(() => ({
     ...DEFAULT_SETTINGS,
@@ -1080,6 +1060,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                     id === 'curated' ||
                     DEPRECATED_MUDAI_EXT_IDS.has(id) ||
                     rawType === 'builtin' ||
+                    d.storeId === BUILTIN_MUDAI_STORE_ID ||
                     (rawType !== 'local' && isPlaceholderRepoEntry(name, endpointUrl))
                   ) {
                     void deleteDoc(docSnap.ref).catch(() => {});
@@ -1107,12 +1088,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                     addedAt: d.createdAt?.toMillis?.() ?? Date.now(),
                   });
                 });
-                const mergedCloud = mergeBuiltInMudaiExtensionsOnce(Array.from(cloudMap.values()));
-                const newlySeeded = mergedCloud.filter((ext) => !cloudMap.has(ext.id));
-                if (newlySeeded.length > 0) {
-                  void Promise.all(newlySeeded.map((ext) => syncExtensionToCloud(user.uid, ext)));
-                }
-                setExtensions(mergedCloud);
+                setExtensions(Array.from(cloudMap.values()));
               }
             },
             (err) => {
@@ -1136,7 +1112,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                     .filter((s) => !s.isBuiltIn && s.id !== BUILTIN_MUDAI_STORE_ID)
                     .map((s) => syncStoreToCloud(user.uid, s)),
                 );
-                setExtensionStores((prev) => withBuiltInMudaiStore(prev));
+                setExtensionStores((prev) => stripBuiltInStore(prev));
               } else {
                 didInitialStoresMerge = true;
                 const list: ExtensionStoreRepo[] = [];
@@ -1144,18 +1120,17 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                   const d = docSnap.data();
                   const id = String(d.storeId || docSnap.id);
                   if (id === BUILTIN_MUDAI_STORE_ID) return;
-                  const preset = DEFAULT_EXTENSION_STORES.find((p) => p.id === id);
                   list.push({
                     id,
-                    name: String(d.name || preset?.name || 'Extension Store'),
+                    name: String(d.name || 'Source Repository'),
                     repoUrl: String(d.repoUrl || ''),
-                    websiteUrl: String(d.websiteUrl || preset?.websiteUrl || ''),
-                    communityUrl: String(d.communityUrl || preset?.communityUrl || ''),
-                    description: preset?.description || 'Verified external extension repository.',
+                    websiteUrl: String(d.websiteUrl || ''),
+                    communityUrl: String(d.communityUrl || ''),
+                    description: 'Verified external source repository.',
                     addedAt: d.createdAt?.toMillis?.() ?? Date.now(),
                   });
                 });
-                setExtensionStores(withBuiltInMudaiStore(list));
+                setExtensionStores(stripBuiltInStore(list));
               }
             },
             (err) => {
@@ -2178,7 +2153,23 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     const items: ExtensionUpdateItem[] = [];
 
     for (const ext of extensions) {
-      if (ext.type === 'custom_json' || ext.type === 'local') continue;
+      if (ext.type === 'local') continue;
+
+      if (ext.type === 'custom_json') {
+        const pending = customSourcePendingUpdates[ext.id];
+        if (pending && compareSemver(pending.version, ext.version || '1.0.0') > 0) {
+          items.push({
+            extension: ext,
+            latestPackage: pending,
+            storeName: 'Custom JSON Feed',
+            currentVersion: ext.version || '1.0.0',
+            latestVersion: pending.version,
+            changelog: pending.changelog,
+          });
+        }
+        continue;
+      }
+
       let bestPkg: StoreCatalogPackage | null = null;
       let bestStoreName = '';
 
@@ -2192,19 +2183,28 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         }
       }
 
-      if (bestPkg && compareSemver(bestPkg.version, ext.version || '0.0.0') > 0) {
+      const hasNewerVersion =
+        bestPkg !== null && compareSemver(bestPkg.version, ext.version || '0.0.0') > 0;
+      const hasUpdatedEndpoint =
+        bestPkg !== null &&
+        Boolean(bestPkg.endpointUrl) &&
+        bestPkg.endpointUrl !== ext.endpointUrl;
+
+      if (bestPkg && (hasNewerVersion || hasUpdatedEndpoint)) {
         items.push({
           extension: ext,
           latestPackage: bestPkg,
           storeName: bestStoreName,
           currentVersion: ext.version || '1.0.0',
           latestVersion: bestPkg.version,
-          changelog: bestPkg.changelog,
+          changelog:
+            bestPkg.changelog ||
+            (hasUpdatedEndpoint && !hasNewerVersion ? 'Updated source endpoint URL' : undefined),
         });
       }
     }
     return items;
-  }, [extensions, extensionStores, storePackagesByStoreId]);
+  }, [extensions, extensionStores, storePackagesByStoreId, customSourcePendingUpdates]);
 
   const installStorePackage = useCallback(
     async (pkg: StoreCatalogPackage) => {
@@ -2328,19 +2328,22 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const syncAllExtensionStores = useCallback(
     async (silent = false): Promise<{storesSynced: number; updatesFound: number}> => {
       const currentStores = storesRef.current;
-      if (currentStores.length === 0) {
+      const customSources = extensionsRef.current.filter((e) => e.type === 'custom_json');
+
+      if (currentStores.length === 0 && customSources.length === 0) {
         if (!silent) {
-          notify('Add an extension repository first to sync extensions.');
+          notify('Add a source repository or JSON feed first to check for updates.');
         }
         return {storesSynced: 0, updatesFound: 0};
       }
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        if (!silent) notify('Offline — reconnect to check extension updates.', 'error');
+        if (!silent) notify('Offline — reconnect to check source updates.', 'error');
         return {storesSynced: 0, updatesFound: 0};
       }
 
       setSyncingStores(true);
       try {
+        // 1. Sync all connected user repositories
         const settled = await Promise.allSettled(
           currentStores.map(async (store) => {
             const result = await syncExtensionStoreRepo(store);
@@ -2361,9 +2364,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         }
 
         if (storesSynced > 0) {
-          setStorePackagesByStoreId(withBuiltInMudaiCatalog(nextCatalog));
+          setStorePackagesByStoreId(stripBuiltInCatalog(nextCatalog));
           setExtensionStores((prev) =>
-            withBuiltInMudaiStore(
+            stripBuiltInStore(
               prev.map((s) =>
                 syncedTimestamps[s.id] ? {...s, lastSyncedAt: syncedTimestamps[s.id]} : s,
               ),
@@ -2371,41 +2374,123 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           );
         }
 
-        // Count installed extensions that have a newer version available across synced stores
-        let updatesFound = 0;
-        for (const ext of extensionsRef.current) {
-          if (ext.type === 'custom_json' || ext.type === 'local') continue;
-          let bestVersion = ext.version || '0.0.0';
-          for (const store of currentStores) {
-            const match = (nextCatalog[store.id] || []).find((p) => p.id === ext.id);
-            if (match && compareSemver(match.version, bestVersion) > 0) {
-              bestVersion = match.version;
+        // 2. Also check standalone Custom JSON sources for manifest version/metadata updates
+        const nextCustomPending: Record<string, StoreCatalogPackage> = {};
+        if (customSources.length > 0) {
+          const customSettled = await Promise.allSettled(
+            customSources.map(async (ext) => {
+              const manifest = await fetchCustomExtensionManifest(ext.endpointUrl);
+              return {ext, manifest};
+            }),
+          );
+          for (const outcome of customSettled) {
+            if (outcome.status !== 'fulfilled') continue;
+            const {ext, manifest} = outcome.value;
+            const remoteVer = manifest.version || ext.version || '1.0.0';
+            if (compareSemver(remoteVer, ext.version || '1.0.0') > 0) {
+              nextCustomPending[ext.id] = {
+                id: ext.id,
+                storeId: 'custom_json',
+                name: manifest.name || ext.name,
+                type: 'custom_json',
+                language: manifest.language || ext.language,
+                version: remoteVer,
+                endpointUrl: ext.endpointUrl,
+                description:
+                  manifest.description ||
+                  `Custom catalog source (${manifest.series.length} titles).`,
+                formats: 'Custom Feed',
+                category: 'multi',
+                tags: ['Custom JSON'],
+                changelog: manifest.changelog,
+                updatedAt: Date.now(),
+              };
             }
-          }
-          if (compareSemver(bestVersion, ext.version || '0.0.0') > 0) {
-            updatesFound += 1;
           }
         }
 
-        if (!silent) {
-          if (storesSynced === 0) {
-            notify('Could not reach extension repositories right now.', 'error');
+        // 3. Collect all installed sources that have a newer version or updated endpoint
+        const upgradeMap = new Map<string, StoreCatalogPackage>();
+        for (const ext of extensionsRef.current) {
+          if (ext.type === 'local') continue;
+          if (ext.type === 'custom_json') {
+            if (nextCustomPending[ext.id]) {
+              upgradeMap.set(ext.id, nextCustomPending[ext.id]);
+            }
+            continue;
+          }
+
+          let bestPkg: StoreCatalogPackage | null = null;
+          for (const store of currentStores) {
+            const match = (nextCatalog[store.id] || []).find((p) => p.id === ext.id);
+            if (!match) continue;
+            if (!bestPkg || compareSemver(match.version, bestPkg.version) > 0) {
+              bestPkg = match;
+            }
+          }
+          if (!bestPkg) continue;
+          const isNewer = compareSemver(bestPkg.version, ext.version || '0.0.0') > 0;
+          const endpointChanged =
+            Boolean(bestPkg.endpointUrl) && bestPkg.endpointUrl !== ext.endpointUrl;
+          if (isNewer || endpointChanged) {
+            upgradeMap.set(ext.id, bestPkg);
+          }
+        }
+
+        const updatesFound = upgradeMap.size;
+        const autoApply = settingsRef.current.autoUpdateExtensions !== false;
+
+        if (updatesFound > 0 && autoApply) {
+          // Automatically apply source updates when Auto-Update Sources is enabled!
+          const updatedExts: SourceExtension[] = [];
+          setExtensions((prev) =>
+            prev.map((ext) => {
+              const pkg = upgradeMap.get(ext.id);
+              if (!pkg) return ext;
+              const upgraded: SourceExtension = {
+                ...ext,
+                name: pkg.name || ext.name,
+                endpointUrl: pkg.endpointUrl || ext.endpointUrl,
+                storeId: ext.type === 'custom_json' ? ext.storeId : pkg.storeId || ext.storeId,
+                version: pkg.version,
+                description: pkg.description || ext.description,
+              };
+              updatedExts.push(upgraded);
+              return upgraded;
+            }),
+          );
+          setCustomSourcePendingUpdates({});
+          if (user && updatedExts.length > 0) {
+            void Promise.all(updatedExts.map((ext) => syncExtensionToCloud(user.uid, ext)));
+          }
+          notify(
+            `Auto-updated ${updatesFound} ${updatesFound === 1 ? 'source' : 'sources'} to the latest version.`,
+            'success',
+          );
+        } else {
+          setCustomSourcePendingUpdates(nextCustomPending);
+          if (!silent) {
+            if (storesSynced === 0 && customSources.length === 0) {
+              notify('Could not reach source repositories right now.', 'error');
+            } else if (updatesFound > 0) {
+              notify(
+                `Synced ${storesSynced} ${storesSynced === 1 ? 'repo' : 'repos'} · ${updatesFound} source ${updatesFound === 1 ? 'update' : 'updates'} available.`,
+                'success',
+              );
+            } else {
+              notify(
+                storesSynced > 0
+                  ? `Synced ${storesSynced} ${storesSynced === 1 ? 'repo' : 'repos'} · All sources are up to date.`
+                  : 'All installed sources are up to date.',
+                'success',
+              );
+            }
           } else if (updatesFound > 0) {
             notify(
-              `Synced ${storesSynced} ${storesSynced === 1 ? 'repo' : 'repos'} · ${updatesFound} extension ${updatesFound === 1 ? 'update' : 'updates'} available.`,
-              'success',
-            );
-          } else {
-            notify(
-              `Synced ${storesSynced} ${storesSynced === 1 ? 'repo' : 'repos'} · All extensions are up to date.`,
+              `${updatesFound} source ${updatesFound === 1 ? 'update' : 'updates'} ready in Sources.`,
               'success',
             );
           }
-        } else if (updatesFound > 0) {
-          notify(
-            `${updatesFound} extension ${updatesFound === 1 ? 'update' : 'updates'} ready in Sources.`,
-            'success',
-          );
         }
 
         return {storesSynced, updatesFound};
@@ -2413,7 +2498,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         setSyncingStores(false);
       }
     },
-    [notify],
+    [notify, user, syncExtensionToCloud],
   );
 
   const updateExtension = useCallback(
@@ -2421,6 +2506,12 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       const target = extensionUpdates.find((u) => u.extension.id === sourceId);
       if (!target) return;
       await installStorePackage(target.latestPackage);
+      setCustomSourcePendingUpdates((prev) => {
+        if (!prev[sourceId]) return prev;
+        const next = {...prev};
+        delete next[sourceId];
+        return next;
+      });
     },
     [extensionUpdates, installStorePackage],
   );
@@ -2439,7 +2530,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           ...ext,
           name: pkg.name || ext.name,
           endpointUrl: pkg.endpointUrl || ext.endpointUrl,
-          storeId: pkg.storeId || ext.storeId,
+          storeId: ext.type === 'custom_json' ? ext.storeId : pkg.storeId || ext.storeId,
           version: pkg.version,
           description: pkg.description || ext.description,
         };
@@ -2447,18 +2538,20 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         return upgraded;
       }),
     );
+    setCustomSourcePendingUpdates({});
 
     if (user && updatedList.length > 0) {
       await Promise.all(updatedList.map((ext) => syncExtensionToCloud(user.uid, ext)));
     }
-    notify(`Updated ${count} ${count === 1 ? 'extension' : 'extensions'} to latest versions.`, 'success');
+    notify(`Updated ${count} ${count === 1 ? 'source' : 'sources'} to latest versions.`, 'success');
     return count;
   }, [extensionUpdates, user, syncExtensionToCloud, notify]);
 
-  // Automatic silent extension store push-update check on boot (when user has added stores)
+  // Automatic silent source & repository update check on boot (when user has added repos or custom feeds)
   useEffect(() => {
     if (didBootStoreSyncRef.current) return;
-    if (extensionStores.length === 0) return;
+    const hasCustomJson = extensionsRef.current.some((e) => e.type === 'custom_json');
+    if (extensionStores.length === 0 && !hasCustomJson) return;
     didBootStoreSyncRef.current = true;
     const timer = window.setTimeout(() => {
       if (navigator.onLine) {
@@ -2515,15 +2608,11 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const removeExtensionStore = useCallback(
     async (storeId: string) => {
-      if (storeId === BUILTIN_MUDAI_STORE_ID) {
-        notify('Mudai is the official built-in store and stays pinned.');
-        return;
-      }
-      setExtensionStores((prev) => withBuiltInMudaiStore(prev.filter((s) => s.id !== storeId)));
+      setExtensionStores((prev) => stripBuiltInStore(prev.filter((s) => s.id !== storeId)));
       setStorePackagesByStoreId((prev) => {
         const next = {...prev};
         delete next[storeId];
-        return withBuiltInMudaiCatalog(next);
+        return stripBuiltInCatalog(next);
       });
       if (user) {
         const id = sanitizeFirestoreId(storeId);
@@ -2535,7 +2624,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
           handleFirestoreError(error, OperationType.DELETE, docPath);
         }
       }
-      notify('Extension store removed.');
+      notify('Source repository removed.');
     },
     [user, ensureUserRoot, notify],
   );
@@ -2550,7 +2639,8 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         type: 'custom_json',
         endpointUrl: url.trim(),
         language: clampStr(manifest.language || 'en', 16, 'en'),
-        description: `Custom catalog source (${manifest.series.length} titles).`,
+        version: manifest.version || '1.0.0',
+        description: manifest.description || `Custom catalog source (${manifest.series.length} titles).`,
         enabled: true,
         pinned: true,
         seriesCount: manifest.series.length,
@@ -2558,7 +2648,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       };
       setExtensions((prev) => [...prev, ext]);
       if (user) await syncExtensionToCloud(user.uid, ext);
-      notify(`Installed "${ext.name}" extension.`, 'success');
+      notify(`Installed "${ext.name}" source (v${ext.version}).`, 'success');
       return ext;
     },
     [user, syncExtensionToCloud, notify],

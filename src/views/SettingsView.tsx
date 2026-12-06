@@ -414,7 +414,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
             <span>Appearance &amp; Performance</span>
           </h2>
           <p className="mt-0.5 text-xs text-[#A1A1AA]">
-            Switch to a clean, flat OLED dark look with zero visual effects for maximum speed.
+            Switch between Smooth Mode (zero visual effects) and full Liquid Glass anytime.
           </p>
         </div>
 
@@ -422,9 +422,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
           <div className="flex items-start gap-2.5">
             <Zap className="mt-0.5 h-4 w-4 shrink-0 text-[#D4D4D8]" />
             <div>
-              <p className="text-sm font-medium text-[#F4F4F5]">Simple Mode (Turn Off All Effects)</p>
+              <p className="text-sm font-medium text-[#F4F4F5]">Smooth Mode (Zero Lag · No Effects)</p>
               <p className="text-xs text-[#A1A1AA]">
-                Turns off glass blur, background orbs, glow, shimmers, and motion animations for ultra-smooth scrolling and longer battery life.
+                Turns off glass blur, glows, shimmers, and motion animations for crisp, instant 60fps scrolling and longer battery life.
               </p>
             </div>
           </div>
@@ -434,11 +434,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
               setSimpleMode(next);
               notify(
                 next
-                  ? 'Simple Mode enabled — all visual effects turned off.'
-                  : 'Simple Mode disabled — visual effects restored.',
+                  ? 'Smooth Mode enabled — crisp, zero-lag interface.'
+                  : 'Liquid Glass Mode restored — visual effects turned back on.',
               );
             }}
-            ariaLabel="Simple Mode — Turn Off All Effects"
+            ariaLabel="Smooth Mode — Zero Lag No Effects"
           />
         </div>
       </section>
@@ -527,6 +527,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
               {notificationPermission === 'denied' ? 'Open Settings' : 'Enable Alerts'}
             </button>
           )}
+        </div>
+
+        <div className="flex items-center justify-between gap-4 border-t border-white/8 pt-4">
+          <div className="flex items-start gap-2.5">
+            <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-[#D4D4D8]" />
+            <div>
+              <p className="text-sm font-medium text-[#F4F4F5]">Auto-Update Sources</p>
+              <p className="text-xs text-[#A1A1AA]">
+                Automatically update your installed sources whenever an added repository or JSON feed publishes a newer version.
+              </p>
+            </div>
+          </div>
+          <LiquidSwitch
+            checked={settings.autoUpdateExtensions !== false}
+            onChange={(next) => {
+              void updateSettings({autoUpdateExtensions: next});
+              notify(
+                next
+                  ? 'Auto-update enabled for installed sources.'
+                  : 'Auto-update paused — updates will wait for your approval.',
+              );
+            }}
+            ariaLabel="Auto-Update Sources"
+          />
         </div>
 
         <div className="flex flex-col gap-3 border-t border-white/8 pt-4 sm:flex-row sm:items-center sm:justify-between">
@@ -630,7 +654,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
           </div>
         </div>
 
-        {/* Full JSON Backup, Mihon-Style Safe Merge Restore & CSV Export */}
+        {/* Full JSON Backup, Safe Merge Restore & CSV Export */}
         <div className="flex flex-col gap-3 border-t border-white/8 pt-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-medium text-[#F4F4F5]">Backup &amp; Restore</p>
@@ -741,8 +765,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
           </h2>
           <p className="mt-0.5 text-xs text-[#A1A1AA] leading-relaxed">
             {onStaticGitHub
-              ? 'Static GitHub Pages cannot directly call MangaDex because of browser CORS limits. Paste your free Cloudflare Worker or Vercel deployment URL below to unlock all live sources here.'
-              : 'Optional relay URL for routing live catalog requests when hosted on a static site. Leave blank on Vercel, self-hosted servers, or Android APK.'}
+              ? 'Static GitHub Pages cannot directly call external feeds that block browser CORS. Paste your free Cloudflare Worker or Vercel deployment URL below to route external source requests.'
+              : 'Optional relay URL for routing external catalog requests when hosted on a static site. Leave blank on Vercel, self-hosted servers, or Android APK.'}
           </p>
         </div>
 

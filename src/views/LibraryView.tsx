@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {CoverImage} from '../components/CoverImage';
 import {useApp} from '../context/AppContext';
+import {isMobileOrTouchDevice, useSimpleMode} from '../services/appearancePrefs';
 import {matchesLibraryPowerQuery} from '../services/readerEnhancements';
 import {getDisplayTitle} from '../services/sourceRegistry';
 import type {LibraryItem, Series, ShelfType} from '../types/reader';
@@ -67,6 +68,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     removeFromLibrary,
     notify,
   } = useApp();
+  const [simpleMode] = useSimpleMode();
+  const isMobileFast = useMemo(() => simpleMode || isMobileOrTouchDevice(), [simpleMode]);
   const [activeFilter, setActiveFilter] = useState<LibraryFilter>('all');
   const [sortBy, setSortBy] = useState<SortKey>('recent');
   const [randomSeed, setRandomSeed] = useState(() => Date.now());
@@ -563,37 +566,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   ? Math.min(100, Math.round((item.readChapterIds.length / item.totalChapters) * 100))
                   : 0;
 
-              return (
-                <motion.button
-                  key={item.seriesId}
-                  type="button"
-                  initial={{opacity: 0, y: 12, scale: 0.96}}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                    scale: 1,
-                    transition: {
-                      type: 'spring',
-                      stiffness: 400,
-                      damping: 28,
-                      delay: Math.min(idx * 0.018, 0.22),
-                    },
-                  }}
-                  whileHover={{y: -5}}
-                  whileTap={{scale: 0.965}}
-                  transition={{type: 'spring', stiffness: 440, damping: 28}}
-                  onClick={() => {
-                    if (selectMode) toggleSelectItem(item.seriesId);
-                    else onSelectSeries(libraryItemToSeries(item));
-                  }}
-                  className={`liquid-hover-group group flex flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-2xl ${
-                    selectMode && selectedIds.has(item.seriesId)
-                      ? 'ring-2 ring-white/75 p-1 -m-1'
-                      : ''
-                  }`}
-                >
+              const cardInner = (
+                <>
                   <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/24 transition-colors">
-                    <span aria-hidden="true" className="liquid-cover-sheen" />
+                    {!isMobileFast && <span aria-hidden="true" className="liquid-cover-sheen" />}
                     <CoverImage
                       src={item.coverUrl}
                       alt={getDisplayTitle(item, settings.preferEnglishTitles)}
@@ -607,14 +583,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         className={`absolute top-2.5 left-2.5 flex h-6 w-6 items-center justify-center rounded-lg border transition-colors ${
                           selectedIds.has(item.seriesId)
                             ? 'border-white bg-white text-black'
-                            : 'border-white/30 bg-black/75 text-transparent'
+                            : 'border-white/30 bg-black/80 text-transparent'
                         }`}
                       >
                         <Check className="h-3.5 w-3.5" />
                       </span>
                     ) : (
                       unread > 0 && (
-                        <span className="absolute top-2.5 left-2.5 rounded-md bg-black/75 backdrop-blur-md border border-white/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#E4E4E7] tabular-nums">
+                        <span className="absolute top-2.5 left-2.5 rounded-md bg-black/80 border border-white/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#E4E4E7] tabular-nums">
                           {unread} left
                         </span>
                       )
@@ -625,7 +601,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       {isOffline && (
                         <span
                           title="Downloaded offline"
-                          className="flex h-6 w-6 items-center justify-center rounded-md bg-black/75 backdrop-blur-md border border-white/10 text-[#D4D4D8]"
+                          className="flex h-6 w-6 items-center justify-center rounded-md bg-black/80 border border-white/12 text-[#D4D4D8]"
                         >
                           <HardDrive className="h-3.5 w-3.5" />
                         </span>
@@ -633,7 +609,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       {item.isFavorite && (
                         <span
                           title="Favorite"
-                          className="flex h-6 w-6 items-center justify-center rounded-md bg-black/75 backdrop-blur-md border border-white/10 text-white"
+                          className="flex h-6 w-6 items-center justify-center rounded-md bg-black/80 border border-white/12 text-white"
                         >
                           <Heart className="h-3.5 w-3.5 fill-current" />
                         </span>
@@ -658,6 +634,56 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     {item.author}
                     {item.lastChapterNumber ? ` · Ch. ${item.lastChapterNumber}` : ''}
                   </p>
+                </>
+              );
+
+              const cardClassName = `mudai-card-virtual liquid-hover-group group flex flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-2xl ${
+                selectMode && selectedIds.has(item.seriesId)
+                  ? 'ring-2 ring-white/75 p-1 -m-1'
+                  : ''
+              }`;
+
+              const handleCardClick = () => {
+                if (selectMode) toggleSelectItem(item.seriesId);
+                else onSelectSeries(libraryItemToSeries(item));
+              };
+
+              if (isMobileFast) {
+                return (
+                  <button
+                    key={item.seriesId}
+                    type="button"
+                    onClick={handleCardClick}
+                    className={`${cardClassName} active:scale-[0.97] transition-transform duration-100`}
+                  >
+                    {cardInner}
+                  </button>
+                );
+              }
+
+              return (
+                <motion.button
+                  key={item.seriesId}
+                  type="button"
+                  initial={{opacity: 0, y: 12, scale: 0.96}}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                    transition: {
+                      type: 'spring',
+                      stiffness: 400,
+                      damping: 28,
+                      delay: Math.min(idx * 0.018, 0.22),
+                    },
+                  }}
+                  whileHover={{y: -5}}
+                  whileTap={{scale: 0.965}}
+                  transition={{type: 'spring', stiffness: 440, damping: 28}}
+                  onClick={handleCardClick}
+                  className={cardClassName}
+                >
+                  {cardInner}
                 </motion.button>
               );
             })}
