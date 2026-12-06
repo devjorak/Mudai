@@ -179,7 +179,7 @@ export const ReaderChatDrawer: React.FC<ReaderChatDrawerProps> = ({
           animate={{opacity: 1}}
           exit={{opacity: 0}}
           transition={MAC_BACKDROP_TRANSITION}
-          className="fixed inset-0 z-50 flex justify-end bg-black/68 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex justify-end bg-black/76"
           onClick={onClose}
         >
           <motion.aside

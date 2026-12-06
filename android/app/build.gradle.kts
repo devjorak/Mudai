@@ -26,8 +26,8 @@ android {
         applicationId = "com.devjorak.mudai"
         minSdk = 24
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.5.1"
+        versionCode = 1
+        versionName = "1.0.0"
 
         // 100% standalone bundled web app served directly from app/src/main/assets/www/
         buildConfigField(
@@ -161,4 +161,5 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.google.android.material:material:1.12.0")
     implementation("com.android.billingclient:billing-ktx:7.1.1")
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
 }

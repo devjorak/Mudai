@@ -113,6 +113,19 @@ class MainActivity : AppCompatActivity() {
 
         // Pure OLED black system bars + real Android 15 (API 35) safe-area inset handling
         // so the top header NEVER overlaps the status bar clock or camera cutout.
+        window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
+        // Request the phone's highest refresh rate (90Hz/120Hz) so GPU animations feel native
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val bestMode = display?.supportedModes?.maxByOrNull { it.refreshRate }
+                if (bestMode != null) {
+                    window.attributes = window.attributes.apply {
+                        preferredDisplayModeId = bestMode.modeId
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
@@ -136,6 +149,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView = WebView(this).apply {
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             setBackgroundColor(Color.BLACK)
             overScrollMode = WebView.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
@@ -181,8 +195,6 @@ class MainActivity : AppCompatActivity() {
         } else {
             webView.loadUrl(BuildConfig.MUDAI_APP_URL)
         }
-
-        checkOtaUpdates(forcePrompt = false)
     }
 
     override fun onResume() {
@@ -190,7 +202,6 @@ class MainActivity : AppCompatActivity() {
         webView.onResume()
         updateCacheMode()
         MudaiPlayBillingManager.refreshPurchases()
-        checkOtaUpdates(forcePrompt = false)
     }
 
     override fun onPause() {
@@ -242,7 +253,9 @@ class MainActivity : AppCompatActivity() {
         settings.displayZoomControls = false
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = false
+        settings.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
         settings.textZoom = 100
+        webView.setInitialScale(0)
         settings.setSupportMultipleWindows(true)
         settings.javaScriptCanOpenWindowsAutomatically = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -1008,6 +1021,13 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun checkForUpdates() {
+            runOnUiThread {
+                checkOtaUpdates(forcePrompt = true)
+            }
+        }
+
+        @JavascriptInterface
+        fun openPlayStoreUpdates() {
             runOnUiThread {
                 checkOtaUpdates(forcePrompt = true)
             }

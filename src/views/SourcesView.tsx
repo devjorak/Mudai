@@ -1479,7 +1479,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
           setJsonError(null);
           setAddModalOpen(true);
         }}
-        className="fixed bottom-20 right-4 lg:bottom-8 lg:right-8 z-30 inline-flex min-h-[52px] items-center gap-2 rounded-2xl bg-[#F7F6F2] px-5 text-sm font-semibold text-[#0F1117] shadow-[0_14px_34px_rgba(0,0,0,0.75)] ring-1 ring-white/40 hover:bg-white transition-colors"
+        className="fixed bottom-24 right-4 z-30 inline-flex min-h-[52px] items-center gap-2 rounded-2xl bg-[#F7F6F2] px-5 text-sm font-semibold text-[#0F1117] shadow-[0_14px_34px_rgba(0,0,0,0.75)] ring-1 ring-white/40 hover:bg-white transition-colors"
       >
         <Plus className="h-4 w-4 stroke-[2.5]" />
         <span>Add</span>
@@ -1493,7 +1493,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
             animate={{opacity: 1}}
             exit={{opacity: 0}}
             transition={{duration: 0.18}}
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-0 sm:p-4"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4"
             onClick={() => setAddModalOpen(false)}
           >
             <motion.div

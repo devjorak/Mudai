@@ -4,8 +4,6 @@ import {AnimatePresence, MotionConfig, motion} from 'motion/react';
 import {
   Bell,
   BookMarked,
-  Cloud,
-  CloudOff,
   Compass,
   Cookie,
   EyeOff,
@@ -19,7 +17,7 @@ import {AboutMudaiModal} from './components/AboutMudaiModal';
 import {AuthAndUsernameModal} from './components/AuthAndUsernameModal';
 import {ErrorBoundary} from './components/ErrorBoundary';
 import {PerformanceSetupModal} from './components/PerformanceSetupModal';
-import {AppUpdateBanner, OfflineIndicator, PWAInstallButton} from './components/PWAInstallButton';
+import {AppUpdateBanner, OfflineIndicator} from './components/PWAInstallButton';
 import {ReaderChatDrawer} from './components/ReaderChatDrawer';
 import {ReaderView} from './components/ReaderView';
 import {SeriesDetailModal} from './components/SeriesDetailModal';
@@ -37,7 +35,6 @@ import {createMacReaderMotion, recordMacLaunchOrigin} from './services/macMotion
 import type {LocalPackRecord} from './services/offlineStore';
 import {getIncognitoMode, setIncognitoMode, subscribeIncognitoMode} from './services/readerEnhancements';
 import {dedupeChaptersForReader, resolveAdapter} from './services/sourceRegistry';
-import {APP_VERSION} from './services/supportService';
 import type {
   AppTab,
   Chapter,
@@ -60,20 +57,6 @@ interface ActiveReaderSession {
   chapterId: string;
   initialPage: number;
 }
-
-const DESKTOP_NAV_ITEMS: Array<{
-  id: AppTab;
-  label: string;
-  icon: React.ComponentType<{className?: string; strokeWidth?: number}>;
-}> = [
-  {id: 'library', label: 'Library', icon: BookMarked},
-  {id: 'discover', label: 'Discover', icon: Compass},
-  {id: 'downloads', label: 'Downloads', icon: HardDrive},
-  {id: 'updates', label: 'Updates', icon: Bell},
-  {id: 'sources', label: 'Sources', icon: Layers},
-  {id: 'stats', label: 'Profile', icon: UserIcon},
-  {id: 'settings', label: 'Settings', icon: Settings},
-];
 
 const MOBILE_NAV_ITEMS: Array<{
   id: AppTab;
@@ -134,8 +117,6 @@ const ReaderShell: React.FC = () => {
     user,
     authReady,
     needsUsernameClaim,
-    profile,
-    syncStatus,
     library,
     extensions,
     extensionUpdates,
@@ -304,54 +285,138 @@ const ReaderShell: React.FC = () => {
     setNavGlowBurst({tab, nonce: Date.now()});
   };
 
-  // Global tactile Liquid Glass click sound, haptics, touch-hover glow, macOS launch origin & feathered click bloom
+  // Zero-reflow 120fps tactile 3D liquid-lens bulge, pooled GPU tap bloom, luminous flash & sound/haptics
   useEffect(() => {
-    const glowTimers = new WeakMap<HTMLElement, number>();
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let activeTouchHover: HTMLElement | null = null;
-    let touchHoverTimer = 0;
+    let pressedEl: HTMLElement | null = null;
+    let pressedClearTimer = 0;
+    let downX = 0;
+    let downY = 0;
 
-    const clearTouchHover = () => {
-      if (touchHoverTimer) {
-        window.clearTimeout(touchHoverTimer);
-        touchHoverTimer = 0;
+    // Fixed reusable pool of 3 GPU tap-bloom nodes (zero DOM allocation or GC per tap)
+    const bloomPool: HTMLSpanElement[] = [];
+    let bloomIndex = 0;
+
+    const fireTapBloom = (x: number, y: number) => {
+      if (simpleMode || reducedMotion.matches) return;
+      if (x === 0 && y === 0) return;
+      let node = bloomPool[bloomIndex];
+      if (!node) {
+        node = document.createElement('span');
+        node.className = 'liquid-click-bloom';
+        node.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(node);
+        bloomPool[bloomIndex] = node;
       }
-      if (activeTouchHover) {
-        activeTouchHover.removeAttribute('data-liquid-touch-hover');
-        activeTouchHover = null;
+      bloomIndex = (bloomIndex + 1) % 3;
+
+      if (typeof node.animate === 'function') {
+        node.getAnimations().forEach((anim) => anim.cancel());
+        node.animate(
+          [
+            {transform: `translate3d(${x}px, ${y}px, 0) scale3d(0.32, 0.32, 1)`, opacity: 0.78},
+            {transform: `translate3d(${x}px, ${y}px, 0) scale3d(2.35, 2.35, 1)`, opacity: 0},
+          ],
+          {duration: 440, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards'},
+        );
       }
     };
 
+    const releasePressed3D = () => {
+      if (pressedClearTimer) {
+        window.clearTimeout(pressedClearTimer);
+        pressedClearTimer = 0;
+      }
+      if (!pressedEl) return;
+      const el = pressedEl;
+      pressedEl = null;
+      el.removeAttribute('data-liquid-pressed');
+      el.style.setProperty('--g-active', '0');
+      el.style.setProperty('--rx', '0deg');
+      el.style.setProperty('--ry', '0deg');
+      el.style.setProperty('--tx', '0px');
+      el.style.setProperty('--ty', '0px');
+      el.style.setProperty('--bx', '0px');
+      el.style.setProperty('--by', '0px');
+      el.style.setProperty('--brx', '0deg');
+      el.style.setProperty('--bry', '0deg');
+    };
+
+    const TILT_SELECTOR =
+      '.liquid-glass-interactive, .liquid-cookie-card, .liquid-hover-group, .liquid-glass-accent, button.liquid-glass-subtle, a.liquid-glass-subtle, [role="button"].liquid-glass-subtle, .liquid-cookie-btn, button.liquid-search-bar, .liquid-hud-btn, .liquid-nav-btn, .liquid-segment-track button, .liquid-switch-track';
+
     const onDocumentPointerDown = (e: PointerEvent) => {
       if (!e.isTrusted) return;
+      downX = e.clientX;
+      downY = e.clientY;
       const target = e.target as HTMLElement | null;
-      if (!isMobileDevice && !simpleMode) {
+      if (!simpleMode) {
         recordMacLaunchOrigin(e.clientX, e.clientY, target);
       }
+      if (simpleMode || reducedMotion.matches) return;
 
-      // Skip touch-hover attribute churn on phones/Android so scrolling never triggers style recalcs
-      if (!isMobileDevice && !isAndroidNative && !simpleMode && e.pointerType !== 'mouse') {
-        const hoverGroup = target?.closest('.liquid-hover-group') as HTMLElement | null;
-        if (hoverGroup !== activeTouchHover) {
-          clearTouchHover();
-        }
-        if (hoverGroup) {
-          activeTouchHover = hoverGroup;
-          hoverGroup.setAttribute('data-liquid-touch-hover', 'true');
-          touchHoverTimer = window.setTimeout(() => {
-            clearTouchHover();
-          }, 9000);
-        }
+      const tiltTarget = target?.closest(TILT_SELECTOR) as HTMLElement | null;
+      if (!tiltTarget || (tiltTarget as HTMLButtonElement).disabled) return;
+
+      releasePressed3D();
+      const rect = tiltTarget.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const px = Math.min(rect.width, Math.max(0, e.clientX - rect.left));
+      const py = Math.min(rect.height, Math.max(0, e.clientY - rect.top));
+      const nx = px / rect.width - 0.5;
+      const ny = py / rect.height - 0.5;
+      const angle = Math.round((Math.atan2(ny, nx) * 180) / Math.PI + 90);
+
+      pressedEl = tiltTarget;
+      tiltTarget.setAttribute('data-liquid-pressed', 'true');
+      tiltTarget.style.setProperty('--gx', `${Math.round(px)}px`);
+      tiltTarget.style.setProperty('--gy', `${Math.round(py)}px`);
+      tiltTarget.style.setProperty('--ga', `${angle}deg`);
+      tiltTarget.style.setProperty('--g-active', '1');
+
+      const isCard =
+        tiltTarget.classList.contains('liquid-glass-interactive') ||
+        tiltTarget.classList.contains('liquid-cookie-card') ||
+        tiltTarget.classList.contains('liquid-hover-group');
+
+      if (isCard) {
+        // Tactile 3D liquid-lens bulge & tilt toward finger/pointer (pure GPU transform)
+        tiltTarget.style.setProperty('--rx', `${(-ny * 7.5).toFixed(2)}deg`);
+        tiltTarget.style.setProperty('--ry', `${(nx * 7.5).toFixed(2)}deg`);
+        tiltTarget.style.setProperty('--tx', `${(nx * 3).toFixed(2)}px`);
+        tiltTarget.style.setProperty('--ty', `${(ny * 2.5).toFixed(2)}px`);
+      } else {
+        tiltTarget.style.setProperty('--brx', `${(-ny * 5.5).toFixed(2)}deg`);
+        tiltTarget.style.setProperty('--bry', `${(nx * 5.5).toFixed(2)}deg`);
+        tiltTarget.style.setProperty('--bx', `${(nx * 2.5).toFixed(2)}px`);
+        tiltTarget.style.setProperty('--by', `${(ny * 1.8).toFixed(2)}px`);
+      }
+
+      pressedClearTimer = window.setTimeout(releasePressed3D, 420);
+    };
+
+    // Immediately yield bulge/tilt if finger starts scrolling (>8px drag) so scrolling stays 120fps
+    const onTouchScrollCancel = (e: PointerEvent) => {
+      if (!pressedEl || e.pointerType === 'mouse') return;
+      if (Math.abs(e.clientX - downX) > 8 || Math.abs(e.clientY - downY) > 8) {
+        releasePressed3D();
+      }
+    };
+
+    const onDocumentPointerUp = () => {
+      if (pressedEl) {
+        if (pressedClearTimer) window.clearTimeout(pressedClearTimer);
+        pressedClearTimer = window.setTimeout(releasePressed3D, 150);
       }
     };
 
     const onDocumentClick = (e: MouseEvent) => {
       if (!e.isTrusted) return;
       const target = e.target as HTMLElement | null;
-      if (!isMobileDevice && !simpleMode) {
+      if (!simpleMode) {
         recordMacLaunchOrigin(e.clientX, e.clientY, target);
       }
-      clearTouchHover();
 
       const interactive = target?.closest(
         'button, [role="button"], [role="switch"], a[href]',
@@ -360,30 +425,19 @@ const ReaderShell: React.FC = () => {
       if ((interactive as HTMLButtonElement).disabled) return;
       if (interactive.getAttribute('aria-disabled') === 'true') return;
 
-      // Skip forced synchronous offsetWidth reflow & DOM bloom on mobile/Android/Simple Mode
-      if (!simpleMode && !isMobileDevice && !isAndroidNative) {
-        const prevTimer = glowTimers.get(interactive);
-        if (prevTimer) window.clearTimeout(prevTimer);
-        interactive.removeAttribute('data-liquid-click-glow');
-        void interactive.offsetWidth;
-        interactive.setAttribute('data-liquid-click-glow', 'true');
-        const timerId = window.setTimeout(() => {
-          interactive.removeAttribute('data-liquid-click-glow');
-          glowTimers.delete(interactive);
-        }, 460);
-        glowTimers.set(interactive, timerId);
-
-        if (!reducedMotion.matches && (e.clientX !== 0 || e.clientY !== 0)) {
-          const bloom = document.createElement('span');
-          bloom.className = 'liquid-click-bloom';
-          bloom.setAttribute('aria-hidden', 'true');
-          bloom.style.left = `${e.clientX}px`;
-          bloom.style.top = `${e.clientY}px`;
-          document.body.appendChild(bloom);
-          window.setTimeout(() => {
-            bloom.remove();
-          }, 540);
+      if (!simpleMode && !reducedMotion.matches) {
+        // Zero-reflow GPU luminous flash on the tapped control
+        if (typeof interactive.animate === 'function') {
+          interactive.animate(
+            [
+              {filter: 'brightness(1.24)'},
+              {filter: 'brightness(1.08)', offset: 0.45},
+              {filter: 'brightness(1)'},
+            ],
+            {duration: 340, easing: 'cubic-bezier(0.16, 1, 0.3, 1)'},
+          );
         }
+        fireTapBloom(e.clientX, e.clientY);
       }
 
       if (interactive.getAttribute('role') === 'switch') {
@@ -395,23 +449,31 @@ const ReaderShell: React.FC = () => {
     };
 
     document.addEventListener('pointerdown', onDocumentPointerDown, {passive: true, capture: true});
+    document.addEventListener('pointermove', onTouchScrollCancel, {passive: true, capture: true});
+    document.addEventListener('pointerup', onDocumentPointerUp, {passive: true, capture: true});
+    document.addEventListener('pointercancel', releasePressed3D, {passive: true, capture: true});
     document.addEventListener('click', onDocumentClick, {passive: true});
     return () => {
-      clearTouchHover();
+      releasePressed3D();
+      bloomPool.forEach((node) => node.remove());
       document.removeEventListener('pointerdown', onDocumentPointerDown, {capture: true});
+      document.removeEventListener('pointermove', onTouchScrollCancel, {capture: true});
+      document.removeEventListener('pointerup', onDocumentPointerUp, {capture: true});
+      document.removeEventListener('pointercancel', releasePressed3D, {capture: true});
       document.removeEventListener('click', onDocumentClick);
     };
-  }, [simpleMode, isAndroidNative, isMobileDevice]);
+  }, [simpleMode]);
 
-  // Zero-rerender 3D Apple Liquid Glass perspective tilt, depth-shadow shift, specular rim & backdrop parallax
+  // Zero-rerender 3D Apple Liquid Glass mouse hover perspective tilt & specular rim (GPU transform only)
   useEffect(() => {
-    if (typeof window === 'undefined' || simpleMode || isAndroidNative) return;
+    if (typeof window === 'undefined' || simpleMode) return;
     const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (!finePointer.matches || reducedMotion.matches) return;
 
     let activeEl: HTMLElement | null = null;
     let activeBtn: HTMLElement | null = null;
+    let cachedBackdrop: HTMLElement | null = null;
     let rafId = 0;
     let lastX = 0;
     let lastY = 0;
@@ -426,8 +488,7 @@ const ReaderShell: React.FC = () => {
       el.style.setProperty('--ry', '0deg');
       el.style.setProperty('--tx', '0px');
       el.style.setProperty('--ty', '0px');
-      el.style.setProperty('--sx', '0px');
-      el.style.setProperty('--sy', '0px');
+      el.style.setProperty('--sc', '1');
       el.style.removeProperty('--ga');
     };
 
@@ -444,12 +505,13 @@ const ReaderShell: React.FC = () => {
     const updateSpecular = () => {
       rafId = 0;
 
-      // Subtle global caustic depth parallax behind all glass layers
-      const backdrop = document.querySelector('.liquid-prism-backdrop') as HTMLElement | null;
-      if (backdrop && window.innerWidth > 0 && window.innerHeight > 0) {
+      if (!cachedBackdrop || !cachedBackdrop.isConnected) {
+        cachedBackdrop = document.querySelector('.liquid-prism-backdrop') as HTMLElement | null;
+      }
+      if (cachedBackdrop && window.innerWidth > 0 && window.innerHeight > 0) {
         const vx = lastX / window.innerWidth - 0.5;
         const vy = lastY / window.innerHeight - 0.5;
-        backdrop.style.transform = `translate3d(${(-vx * 22).toFixed(1)}px, ${(-vy * 18).toFixed(1)}px, 0)`;
+        cachedBackdrop.style.transform = `translate3d(${(-vx * 18).toFixed(1)}px, ${(-vy * 14).toFixed(1)}px, 0)`;
       }
 
       if (activeEl) {
@@ -474,15 +536,11 @@ const ReaderShell: React.FC = () => {
           if (isStrong3D) {
             activeEl.style.setProperty('--rx', `${(-ny * 7.5).toFixed(2)}deg`);
             activeEl.style.setProperty('--ry', `${(nx * 7.5).toFixed(2)}deg`);
-            activeEl.style.setProperty('--tx', `${(nx * 4).toFixed(2)}px`);
-            activeEl.style.setProperty('--ty', `${(ny * 4).toFixed(2)}px`);
-            activeEl.style.setProperty('--sx', `${(-nx * 18).toFixed(1)}px`);
-            activeEl.style.setProperty('--sy', `${(-ny * 14).toFixed(1)}px`);
+            activeEl.style.setProperty('--tx', `${(nx * 3.5).toFixed(2)}px`);
+            activeEl.style.setProperty('--ty', `${(ny * 3.5).toFixed(2)}px`);
           } else if (!isFlatSearch) {
             activeEl.style.setProperty('--rx', `${(-ny * 2.2).toFixed(2)}deg`);
             activeEl.style.setProperty('--ry', `${(nx * 2.2).toFixed(2)}deg`);
-            activeEl.style.setProperty('--sx', `${(-nx * 10).toFixed(1)}px`);
-            activeEl.style.setProperty('--sy', `${(-ny * 8).toFixed(1)}px`);
           }
         }
       }
@@ -502,16 +560,17 @@ const ReaderShell: React.FC = () => {
           activeBtn.style.setProperty('--ga', `${angle}deg`);
 
           if (!activeBtn.classList.contains('liquid-nav-btn')) {
-            activeBtn.style.setProperty('--bx', `${(nx * 3.2).toFixed(2)}px`);
-            activeBtn.style.setProperty('--by', `${(ny * 2.4).toFixed(2)}px`);
-            activeBtn.style.setProperty('--brx', `${(-ny * 5.2).toFixed(2)}deg`);
-            activeBtn.style.setProperty('--bry', `${(nx * 5.2).toFixed(2)}deg`);
+            activeBtn.style.setProperty('--bx', `${(nx * 3).toFixed(2)}px`);
+            activeBtn.style.setProperty('--by', `${(ny * 2.2).toFixed(2)}px`);
+            activeBtn.style.setProperty('--brx', `${(-ny * 5).toFixed(2)}deg`);
+            activeBtn.style.setProperty('--bry', `${(nx * 5).toFixed(2)}deg`);
           }
         }
       }
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
       const target = e.target as HTMLElement | null;
       const glass = target?.closest(
         '.liquid-search-bar, .liquid-glass-interactive, .liquid-cookie-card, .liquid-glass',
@@ -535,6 +594,7 @@ const ReaderShell: React.FC = () => {
 
     let lastHoveredTarget: HTMLElement | null = null;
     const onPointerOver = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
       const target = e.target as HTMLElement | null;
       const interactive = target?.closest(
         `.liquid-hover-group, ${BTN_SELECTOR}`,
@@ -553,9 +613,8 @@ const ReaderShell: React.FC = () => {
       activeEl = null;
       activeBtn = null;
       lastHoveredTarget = null;
-      const backdrop = document.querySelector('.liquid-prism-backdrop') as HTMLElement | null;
-      if (backdrop) {
-        backdrop.style.transform = 'translate3d(0, 0, 0)';
+      if (cachedBackdrop && cachedBackdrop.isConnected) {
+        cachedBackdrop.style.transform = 'translate3d(0, 0, 0)';
       }
     };
 
@@ -565,11 +624,12 @@ const ReaderShell: React.FC = () => {
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
       clearEl(activeEl);
+      clearBtn(activeBtn);
       window.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('pointerover', onPointerOver);
       window.removeEventListener('pointerleave', onPointerLeaveWindow);
     };
-  }, [simpleMode, isAndroidNative]);
+  }, [simpleMode]);
 
   const handleOpenReader = (
     series: Series,
@@ -771,349 +831,110 @@ const ReaderShell: React.FC = () => {
 
   return (
     <MotionConfig reducedMotion={simpleMode ? 'always' : 'user'}>
-      <div className="liquid-ambient-canvas min-h-screen text-[#F5F7FA] flex flex-col lg:flex-row">
-        {/* Ambient refractive backdrop (omitted completely in Simple Mode) */}
+      <div className="liquid-ambient-canvas min-h-[100dvh] w-full text-[#F5F7FA] flex flex-col">
+        {/* Ambient drifting caustic orbs (0ms blur cost, identical in preview & standalone Android; omitted in Smooth Mode) */}
         {!simpleMode && (
           <div aria-hidden="true" className="liquid-prism-backdrop">
-            {!isAndroidNative && (
-              <>
-                <div className="liquid-prism-orb liquid-prism-orb-blue" />
-                <div className="liquid-prism-orb liquid-prism-orb-violet" />
-                <div className="liquid-prism-orb liquid-prism-orb-warm" />
-              </>
-            )}
+            <div className="liquid-prism-orb liquid-prism-orb-blue" />
+            <div className="liquid-prism-orb liquid-prism-orb-violet" />
+            <div className="liquid-prism-orb liquid-prism-orb-warm" />
           </div>
         )}
         {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
         <AppUpdateBanner />
         <OfflineIndicator onOpenDownloads={() => setActiveTab('downloads')} />
 
-        {/* Desktop Persistent Dark Liquid Glass Left Navigation Rail */}
-        <aside className="liquid-glass-bar hidden lg:flex lg:w-60 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 border-r border-white/10 px-4 py-6 z-30">
-          <div className="flex items-center justify-between gap-2 px-2 mb-7">
-            <button
-              type="button"
-              onClick={() => setAboutOpen(true)}
-              aria-label="About Mudai"
-              title="About Mudai"
-              className="flex items-center min-w-0 rounded-xl hover:opacity-95 active:scale-[0.97] transition-all focus-visible:outline-none"
-            >
-              <MudaiLogoMark />
-            </button>
-            <PWAInstallButton compact />
-          </div>
-
-          <nav aria-label="Primary navigation" className="flex-1 space-y-1.5">
-            {DESKTOP_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              const badgeCount =
-                item.id === 'updates'
-                  ? unreadUpdates
-                  : item.id === 'downloads'
-                    ? downloadedCount
-                    : item.id === 'sources'
-                      ? extensionUpdateCount
-                      : 0;
-              return (
-                <React.Fragment key={item.id}>
-                  <motion.button
-                    type="button"
-                    whileTap={{scale: 0.97}}
-                    transition={SPRING_ICON}
-                    onClick={() => handleSelectTab(item.id)}
-                    className={`liquid-nav-btn group relative flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition-colors whitespace-nowrap ${
-                      active && !chatOpen
-                        ? 'text-white'
-                        : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-                    }`}
-                  >
-                    {active && !chatOpen && (
-                      <motion.span
-                        layoutId="desktop-nav-pill"
-                        transition={SPRING_NAV}
-                        className="liquid-nav-lens inset-0 rounded-2xl"
-                      />
-                    )}
-                    <span className="relative z-10 flex items-center gap-3">
-                      <motion.span
-                        animate={{scale: active && !chatOpen ? 1.08 : 1}}
-                        whileHover={{scale: 1.16, y: -1}}
-                        transition={SPRING_ICON}
-                        className="inline-flex items-center justify-center"
-                      >
-                        <Icon
-                          className={`h-[18px] w-[18px] shrink-0 transition-colors ${
-                            active && !chatOpen
-                              ? 'liquid-nav-icon-glow text-white'
-                              : 'text-[#A1A1AA] group-hover:text-white'
-                          }`}
-                          strokeWidth={active && !chatOpen ? 2.2 : 1.8}
-                        />
-                      </motion.span>
-                      <span
-                        className={`liquid-hover-glow ${
-                          active && !chatOpen
-                            ? 'font-semibold tracking-[-0.01em] drop-shadow-[0_0_12px_rgba(255,255,255,0.48)]'
-                            : ''
-                        }`}
-                      >
-                        {item.label}
-                      </span>
-                    </span>
-                    {badgeCount > 0 && (
-                      <span
-                        className={`relative z-10 font-mono text-xs tabular-nums ${
-                          active && !chatOpen ? 'text-white/95 font-semibold' : 'text-[#A1A1AA]'
-                        }`}
-                      >
-                        {badgeCount}
-                      </span>
-                    )}
-                  </motion.button>
-
-                  {/* Global Chat sits right beside Profile in the main navigation rail */}
-                  {item.id === 'stats' && (
-                    <motion.button
-                      type="button"
-                      whileTap={{scale: 0.97}}
-                      transition={SPRING_ICON}
-                      onClick={() => {
-                        triggerFeedback('nav');
-                        setChatOpen(true);
-                      }}
-                      className={`liquid-nav-btn group relative flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition-colors whitespace-nowrap ${
-                        chatOpen ? 'text-white' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
-                      }`}
-                    >
-                      {chatOpen && (
-                        <motion.span
-                          layoutId="desktop-nav-pill"
-                          transition={SPRING_NAV}
-                          className="liquid-nav-lens inset-0 rounded-2xl"
-                        />
-                      )}
-                      <span className="relative z-10 flex items-center gap-3">
-                        <motion.span
-                          animate={{scale: chatOpen ? 1.08 : 1}}
-                          whileHover={{scale: 1.16, y: -1}}
-                          transition={SPRING_ICON}
-                          className="inline-flex items-center justify-center"
-                        >
-                          <MessageCircle
-                            className={`h-[18px] w-[18px] shrink-0 transition-colors ${
-                              chatOpen
-                                ? 'liquid-nav-icon-glow text-white'
-                                : 'text-[#A1A1AA] group-hover:text-white'
-                            }`}
-                            strokeWidth={chatOpen ? 2.2 : 1.8}
-                          />
-                        </motion.span>
-                        <span
-                          className={`liquid-hover-glow ${
-                            chatOpen
-                              ? 'font-semibold tracking-[-0.01em] drop-shadow-[0_0_12px_rgba(255,255,255,0.48)]'
-                              : ''
-                          }`}
-                        >
-                          Global Chat
-                        </span>
-                      </span>
-                      <span className="relative z-10 font-mono text-[10px] font-semibold liquid-text-shimmer-silver-soft">
-                        1/day
-                      </span>
-                    </motion.button>
-                  )}
-                </React.Fragment>
-              );
-            })}
-
-            {/* Desktop Supporter Section (Golden Cookie kept standalone) */}
-            <div className="pt-3 mt-3 border-t border-white/10 space-y-1">
-              <motion.button
+        {/* Unified Mobile Liquid Glass Top Bar (identical in preview & standalone Android) */}
+        <header className="liquid-glass-bar sticky top-0 z-30 w-full border-b border-white/10 pt-safe">
+          <div className="mx-auto flex min-h-[56px] w-full max-w-2xl items-center justify-between gap-2 px-4">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
                 type="button"
-                whileTap={{scale: 0.97}}
-                transition={SPRING_ICON}
-                onClick={() => openShop('buy')}
-                className="liquid-nav-btn relative flex min-h-[42px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-semibold transition-colors whitespace-nowrap"
+                onClick={() => setAboutOpen(true)}
+                aria-label="About Mudai"
+                className="inline-flex items-center rounded-xl active:scale-95 transition-transform focus-visible:outline-none"
               >
-                <span className="relative z-10 flex items-center gap-3">
-                  <Cookie
-                    className="h-[18px] w-[18px] shrink-0 text-amber-400 liquid-icon-glow-gold"
-                    strokeWidth={1.9}
-                  />
-                  <span className="liquid-text-shimmer-gold">
-                    {profile.isAdFree || profile.cookieSupporter
-                      ? 'Cookie Supporter'
-                      : 'Buy Me a Cookie'}
-                  </span>
-                </span>
-              </motion.button>
+                <MudaiLogoMark compact />
+              </button>
+              <h1 className="truncate text-[17px] font-bold tracking-tight liquid-text-shimmer-silver">
+                {activeTab === 'library' ? 'Mudai' : VIEW_TITLES[activeTab]}
+              </h1>
             </div>
-          </nav>
 
-          {/* Bottom Cloud Sync / Profile Shortcut */}
-          <div className="border-t border-white/10 pt-4 mt-4">
-            <button
-              type="button"
-              onClick={() => {
-                if (!user) {
-                  setForceUsernameModal(false);
-                  setAuthModalOpen(true);
-                } else {
-                  handleSelectTab('stats');
-                }
-              }}
-              className="liquid-nav-btn flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors"
-            >
-              {user ? (
-                <Cloud className="relative z-10 h-4 w-4 shrink-0 text-[#E4E4E7]" />
-              ) : (
-                <CloudOff className="relative z-10 h-4 w-4 shrink-0 text-[#71717A]" />
-              )}
-              <div className="relative z-10 min-w-0">
-                <p className="liquid-hover-glow truncate text-xs font-semibold text-[#F5F7FA]">
-                  {profile.displayName || user?.displayName || 'Sign In / Guest'}
-                </p>
-                <p
-                  className={`truncate text-[11px] font-medium ${
-                    profile.username ? 'liquid-text-shimmer-silver-soft' : 'text-[#71717A]'
-                  }`}
+            <div className="flex items-center gap-0.5 shrink-0">
+              {incognitoActive && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIncognitoMode(false);
+                    notify('Incognito Mode turned off.');
+                  }}
+                  aria-label="Turn off Incognito Mode"
+                  title="Incognito active — tap to turn off"
+                  className="liquid-glass-subtle mr-1 inline-flex min-h-[34px] items-center gap-1 rounded-full border border-white/20 px-2.5 text-[11px] font-semibold text-[#F4F4F5]"
                 >
-                  {profile.username
-                    ? `@${profile.username}`
-                    : user
-                      ? syncStatus === 'synced'
-                        ? 'Claim @username'
-                        : 'Syncing...'
-                      : 'Email, Guest, Google, Apple'}
-                </p>
-              </div>
-            </button>
-            <p className="mt-2 px-2.5 font-mono text-[10px] text-[#52525B] select-none">
-              Version {APP_VERSION}
-            </p>
-          </div>
-        </aside>
-
-        {/* Mobile Liquid Glass Top Bar (consistent on web & standalone Android) */}
-        <header className="liquid-glass-bar lg:hidden sticky top-0 z-30 h-[56px] border-b border-white/10 px-4 flex items-center justify-between gap-2 pt-safe">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setAboutOpen(true)}
-              aria-label="About Mudai"
-              className="inline-flex items-center rounded-xl active:scale-95 transition-transform focus-visible:outline-none"
-            >
-              <MudaiLogoMark compact />
-            </button>
-            <h1 className="truncate text-base font-bold tracking-tight liquid-text-shimmer-silver">
-              {activeTab === 'library' ? 'Mudai' : VIEW_TITLES[activeTab]}
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShopOpen(true)}
-              aria-label="Buy Me a Cookie"
-              className="flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl text-amber-400 hover:text-amber-300 transition-colors"
-            >
-              <Cookie className="h-[19px] w-[19px] liquid-icon-glow-gold" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectTab('updates')}
-              aria-label="Release updates"
-              className={`relative flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl transition-all ${
-                activeTab === 'updates'
-                  ? 'text-white liquid-nav-icon-glow'
-                  : 'text-[#A1A1AA] hover:text-white'
-              }`}
-            >
-              {navGlowBurst?.tab === 'updates' && (
-                <span
-                  key={navGlowBurst.nonce}
-                  aria-hidden="true"
-                  className="liquid-nav-glow-burst"
-                />
+                  <EyeOff className="h-3.5 w-3.5" />
+                  <span>Incognito</span>
+                </button>
               )}
-              <Bell className="relative z-10 h-[19px] w-[19px]" />
-              {unreadUpdates > 0 && (
-                <span className="absolute top-2 right-1.5 z-10 font-mono text-[9px] font-bold text-[#E4E4E7] tabular-nums">
-                  {unreadUpdates}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectTab('settings')}
-              aria-label="Settings"
-              className={`relative flex min-h-[44px] min-w-[40px] -mr-2 items-center justify-center rounded-xl transition-all ${
-                activeTab === 'settings'
-                  ? 'text-white liquid-nav-icon-glow'
-                  : 'text-[#A1A1AA] hover:text-white'
-              }`}
-            >
-              {navGlowBurst?.tab === 'settings' && (
-                <span
-                  key={navGlowBurst.nonce}
-                  aria-hidden="true"
-                  className="liquid-nav-glow-burst"
-                />
-              )}
-              <Settings className="relative z-10 h-[19px] w-[19px]" />
-            </button>
+              <button
+                type="button"
+                onClick={() => openShop('buy')}
+                aria-label="Buy Me a Cookie"
+                className="flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl text-amber-400 hover:text-amber-300 transition-colors"
+              >
+                <Cookie className="h-[19px] w-[19px] liquid-icon-glow-gold" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectTab('updates')}
+                aria-label="Release updates"
+                className={`relative flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl transition-all ${
+                  activeTab === 'updates'
+                    ? 'text-white liquid-nav-icon-glow'
+                    : 'text-[#A1A1AA] hover:text-white'
+                }`}
+              >
+                {navGlowBurst?.tab === 'updates' && (
+                  <span
+                    key={navGlowBurst.nonce}
+                    aria-hidden="true"
+                    className="liquid-nav-glow-burst"
+                  />
+                )}
+                <Bell className="relative z-10 h-[19px] w-[19px]" />
+                {unreadUpdates > 0 && (
+                  <span className="absolute top-2 right-1.5 z-10 font-mono text-[9px] font-bold text-[#E4E4E7] tabular-nums">
+                    {unreadUpdates}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectTab('settings')}
+                aria-label="Settings"
+                className={`relative flex min-h-[44px] min-w-[40px] -mr-2 items-center justify-center rounded-xl transition-all ${
+                  activeTab === 'settings'
+                    ? 'text-white liquid-nav-icon-glow'
+                    : 'text-[#A1A1AA] hover:text-white'
+                }`}
+              >
+                {navGlowBurst?.tab === 'settings' && (
+                  <span
+                    key={navGlowBurst.nonce}
+                    aria-hidden="true"
+                    className="liquid-nav-glow-burst"
+                  />
+                )}
+                <Settings className="relative z-10 h-[19px] w-[19px]" />
+              </button>
+            </div>
           </div>
         </header>
 
-        {/* Main Content Workspace with Connected Flow Transitions */}
-        <main className="flex-1 lg:pl-60 pb-24 lg:pb-12">
-          <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-10 lg:py-8">
-            <div className="hidden lg:flex lg:items-center lg:justify-between mb-7">
-              <motion.h1
-                key={`title-${activeTab}`}
-                initial={simpleMode ? false : {opacity: 0, y: 4}}
-                animate={{opacity: 1, y: 0}}
-                transition={{duration: simpleMode ? 0 : 0.16, ease: EASE_FLOW}}
-                className="text-2xl font-bold tracking-tight liquid-text-shimmer-silver"
-              >
-                {VIEW_TITLES[activeTab]}
-              </motion.h1>
-
-              <div className="flex items-center gap-2">
-                {incognitoActive && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIncognitoMode(false);
-                      notify('Incognito Mode turned off.');
-                    }}
-                    title="Incognito active — click to turn off"
-                    className="liquid-glass-subtle inline-flex min-h-[38px] items-center gap-1.5 rounded-2xl border border-white/25 px-3 text-xs font-semibold text-[#F4F4F5] hover:bg-white/12 transition-colors"
-                  >
-                    <EyeOff className="h-3.5 w-3.5" />
-                    <span>Incognito</span>
-                  </button>
-                )}
-                <motion.button
-                  type="button"
-                  whileHover={simpleMode ? undefined : {scale: 1.02}}
-                  whileTap={simpleMode ? undefined : {scale: 0.96}}
-                  transition={SPRING_ICON}
-                  onClick={() => openShop('buy')}
-                  className="liquid-glass-subtle inline-flex min-h-[38px] items-center gap-2 rounded-2xl border-amber-400/25 px-3.5 text-xs font-semibold hover:bg-amber-400/10 transition-colors"
-                >
-                  <Cookie className="h-3.5 w-3.5 text-amber-400 liquid-icon-glow-gold" />
-                  <span className="liquid-text-shimmer-gold">
-                    {profile.isAdFree || profile.cookieSupporter
-                      ? 'Cookie Supporter'
-                      : 'Buy Me a Cookie'}
-                  </span>
-                </motion.button>
-              </div>
-            </div>
-
+        {/* Unified Mobile-First Apple-Fluid Main Workspace */}
+        <main className="flex-1 w-full pb-32">
+          <div className="mx-auto w-full max-w-2xl px-4 pt-4 pb-4">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={activeTab}
@@ -1198,12 +1019,12 @@ const ReaderShell: React.FC = () => {
           </div>
         </main>
 
-        {/* Mobile Floating Liquid Glass Capsule Dock (docked solid OLED bar in Smooth Mode) */}
+        {/* Unified Floating Liquid Glass Capsule Dock (identical across preview & standalone Android) */}
         <nav
           aria-label="Mobile navigation"
-          className="mudai-mobile-nav-shell lg:hidden fixed bottom-0 left-0 right-0 z-30 pointer-events-none px-2.5 pb-2 pb-safe"
+          className="mudai-mobile-nav-shell fixed bottom-0 left-0 right-0 z-30 pointer-events-none px-3 pb-3 pb-safe"
         >
-          <div className="liquid-glass-lens pointer-events-auto mx-auto max-w-md rounded-[28px] px-1 py-1">
+          <div className="liquid-glass-lens pointer-events-auto mx-auto w-full max-w-[460px] rounded-[28px] px-1.5 py-1">
             <div className="grid grid-cols-6 h-[56px] items-center">
               {MOBILE_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
@@ -1422,7 +1243,7 @@ const ReaderShell: React.FC = () => {
         {/* Animated Liquid Glass Toast Stack */}
         <div
           aria-live="polite"
-          className="fixed bottom-20 lg:bottom-6 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 pointer-events-none"
+          className="fixed bottom-24 inset-x-4 mx-auto max-w-md z-50 flex flex-col gap-2 pointer-events-none"
         >
           <AnimatePresence>
             {toasts.map((toast) => (
@@ -1432,12 +1253,12 @@ const ReaderShell: React.FC = () => {
                 animate={{opacity: 1, y: 0, scale: 1}}
                 exit={{opacity: 0, y: 8, scale: 0.96}}
                 transition={{duration: 0.18, ease: EASE_FLOW}}
-                className={`pointer-events-auto rounded-2xl border px-4 py-2.5 text-xs font-medium shadow-[0_18px_40px_rgba(0,0,0,0.85)] backdrop-blur-2xl ${
+                className={`pointer-events-auto rounded-2xl border px-4 py-2.5 text-xs font-medium shadow-[0_18px_40px_rgba(0,0,0,0.85)] backdrop-blur-md ${
                   toast.tone === 'error'
-                    ? 'border-white/25 bg-[#18181B]/80 text-[#F4F4F5]'
+                    ? 'border-white/25 bg-[#18181B]/88 text-[#F4F4F5]'
                     : toast.tone === 'success'
-                      ? 'border-white/22 bg-[#141417]/75 text-[#F4F4F5]'
-                      : 'border-white/14 bg-[#0D0D10]/72 text-[#D4D4D8]'
+                      ? 'border-white/22 bg-[#141417]/84 text-[#F4F4F5]'
+                      : 'border-white/14 bg-[#0D0D10]/82 text-[#D4D4D8]'
                 }`}
               >
                 {toast.message}

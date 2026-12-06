@@ -308,7 +308,7 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
           animate={{opacity: 1}}
           exit={{opacity: 0}}
           transition={MAC_BACKDROP_TRANSITION}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/82 backdrop-blur-lg p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/84 p-4"
           onClick={() => {
             if (!isOnboardingStep || profile.username) onClose();
           }}

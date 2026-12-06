@@ -1,16 +1,16 @@
 {
-  "appVersion": "1.5.1",
-  "webBuildId": "2026.12.06.2",
-  "nativeVersionCode": 20,
+  "appVersion": "1.0.0",
+  "webBuildId": "1.0.0",
+  "nativeVersionCode": 1,
   "updateType": "release",
-  "releaseTitle": "Mudai v1.5.1 — Google Play Release",
+  "releaseTitle": "Mudai v1.0 — Google Play Release",
   "publishedAt": "2026-12-06",
-  "releaseNotes": "Google Play-only build with Google Play Billing, zero third-party ad SDKs, and Global Chat limited to 1 message per person per day.",
+  "releaseNotes": "Initial Google Play Store release of Mudai with offline downloads, Global Chat, Smooth Mode, and Google Play updates.",
   "changes": [
-    "Google Play-only build with Google Play Billing (Google Pay) and zero third-party ad SDKs",
-    "Global Chat only with strictly 1 message per person per day",
-    "Expanded Top Manga & Top Manhwa feeds with 100+ popular titles per page",
-    "Smart chapter-range batch downloads and Download While Reading"
+    "Initial Google Play release with built-in Mudai manga & manhwa catalog and custom source support",
+    "Offline chapter downloads with smart chapter-range batch saving and Download While Reading",
+    "Global Chat (1 message per person per day), optional cloud sync, and Smooth Mode",
+    "Google Play Billing (Google Pay) support and Google Play Store automatic updates"
   ],
   "forceReload": false
 }

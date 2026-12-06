@@ -591,7 +591,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
       animate={{opacity: 1}}
       exit={{opacity: 0}}
       transition={MAC_BACKDROP_TRANSITION}
-      className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md"
+      className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/80"
       onClick={onClose}
     >
       <motion.div

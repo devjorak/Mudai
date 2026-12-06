@@ -31,4 +31,4 @@ To activate the in-app **Buy with Google Play / GPay** button:
   - Account info (Email address, User ID) — Optional, used for app functionality / cloud sync / Global Chat, encrypted in transit, user can request deletion in-app.
   - Purchase history — Managed by Google Play Billing for supporter unlock.
 - **Target SDK**: API 35 (Android 15) — already set in `android/app/build.gradle.kts`.
-- **Version**: `versionCode = 20`, `versionName = "1.5.1"`.
+- **Version**: `versionCode = 1`, `versionName = "1.0.0"`.

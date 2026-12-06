@@ -1,7 +1,6 @@
 import React, {useState} from 'react';
 import {Check, Sparkles, Zap} from 'lucide-react';
 import {
-  isMobileOrTouchDevice,
   markVisualModePromptDone,
   setSimpleMode,
 } from '../services/appearancePrefs';
@@ -15,11 +14,7 @@ export const PerformanceSetupModal: React.FC<PerformanceSetupModalProps> = ({
   open,
   onComplete,
 }) => {
-  const isMobile = isMobileOrTouchDevice();
-  // Default highlight: Smooth Mode on phones, Liquid Glass on PC
-  const [selectedMode, setSelectedMode] = useState<'smooth' | 'glass'>(
-    isMobile ? 'smooth' : 'glass',
-  );
+  const [selectedMode, setSelectedMode] = useState<'smooth' | 'glass'>('glass');
 
   if (!open) return null;
 
@@ -49,13 +44,13 @@ export const PerformanceSetupModal: React.FC<PerformanceSetupModalProps> = ({
             Choose your look &amp; speed
           </h2>
           <p className="text-xs leading-relaxed text-[#A1A1AA]">
-            Want ultra-smooth, zero-lag scrolling without heavy visual effects, or full Liquid Glass
-            visuals? You can switch anytime in Settings.
+            Pick GPU-accelerated 3D Liquid Glass effects or zero-animation Smooth Mode for older
+            devices. Switch anytime in Settings.
           </p>
         </div>
 
         <div className="space-y-3">
-          {/* Option 1: Smooth Native Mode (Clean Zero-Effects OLED) */}
+          {/* Option 1: Smooth Native Mode (Clean Zero-Animations OLED) */}
           <button
             type="button"
             onClick={() => setSelectedMode('smooth')}
@@ -79,17 +74,12 @@ export const PerformanceSetupModal: React.FC<PerformanceSetupModalProps> = ({
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-[#F4F4F5]">
-                      Smooth Mode (Zero Lag)
+                      Smooth Mode (No Animations)
                     </span>
-                    {isMobile && (
-                      <span className="rounded-md border border-emerald-400/35 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
-                        Recommended for Phone
-                      </span>
-                    )}
                   </div>
                   <p className="text-xs leading-relaxed text-[#A1A1AA]">
-                    Clean, crisp flat OLED dark interface with all blur, glows, and heavy animations
-                    turned off for instant zero-lag scrolling and better battery life.
+                    Clean flat OLED dark interface with all blur, glows, bulge, and animations
+                    turned off for maximum speed and battery life.
                   </p>
                 </div>
               </div>
@@ -105,7 +95,7 @@ export const PerformanceSetupModal: React.FC<PerformanceSetupModalProps> = ({
             </div>
           </button>
 
-          {/* Option 2: Liquid Glass Mode (Full Visual Effects) */}
+          {/* Option 2: 3D Liquid Glass Mode (GPU Accelerated) */}
           <button
             type="button"
             onClick={() => setSelectedMode('glass')}
@@ -129,17 +119,15 @@ export const PerformanceSetupModal: React.FC<PerformanceSetupModalProps> = ({
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-[#F4F4F5]">
-                      Liquid Glass Mode
+                      3D Liquid Glass Mode
                     </span>
-                    {!isMobile && (
-                      <span className="rounded-md border border-white/20 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#E4E4E7]">
-                        Recommended for PC
-                      </span>
-                    )}
+                    <span className="font-mono text-[10px] font-semibold text-[#A1A1AA]">
+                      GPU Accelerated
+                    </span>
                   </div>
                   <p className="text-xs leading-relaxed text-[#A1A1AA]">
-                    Full frosted glass top bar, floating bottom capsule dock, metallic highlights,
-                    and smooth animations.
+                    Full frosted floating chrome, tactile 3D glass bulge &amp; tilt, metallic light
+                    sweeps, and GPU-composited animations.
                   </p>
                 </div>
               </div>

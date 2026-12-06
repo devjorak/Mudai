@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import {CoverImage} from '../components/CoverImage';
 import {useApp} from '../context/AppContext';
-import {isMobileOrTouchDevice, useSimpleMode} from '../services/appearancePrefs';
 import {triggerFeedback} from '../services/feedbackService';
 import {
   ALL_GENRES,
@@ -47,8 +46,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   initialSourceId,
 }) => {
   const {extensions, library, settings, updateSettings, addOrUpdateLibrary} = useApp();
-  const [simpleMode] = useSimpleMode();
-  const isMobileFast = useMemo(() => simpleMode || isMobileOrTouchDevice(), [simpleMode]);
 
   const enabledExtensions = useMemo(() => {
     const enabled = extensions.filter((e) => e.enabled);
@@ -406,9 +403,9 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           {searchExpanded && (
             <motion.div
               key="discover-search-popup"
-              initial={{opacity: 0, y: -10, scale: 0.985, filter: 'blur(6px)'}}
-              animate={{opacity: 1, y: 0, scale: 1, filter: 'blur(0px)'}}
-              exit={{opacity: 0, y: -8, scale: 0.985, filter: 'blur(4px)'}}
+              initial={{opacity: 0, y: -10, scale: 0.985}}
+              animate={{opacity: 1, y: 0, scale: 1}}
+              exit={{opacity: 0, y: -8, scale: 0.985}}
               transition={SPRING_PANEL}
               className="origin-top"
             >
@@ -815,8 +812,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         </div>
       ) : (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-            {results.map((item, idx) => {
+          <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3">
+            {results.map((item) => {
               const inLib = Boolean(library[item.id]);
               const sourceLabel =
                 extensions.find((e) => e.id === item.sourceId)?.name || item.sourceId;
@@ -824,8 +821,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
               const cardBody = (
                 <>
-                  <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/24 transition-colors">
-                    {!isMobileFast && <span aria-hidden="true" className="liquid-cover-sheen" />}
+                  <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/24 transition-colors">
                     <button
                       type="button"
                       onClick={() => onSelectSeries(item)}
@@ -834,9 +830,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       <CoverImage
                         src={item.coverUrl}
                         alt={displayTitle}
-                        className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.045]"
+                        className="h-full w-full"
                       />
                     </button>
+                    <span aria-hidden="true" className="liquid-cover-sheen" />
 
                     <button
                       type="button"
@@ -859,15 +856,15 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectSeries(item)}
-                    className="mt-2.5 text-left"
+                    className="mt-2.5 block w-full min-w-0 space-y-0.5 px-0.5 text-left"
                   >
-                    <h3 className="liquid-hover-glow line-clamp-1 text-sm font-semibold text-[#F4F4F5] transition-colors">
+                    <h3 className="block w-full line-clamp-2 text-[13.5px] font-semibold leading-[1.32] text-[#F4F4F5] break-words">
                       {displayTitle}
                     </h3>
-                    <p className="mt-0.5 line-clamp-1 text-xs text-[#94A3B8]">
+                    <p className="block w-full truncate text-xs leading-normal text-[#94A3B8]">
                       {item.author} · {item.format === 'manhwa' ? 'Manhwa' : 'Manga'}
                     </p>
-                    <p className="mt-0.5 line-clamp-1 text-[11px] text-[#64748B]">
+                    <p className="block w-full truncate text-[11px] leading-normal text-[#71717A]">
                       {sourceLabel}
                       {item.genres.length ? ` · ${item.genres.slice(0, 2).join(', ')}` : ''}
                     </p>
@@ -875,39 +872,13 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 </>
               );
 
-              if (isMobileFast) {
-                return (
-                  <div
-                    key={`${item.sourceId}_${item.id}`}
-                    className="mudai-card-virtual liquid-hover-group group flex flex-col active:scale-[0.98] transition-transform duration-100"
-                  >
-                    {cardBody}
-                  </div>
-                );
-              }
-
               return (
-                <motion.div
+                <div
                   key={`${item.sourceId}_${item.id}`}
-                  initial={{opacity: 0, y: 12, scale: 0.96}}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                    scale: 1,
-                    transition: {
-                      type: 'spring',
-                      stiffness: 400,
-                      damping: 28,
-                      delay: Math.min((idx % 20) * 0.015, 0.2),
-                    },
-                  }}
-                  whileHover={{y: -5}}
-                  whileTap={{scale: 0.965}}
-                  transition={{type: 'spring', stiffness: 440, damping: 28}}
-                  className="mudai-card-virtual liquid-hover-group group flex flex-col"
+                  className="liquid-hover-group group flex w-full min-w-0 flex-col"
                 >
                   {cardBody}
-                </motion.div>
+                </div>
               );
             })}
           </div>

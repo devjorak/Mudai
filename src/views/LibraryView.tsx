@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import {CoverImage} from '../components/CoverImage';
 import {useApp} from '../context/AppContext';
-import {isMobileOrTouchDevice, useSimpleMode} from '../services/appearancePrefs';
 import {matchesLibraryPowerQuery} from '../services/readerEnhancements';
 import {getDisplayTitle} from '../services/sourceRegistry';
 import type {LibraryItem, Series, ShelfType} from '../types/reader';
@@ -68,8 +67,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     removeFromLibrary,
     notify,
   } = useApp();
-  const [simpleMode] = useSimpleMode();
-  const isMobileFast = useMemo(() => simpleMode || isMobileOrTouchDevice(), [simpleMode]);
   const [activeFilter, setActiveFilter] = useState<LibraryFilter>('all');
   const [sortBy, setSortBy] = useState<SortKey>('recent');
   const [randomSeed, setRandomSeed] = useState(() => Date.now());
@@ -217,50 +214,49 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   ];
 
   return (
-    <div className="space-y-8">
-      {/* Dominant Focal Anchor: Continue Reading */}
+    <div className="space-y-6">
+      {/* Dominant Focal Anchor: Continue Reading (Apple-fluid horizontal card) */}
       {continueItem && (
         <section aria-label="Continue reading">
-          <div className="liquid-hover-group liquid-glass relative overflow-hidden rounded-3xl p-5 sm:p-7">
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-[136px_1fr] sm:items-center">
+          <div className="liquid-glass relative overflow-hidden rounded-3xl p-4 sm:p-5">
+            <div className="flex items-start gap-4">
               <button
                 type="button"
                 onClick={() => onSelectSeries(libraryItemToSeries(continueItem))}
-                className="relative mx-auto sm:mx-0 block w-32 sm:w-[136px] shrink-0 overflow-hidden rounded-2xl text-left group"
+                className="relative block w-[92px] sm:w-[112px] shrink-0 overflow-hidden rounded-2xl text-left group"
               >
-                <span aria-hidden="true" className="liquid-cover-sheen" />
                 <CoverImage
                   src={continueItem.coverUrl}
                   alt={getDisplayTitle(continueItem, settings.preferEnglishTitles)}
                   priority
-                  className="aspect-[3/4] w-full rounded-2xl border border-white/10 transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                  className="aspect-[3/4] w-full rounded-2xl border border-white/10"
                 />
               </button>
 
-              <div className="flex flex-col min-w-0">
-                <p className="text-xs font-medium text-[#A1A1AA]">
+              <div className="flex flex-1 flex-col min-w-0">
+                <p className="text-[11px] font-medium text-[#A1A1AA] truncate">
                   Continue reading · {continueItem.format === 'manhwa' ? 'Long Strip' : 'Manga'}
                 </p>
-                <h2 className="liquid-hover-glow mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#F5F7FA]">
+                <h2 className="mt-1 line-clamp-2 text-[17px] sm:text-xl font-bold leading-snug tracking-tight text-[#F5F7FA] break-words">
                   {getDisplayTitle(continueItem, settings.preferEnglishTitles)}
                 </h2>
-                <p className="mt-1 text-sm text-[#94A3B8]">
+                <p className="mt-0.5 truncate text-xs text-[#94A3B8]">
                   {continueItem.author}
-                  {continueItem.genres.length ? ` · ${continueItem.genres.slice(0, 3).join(' · ')}` : ''}
+                  {continueItem.genres.length ? ` · ${continueItem.genres.slice(0, 2).join(', ')}` : ''}
                 </p>
 
                 {/* Progress Bar & Numeric Readout */}
-                <div className="mt-4 max-w-md">
-                  <div className="flex items-center justify-between text-xs text-[#94A3B8] mb-1.5">
-                    <span className="font-mono tabular-nums">
+                <div className="mt-3">
+                  <div className="flex items-center justify-between text-[11px] text-[#94A3B8] mb-1">
+                    <span className="font-mono tabular-nums truncate">
                       {continueItem.lastChapterNumber
                         ? `Ch. ${continueItem.lastChapterNumber}`
                         : 'Not started'}
                       {continueItem.totalPages > 0
-                        ? ` · Page ${continueItem.lastPage + 1}/${continueItem.totalPages}`
+                        ? ` · Pg ${continueItem.lastPage + 1}/${continueItem.totalPages}`
                         : ''}
                     </span>
-                    <span className="font-mono tabular-nums">
+                    <span className="font-mono tabular-nums shrink-0 ml-2">
                       {continueItem.readChapterIds.length}/{Math.max(continueItem.totalChapters, continueItem.readChapterIds.length)} ch
                     </span>
                   </div>
@@ -283,15 +279,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   </div>
                 </div>
 
-                <div className="mt-5 flex flex-wrap items-center gap-3">
+                <div className="mt-3.5 flex flex-wrap items-center gap-2">
                   <motion.button
                     type="button"
                     whileTap={{scale: 0.97}}
                     onClick={() => onQuickResume(continueItem)}
-                    className="liquid-glass-accent inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-white whitespace-nowrap"
+                    className="liquid-glass-accent inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white whitespace-nowrap"
                   >
-                    <Play className="h-4 w-4 fill-current" />
-                    <span className="liquid-btn-glow">
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    <span>
                       {continueItem.lastChapterNumber
                         ? `Resume Ch. ${continueItem.lastChapterNumber}`
                         : 'Start Reading'}
@@ -300,9 +296,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectSeries(libraryItemToSeries(continueItem))}
-                    className="liquid-glass-subtle inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-[#F5F7FA] hover:text-white transition-colors whitespace-nowrap"
+                    className="liquid-glass-subtle inline-flex min-h-[40px] items-center justify-center rounded-xl px-3.5 text-xs font-medium text-[#F5F7FA] hover:text-white transition-colors whitespace-nowrap"
                   >
-                    <span className="liquid-btn-glow">Chapters &amp; Info</span>
+                    <span>Info</span>
                   </button>
                 </div>
               </div>
@@ -557,8 +553,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-            {filteredItems.map((item, idx) => {
+          <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3">
+            {filteredItems.map((item) => {
               const unread = Math.max(0, item.totalChapters - item.readChapterIds.length);
               const isOffline = downloadedSeriesIds.has(item.seriesId);
               const progressPct =
@@ -568,13 +564,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
               const cardInner = (
                 <>
-                  <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/24 transition-colors">
-                    {!isMobileFast && <span aria-hidden="true" className="liquid-cover-sheen" />}
+                  <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/24 transition-colors">
                     <CoverImage
                       src={item.coverUrl}
                       alt={getDisplayTitle(item, settings.preferEnglishTitles)}
-                      className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.045]"
+                      className="h-full w-full"
                     />
+                    <span aria-hidden="true" className="liquid-cover-sheen" />
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
 
                     {/* Unread numeric counter or Bulk Select check */}
@@ -627,17 +623,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </div>
                   </div>
 
-                  <h3 className="liquid-hover-glow mt-2.5 line-clamp-1 text-sm font-semibold text-[#F4F4F5] transition-colors">
-                    {getDisplayTitle(item, settings.preferEnglishTitles)}
-                  </h3>
-                  <p className="mt-0.5 line-clamp-1 text-xs text-[#A1A1AA]">
-                    {item.author}
-                    {item.lastChapterNumber ? ` · Ch. ${item.lastChapterNumber}` : ''}
-                  </p>
+                  <div className="mt-2.5 w-full min-w-0 space-y-0.5 px-0.5">
+                    <h3 className="block w-full line-clamp-2 text-[13.5px] font-semibold leading-[1.32] text-[#F4F4F5] break-words">
+                      {getDisplayTitle(item, settings.preferEnglishTitles)}
+                    </h3>
+                    <p className="block w-full truncate text-xs leading-normal text-[#A1A1AA]">
+                      {item.author}
+                      {item.lastChapterNumber ? ` · Ch. ${item.lastChapterNumber}` : ''}
+                    </p>
+                  </div>
                 </>
               );
 
-              const cardClassName = `mudai-card-virtual liquid-hover-group group flex flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-2xl ${
+              const cardClassName = `liquid-hover-group group flex w-full min-w-0 flex-col items-stretch text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-2xl ${
                 selectMode && selectedIds.has(item.seriesId)
                   ? 'ring-2 ring-white/75 p-1 -m-1'
                   : ''
@@ -648,43 +646,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 else onSelectSeries(libraryItemToSeries(item));
               };
 
-              if (isMobileFast) {
-                return (
-                  <button
-                    key={item.seriesId}
-                    type="button"
-                    onClick={handleCardClick}
-                    className={`${cardClassName} active:scale-[0.97] transition-transform duration-100`}
-                  >
-                    {cardInner}
-                  </button>
-                );
-              }
-
               return (
-                <motion.button
+                <button
                   key={item.seriesId}
                   type="button"
-                  initial={{opacity: 0, y: 12, scale: 0.96}}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                    scale: 1,
-                    transition: {
-                      type: 'spring',
-                      stiffness: 400,
-                      damping: 28,
-                      delay: Math.min(idx * 0.018, 0.22),
-                    },
-                  }}
-                  whileHover={{y: -5}}
-                  whileTap={{scale: 0.965}}
-                  transition={{type: 'spring', stiffness: 440, damping: 28}}
                   onClick={handleCardClick}
                   className={cardClassName}
                 >
                   {cardInner}
-                </motion.button>
+                </button>
               );
             })}
           </div>

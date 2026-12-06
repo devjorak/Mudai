@@ -1,11 +1,11 @@
-export const APP_VERSION = '1.5.1';
-export const OTA_WEB_BUILD_ID = '2026.12.06.2';
-export const CURRENT_RELEASE_TITLE = 'Mudai v1.5.1 — Google Play Release';
+export const APP_VERSION = '1.0.0';
+export const OTA_WEB_BUILD_ID = '1.0.0';
+export const CURRENT_RELEASE_TITLE = 'Mudai v1.0 — Google Play Release';
 export const CURRENT_RELEASE_CHANGES: string[] = [
-  'Google Play-only build with Google Play Billing (Google Pay) and zero third-party ad SDKs',
-  'Simplified community chat to Global Chat only with strictly 1 message per person per day',
-  'Expanded Top Manga & Top Manhwa feeds with 100+ popular titles per page and smooth infinite scroll',
-  'Smart chapter-range batch downloads and Download While Reading background offline caching',
+  'Initial Google Play release with built-in Mudai manga & manhwa catalog and custom source support',
+  'Offline chapter downloads with smart chapter-range batch saving and Download While Reading',
+  'Global Chat (1 message per person per day), optional cloud sync, and Smooth Mode',
+  'Google Play Billing (Google Pay) support and Google Play Store automatic updates',
 ];
 export const MAX_DAILY_ADS = 3;
 export const SIGNED_IN_MAX_DAILY_ADS = 3;

@@ -2,11 +2,9 @@ import React, {useMemo} from 'react';
 import {AnimatePresence, motion} from 'motion/react';
 import {
   Cookie,
-  ExternalLink,
   FileText,
   KeyRound,
   Mail,
-  RefreshCw,
   Smartphone,
   X,
 } from 'lucide-react';
@@ -14,10 +12,7 @@ import mudaiLogoImg from '../assets/images/mudai_logo_1795991004306.jpg';
 import {useApp} from '../context/AppContext';
 import {useAppUpdate} from '../hooks/usePWAInstall';
 import {createMacAppMotion, MAC_BACKDROP_TRANSITION} from '../services/macMotion';
-import {
-  APP_VERSION,
-  getCookieCheckoutUrl,
-} from '../services/supportService';
+import {APP_VERSION} from '../services/supportService';
 
 interface AboutMudaiModalProps {
   open: boolean;
@@ -33,20 +28,20 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
   onOpenShop,
 }) => {
   const {profile, notify} = useApp();
-  const {checkingUpdate, needRefresh, checkForAppUpdate, applyAppUpdate, openWhatsNew} =
-    useAppUpdate();
+  const {checkingUpdate, checkForAppUpdate, openWhatsNew} = useAppUpdate();
   const isSupporter = Boolean(profile.isAdFree || profile.cookieSupporter);
-  const koFiUrl = getCookieCheckoutUrl();
   const macMotion = useMemo(() => createMacAppMotion(0.88), [open]);
 
   const handleCheckUpdate = async () => {
     const result = await checkForAppUpdate();
-    if (result === 'update_found') {
-      notify('A new Mudai update is ready to install!', 'success');
+    if (result === 'opened_play_store') {
+      notify('Checking Google Play Store for Mudai updates...', 'neutral');
+    } else if (result === 'update_found') {
+      notify('A new Mudai update is available on Google Play!', 'success');
     } else if (result === 'offline') {
-      notify('You are offline. Reconnect to check for app updates.', 'neutral');
+      notify('You are offline. Reconnect to check Google Play for updates.', 'neutral');
     } else {
-      notify(`Mudai Version ${APP_VERSION} is up to date.`, 'success');
+      notify(`Mudai v${APP_VERSION} is up to date (updates via Google Play).`, 'success');
     }
   };
 
@@ -58,7 +53,7 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
           animate={{opacity: 1}}
           exit={{opacity: 0}}
           transition={MAC_BACKDROP_TRANSITION}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/78 backdrop-blur-md p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/82 p-4"
           onClick={onClose}
         >
           <motion.div
@@ -89,23 +84,18 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
               transition={{duration: 0.28, delay: 0.04, ease: EASE_FLOW}}
               className="flex flex-col items-center text-center space-y-3.5 pt-1"
             >
-              <motion.div
-                whileHover={{scale: 1.04}}
-                transition={{type: 'spring', stiffness: 380, damping: 24}}
-                className="liquid-hover-group liquid-glass-interactive relative h-24 w-24 overflow-hidden rounded-[26px] p-0.5 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.9),0_0_32px_-8px_rgba(255,255,255,0.18)]"
-              >
-                <span aria-hidden="true" className="liquid-cover-sheen" />
+              <div className="liquid-hover-group liquid-glass-interactive relative h-24 w-24 overflow-hidden rounded-[26px] p-0.5 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.9),0_0_32px_-8px_rgba(255,255,255,0.18)]">
                 <img
                   src={mudaiLogoImg}
                   alt="Mudai App Icon"
                   className="h-full w-full rounded-[24px] object-cover"
                 />
-              </motion.div>
+              </div>
 
               <div className="space-y-1.5">
                 <h2 className="text-xl font-bold tracking-tight liquid-text-shimmer-silver">Mudai</h2>
                 <p className="text-xs text-[#A1A1AA] leading-relaxed max-w-[260px] mx-auto">
-                  A manhwa and manga reader with a dark mode, offline chapters, and sync.
+                  A manhwa and manga reader with a dark mode, offline chapters, and cloud sync.
                 </p>
               </div>
             </motion.div>
@@ -124,7 +114,7 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[#71717A]">Release</span>
                 <span className="font-mono text-[#D4D4D8] tabular-nums">
-                  v{APP_VERSION} · OTA Updates
+                  v{APP_VERSION} · Google Play
                 </span>
               </div>
               <div className="flex items-center justify-between gap-3">
@@ -138,23 +128,24 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
               </div>
             </motion.div>
 
-            {/* Links & Actions */}
+            {/* Actions */}
             <motion.div
               initial={{opacity: 0, y: 8}}
               animate={{opacity: 1, y: 0}}
               transition={{duration: 0.28, delay: 0.12, ease: EASE_FLOW}}
               className="border-t border-white/10 pt-4 space-y-2"
             >
-              <a
-                href={koFiUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenShop('buy');
+                }}
                 className="liquid-cookie-btn min-h-[44px] w-full rounded-2xl px-4 text-xs font-bold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
               >
                 <Cookie className="h-4 w-4" />
-                <span>{isSupporter ? 'Support Again on Ko-fi' : 'Buy Me a Cookie on Ko-fi'}</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
+                <span>{isSupporter ? 'Cookie Supporter · View Shop' : 'Support Mudai · Google Play'}</span>
+              </button>
 
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -179,26 +170,15 @@ export const AboutMudaiModal: React.FC<AboutMudaiModalProps> = ({
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                {needRefresh ? (
-                  <button
-                    type="button"
-                    onClick={() => void applyAppUpdate()}
-                    className="min-h-[40px] rounded-xl bg-white px-3 text-xs font-semibold text-black hover:bg-zinc-200 inline-flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    <span>Apply Update</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={checkingUpdate}
-                    onClick={() => void handleCheckUpdate()}
-                    className="liquid-glass-subtle min-h-[40px] rounded-xl px-3 text-xs font-medium text-[#A1A1AA] hover:text-white disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <Smartphone className="h-3.5 w-3.5" />
-                    <span>{checkingUpdate ? 'Checking...' : 'Check Updates'}</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={checkingUpdate}
+                  onClick={() => void handleCheckUpdate()}
+                  className="liquid-glass-subtle min-h-[40px] rounded-xl px-3 text-xs font-medium text-[#A1A1AA] hover:text-white disabled:opacity-60 inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Smartphone className="h-3.5 w-3.5" />
+                  <span>{checkingUpdate ? 'Checking...' : 'Play Store Updates'}</span>
+                </button>
 
                 <button
                   type="button"

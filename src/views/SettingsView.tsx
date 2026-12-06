@@ -24,9 +24,8 @@ import {
   Zap,
 } from 'lucide-react';
 import {LiquidSegmentedControl, LiquidSwitch} from '../components/LiquidControls';
-import {InstallGuideModal} from '../components/PWAInstallButton';
 import {useApp} from '../context/AppContext';
-import {useAppUpdate, usePWAInstall} from '../hooks/usePWAInstall';
+import {useAppUpdate} from '../hooks/usePWAInstall';
 import {isAndroidStandaloneWebView, useSimpleMode} from '../services/appearancePrefs';
 import {useFeedbackPrefs} from '../services/feedbackService';
 import {formatBytes} from '../services/offlineStore';
@@ -79,16 +78,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
 
   const {soundEnabled, hapticsEnabled, setSoundEnabled, setHapticsEnabled} = useFeedbackPrefs();
   const [simpleMode, setSimpleMode] = useSimpleMode();
-  const {isInstallable, isInstalled, isAndroid, install} = usePWAInstall();
-  const {appVersion, needRefresh, checkingUpdate, checkForAppUpdate, applyAppUpdate} =
-    useAppUpdate();
+  const {appVersion, checkingUpdate, checkForAppUpdate} = useAppUpdate();
 
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmClearOffline, setConfirmClearOffline] = useState(false);
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
-  const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [relayInput, setRelayInput] = useState(() => getSourceRelayUrl());
   const [relayBusy, setRelayBusy] = useState(false);
   const [relayMessage, setRelayMessage] = useState<string | null>(null);
@@ -190,17 +186,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
 
   const handleCheckUpdate = async () => {
     const result = await checkForAppUpdate();
-    if (result === 'update_found') {
-      notify('A new Mudai update is ready to install!', 'success');
+    if (result === 'opened_play_store') {
+      notify('Checking Google Play Store for Mudai updates...', 'neutral');
+    } else if (result === 'update_found') {
+      notify('A new Mudai update is available on Google Play!', 'success');
     } else if (result === 'offline') {
-      notify('You are offline. Reconnect to check for app updates.', 'neutral');
+      notify('You are offline. Reconnect to check Google Play for updates.', 'neutral');
     } else {
-      notify(`Mudai v${appVersion} is up to date.`, 'success');
+      notify(`Mudai v${appVersion} is up to date (updates via Google Play).`, 'success');
     }
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 w-full">
       {/* 1. Account & Privacy */}
       <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -662,43 +660,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
             <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[#D4D4D8]" />
             <div>
               <p className="text-sm font-medium text-[#F4F4F5]">
-                {isAndroidNative ? 'Mudai Android' : 'Mudai App'}{' '}
+                Mudai{' '}
                 <span className="font-mono text-xs text-[#71717A]">v{appVersion}</span>
               </p>
               <p className="text-xs text-[#A1A1AA]">
-                {isAndroidNative
-                  ? 'Standalone Android app with on-device sources and offline reading.'
-                  : isInstalled
-                    ? 'Installed as a standalone app with automatic update checks.'
-                    : 'Install Mudai on iOS or Android for fullscreen offline reading.'}
+                App updates are delivered securely through Google Play Store.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {!isInstalled && !isAndroidNative && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (isInstallable) void install();
-                  else setInstallGuideOpen(true);
-                }}
-                className="liquid-glass-accent inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span className="liquid-btn-glow">
-                  {isInstallable ? 'Install App' : 'iOS / Android Guide'}
-                </span>
-              </button>
-            )}
             <button
               type="button"
               disabled={checkingUpdate}
-              onClick={() => (needRefresh ? void applyAppUpdate() : void handleCheckUpdate())}
+              onClick={() => void handleCheckUpdate()}
               className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
               <span className="liquid-btn-glow">
-                {needRefresh ? 'Apply Update' : checkingUpdate ? 'Checking...' : 'Check Updates'}
+                {checkingUpdate ? 'Checking Play Store...' : 'Check Google Play'}
               </span>
             </button>
           </div>
@@ -1012,12 +991,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
           </div>
         </div>
       )}
-
-      <InstallGuideModal
-        open={installGuideOpen}
-        onClose={() => setInstallGuideOpen(false)}
-        defaultTab={isAndroid ? 'android' : 'ios'}
-      />
     </div>
   );
 };
