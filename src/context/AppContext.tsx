@@ -49,15 +49,18 @@ import {
 import {getIncognitoMode, getSeriesNote, setSeriesNote} from '../services/readerEnhancements';
 import {isPlaceholderRepoEntry} from '../services/genericSourceEngine';
 import {
+  BUILTIN_MUDAI_STORE,
   BUILTIN_MUDAI_STORE_ID,
   DEFAULT_EXTENSIONS,
   DEFAULT_EXTENSION_STORES,
+  MUDAI_OFFICIAL_PACKAGES,
   compareSemver,
   fetchCustomExtensionManifest,
   resolveAdapter,
   syncExtensionStoreRepo,
   validateExtensionStoreUrl,
 } from '../services/sourceRegistry';
+import {getPlayBillingState, subscribePlayBilling} from '../services/shopBillingService';
 import {
   getUsernameCooldownInfo,
   isValidUsernameFormat,
@@ -178,43 +181,53 @@ const DEPRECATED_MUDAI_EXT_IDS = new Set([
   'mudai_isekai',
   'mudai_romance',
   'mudai_scifi',
-  'mudai_manhwa',
-  'mudai_manga',
 ]);
 
-function stripBuiltInStore(stores: ExtensionStoreRepo[]): ExtensionStoreRepo[] {
-  return stores.filter((s) => s.id !== BUILTIN_MUDAI_STORE_ID && !s.isBuiltIn);
+const BUILTIN_SEED_FLAG_KEY = 'mudai_builtin_sources_v2';
+
+function withBuiltInMudaiStore(stores: ExtensionStoreRepo[]): ExtensionStoreRepo[] {
+  const withoutBuiltIn = stores.filter((s) => s.id !== BUILTIN_MUDAI_STORE_ID && !s.isBuiltIn);
+  return [BUILTIN_MUDAI_STORE, ...withoutBuiltIn];
 }
 
-function stripBuiltInCatalog(
+function withBuiltInMudaiCatalog(
   catalog: Record<string, StoreCatalogPackage[]>,
 ): Record<string, StoreCatalogPackage[]> {
-  const next = {...catalog};
-  delete next[BUILTIN_MUDAI_STORE_ID];
-  return next;
+  return {
+    ...catalog,
+    [BUILTIN_MUDAI_STORE_ID]: MUDAI_OFFICIAL_PACKAGES,
+  };
 }
 
-function cleanLegacySeededExtensions(list: SourceExtension[]): SourceExtension[] {
-  let alreadyCleaned = false;
+function ensureBuiltInMudaiExtensions(list: SourceExtension[]): SourceExtension[] {
+  let alreadySeeded = false;
   try {
-    alreadyCleaned = localStorage.getItem(STORAGE_KEYS.playStoreCleanV1) === '1';
+    alreadySeeded = localStorage.getItem(BUILTIN_SEED_FLAG_KEY) === '1';
   } catch {
-    alreadyCleaned = true;
+    alreadySeeded = false;
   }
-  const filtered = list.filter((ext) => {
+
+  const cleaned = list.filter((ext) => {
     if (ext.id === 'curated' || DEPRECATED_MUDAI_EXT_IDS.has(ext.id)) return false;
-    // Remove legacy pre-bundled store packages on upgrade; keep any user-added repos, custom JSON, or local packs
-    if (ext.storeId === BUILTIN_MUDAI_STORE_ID) return false;
     return ext.type === 'local' || !isPlaceholderRepoEntry(ext.name, ext.endpointUrl);
   });
-  if (!alreadyCleaned) {
-    try {
-      localStorage.setItem(STORAGE_KEYS.playStoreCleanV1, '1');
-    } catch {
-      // Ignore storage error
+
+  if (alreadySeeded && cleaned.length > 0) {
+    return cleaned;
+  }
+
+  const byId = new Map(cleaned.map((e) => [e.id, e]));
+  for (const def of DEFAULT_EXTENSIONS) {
+    if (!byId.has(def.id)) {
+      byId.set(def.id, def);
     }
   }
-  return filtered;
+  try {
+    localStorage.setItem(BUILTIN_SEED_FLAG_KEY, '1');
+  } catch {
+    // Ignore storage error
+  }
+  return Array.from(byId.values());
 }
 
 export interface ToastItem {
@@ -405,10 +418,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     loadJson(STORAGE_KEYS.logs, createInitialLogs()),
   );
   const [extensions, setExtensions] = useState<SourceExtension[]>(() =>
-    cleanLegacySeededExtensions(loadJson(STORAGE_KEYS.extensions, DEFAULT_EXTENSIONS)),
+    ensureBuiltInMudaiExtensions(loadJson(STORAGE_KEYS.extensions, DEFAULT_EXTENSIONS)),
   );
   const [extensionStores, setExtensionStores] = useState<ExtensionStoreRepo[]>(() =>
-    stripBuiltInStore(loadJson(STORAGE_KEYS.stores, DEFAULT_EXTENSION_STORES)),
+    withBuiltInMudaiStore(loadJson(STORAGE_KEYS.stores, DEFAULT_EXTENSION_STORES)),
   );
   const [storePackagesByStoreId, setStorePackagesByStoreId] = useState<
     Record<string, StoreCatalogPackage[]>
@@ -421,7 +434,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         ? list.filter((pkg) => !isPlaceholderRepoEntry(pkg.name, pkg.endpointUrl))
         : [];
     }
-    return stripBuiltInCatalog(cleaned);
+    return withBuiltInMudaiCatalog(cleaned);
   });
   const [customSourcePendingUpdates, setCustomSourcePendingUpdates] = useState<
     Record<string, StoreCatalogPackage>
@@ -1060,7 +1073,6 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                     id === 'curated' ||
                     DEPRECATED_MUDAI_EXT_IDS.has(id) ||
                     rawType === 'builtin' ||
-                    d.storeId === BUILTIN_MUDAI_STORE_ID ||
                     (rawType !== 'local' && isPlaceholderRepoEntry(name, endpointUrl))
                   ) {
                     void deleteDoc(docSnap.ref).catch(() => {});
@@ -1088,7 +1100,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                     addedAt: d.createdAt?.toMillis?.() ?? Date.now(),
                   });
                 });
-                setExtensions(Array.from(cloudMap.values()));
+                setExtensions(ensureBuiltInMudaiExtensions(Array.from(cloudMap.values())));
               }
             },
             (err) => {
@@ -1112,7 +1124,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                     .filter((s) => !s.isBuiltIn && s.id !== BUILTIN_MUDAI_STORE_ID)
                     .map((s) => syncStoreToCloud(user.uid, s)),
                 );
-                setExtensionStores((prev) => stripBuiltInStore(prev));
+                setExtensionStores((prev) => withBuiltInMudaiStore(prev));
               } else {
                 didInitialStoresMerge = true;
                 const list: ExtensionStoreRepo[] = [];
@@ -1130,7 +1142,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                     addedAt: d.createdAt?.toMillis?.() ?? Date.now(),
                   });
                 });
-                setExtensionStores(stripBuiltInStore(list));
+                setExtensionStores(withBuiltInMudaiStore(list));
               }
             },
             (err) => {
@@ -1740,6 +1752,22 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     [setAdFreeVip],
   );
 
+  // Sync verified Google Play Billing Ad-Free ownership automatically on Android
+  useEffect(() => {
+    const syncOwned = (owned: boolean) => {
+      if (owned && !profileRef.current.isAdFree) {
+        void setAdFreeVip(true);
+      }
+    };
+    const initial = getPlayBillingState();
+    syncOwned(initial.ownedAdFree);
+    return subscribePlayBilling((event) => {
+      if (event.ownedAdFree) {
+        syncOwned(true);
+      }
+    });
+  }, [setAdFreeVip]);
+
   const redeemCookieCode = useCallback(
     async (rawCode: string): Promise<{ok: boolean; message: string}> => {
       if (!user) {
@@ -2327,12 +2355,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const syncAllExtensionStores = useCallback(
     async (silent = false): Promise<{storesSynced: number; updatesFound: number}> => {
-      const currentStores = storesRef.current;
+      const currentStores = storesRef.current.filter(
+        (s) => !s.isBuiltIn && s.id !== BUILTIN_MUDAI_STORE_ID,
+      );
       const customSources = extensionsRef.current.filter((e) => e.type === 'custom_json');
 
       if (currentStores.length === 0 && customSources.length === 0) {
         if (!silent) {
-          notify('Add a source repository or JSON feed first to check for updates.');
+          notify('Built-in Mudai sources are up to date.');
         }
         return {storesSynced: 0, updatesFound: 0};
       }
@@ -2343,7 +2373,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
       setSyncingStores(true);
       try {
-        // 1. Sync all connected user repositories
+        // 1. Sync all connected external repositories
         const settled = await Promise.allSettled(
           currentStores.map(async (store) => {
             const result = await syncExtensionStoreRepo(store);
@@ -2364,9 +2394,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         }
 
         if (storesSynced > 0) {
-          setStorePackagesByStoreId(stripBuiltInCatalog(nextCatalog));
+          setStorePackagesByStoreId(withBuiltInMudaiCatalog(nextCatalog));
           setExtensionStores((prev) =>
-            stripBuiltInStore(
+            withBuiltInMudaiStore(
               prev.map((s) =>
                 syncedTimestamps[s.id] ? {...s, lastSyncedAt: syncedTimestamps[s.id]} : s,
               ),
@@ -2547,11 +2577,14 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     return count;
   }, [extensionUpdates, user, syncExtensionToCloud, notify]);
 
-  // Automatic silent source & repository update check on boot (when user has added repos or custom feeds)
+  // Automatic silent source & repository update check on boot (when user has added external repos or custom feeds)
   useEffect(() => {
     if (didBootStoreSyncRef.current) return;
+    const hasExternalStore = extensionStores.some(
+      (s) => !s.isBuiltIn && s.id !== BUILTIN_MUDAI_STORE_ID,
+    );
     const hasCustomJson = extensionsRef.current.some((e) => e.type === 'custom_json');
-    if (extensionStores.length === 0 && !hasCustomJson) return;
+    if (!hasExternalStore && !hasCustomJson) return;
     didBootStoreSyncRef.current = true;
     const timer = window.setTimeout(() => {
       if (navigator.onLine) {
@@ -2559,7 +2592,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       }
     }, 1600);
     return () => window.clearTimeout(timer);
-  }, [extensionStores.length, syncAllExtensionStores]);
+  }, [extensionStores, syncAllExtensionStores]);
 
   const addExtensionStore = useCallback(
     async (params: {
@@ -2591,9 +2624,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       const synced = await syncExtensionStoreRepo(store);
       store.lastSyncedAt = synced.fetchedAt;
       syncedCount = synced.packages.length;
-      setStorePackagesByStoreId((prev) => ({...prev, [store.id]: synced.packages}));
+      setStorePackagesByStoreId((prev) => withBuiltInMudaiCatalog({...prev, [store.id]: synced.packages}));
 
-      setExtensionStores((prev) => [...prev, store]);
+      setExtensionStores((prev) => withBuiltInMudaiStore([...prev, store]));
       if (user) await syncStoreToCloud(user.uid, store);
       notify(
         syncedCount > 0
@@ -2608,11 +2641,15 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const removeExtensionStore = useCallback(
     async (storeId: string) => {
-      setExtensionStores((prev) => stripBuiltInStore(prev.filter((s) => s.id !== storeId)));
+      if (storeId === BUILTIN_MUDAI_STORE_ID) {
+        notify('Mudai built-in store cannot be removed.');
+        return;
+      }
+      setExtensionStores((prev) => withBuiltInMudaiStore(prev.filter((s) => s.id !== storeId)));
       setStorePackagesByStoreId((prev) => {
         const next = {...prev};
         delete next[storeId];
-        return stripBuiltInCatalog(next);
+        return withBuiltInMudaiCatalog(next);
       });
       if (user) {
         const id = sanitizeFirestoreId(storeId);

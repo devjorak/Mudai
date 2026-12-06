@@ -29,15 +29,131 @@ export const ALL_GENRES = [
 
 export const BUILTIN_MUDAI_STORE_ID = 'store_mudai_official';
 
-// Play Store compliant: Mudai ships with ZERO pre-installed online sources or third-party stores.
-// Users import their own local files or connect external repository / JSON catalog URLs in Sources.
-export const DEFAULT_EXTENSION_STORES: ExtensionStoreRepo[] = [];
+export const BUILTIN_MUDAI_STORE: ExtensionStoreRepo = {
+  id: BUILTIN_MUDAI_STORE_ID,
+  name: 'Mudai',
+  repoUrl: 'https://mudai.app/builtin',
+  websiteUrl: 'https://mudai.app',
+  communityUrl: 'https://mudai.app',
+  description: 'Built-in Mudai sources, ready to read immediately.',
+  addedAt: 1,
+  lastSyncedAt: Date.now(),
+  isBuiltIn: true,
+};
 
-export const MUDAI_OFFICIAL_PACKAGES: StoreCatalogPackage[] = [];
+export const DEFAULT_EXTENSION_STORES: ExtensionStoreRepo[] = [BUILTIN_MUDAI_STORE];
 
-export const STORE_PACKAGES_CATALOG: StoreCatalogPackage[] = [];
+export const MUDAI_OFFICIAL_PACKAGES: StoreCatalogPackage[] = [
+  {
+    id: 'mudai_all',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai',
+    type: 'store_pkg',
+    endpointUrl: 'https://mudai.app/sources/all',
+    language: 'en',
+    formats: 'Manhwa & Manga',
+    category: 'multi',
+    description: 'All-in-one built-in Mudai catalog for manhwa and manga.',
+    version: '2.0.0',
+    tags: ['Mudai', 'Manhwa', 'Manga', 'Built-in'],
+  },
+  {
+    id: 'mudai_manhwa',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai Manhwa',
+    type: 'store_pkg',
+    endpointUrl: 'https://mudai.app/sources/manhwa',
+    language: 'en',
+    formats: 'Manhwa / Webtoon',
+    category: 'manhwa',
+    description: 'Full-color vertical manhwa and webtoon catalog.',
+    version: '2.0.0',
+    tags: ['Mudai', 'Manhwa', 'Webtoon', 'Full Color'],
+  },
+  {
+    id: 'mudai_manga',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Mudai Manga',
+    type: 'store_pkg',
+    endpointUrl: 'https://mudai.app/sources/manga',
+    language: 'en',
+    formats: 'Manga',
+    category: 'manga',
+    description: 'Ongoing and classic manga catalog.',
+    version: '2.0.0',
+    tags: ['Mudai', 'Manga', 'Classic', 'Ongoing'],
+  },
+  {
+    id: 'local',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Local Files',
+    type: 'local',
+    endpointUrl: 'local://device',
+    language: 'en',
+    formats: 'CBZ / ZIP / Images',
+    category: 'offline',
+    description: 'Read offline chapters and comic archives saved on your device.',
+    version: '2.0.0',
+    tags: ['Offline', 'CBZ', 'ZIP', 'Local'],
+  },
+];
 
-export const DEFAULT_EXTENSIONS: SourceExtension[] = [];
+export const STORE_PACKAGES_CATALOG: StoreCatalogPackage[] = [...MUDAI_OFFICIAL_PACKAGES];
+
+export const DEFAULT_EXTENSIONS: SourceExtension[] = [
+  {
+    id: 'mudai_all',
+    name: 'Mudai',
+    type: 'store_pkg',
+    endpointUrl: 'https://mudai.app/sources/all',
+    language: 'en',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    version: '2.0.0',
+    description: 'All-in-one built-in Mudai catalog for manhwa and manga.',
+    enabled: true,
+    pinned: true,
+    addedAt: 1,
+  },
+  {
+    id: 'mudai_manhwa',
+    name: 'Mudai Manhwa',
+    type: 'store_pkg',
+    endpointUrl: 'https://mudai.app/sources/manhwa',
+    language: 'en',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    version: '2.0.0',
+    description: 'Full-color vertical manhwa and webtoon catalog.',
+    enabled: true,
+    pinned: true,
+    addedAt: 2,
+  },
+  {
+    id: 'mudai_manga',
+    name: 'Mudai Manga',
+    type: 'store_pkg',
+    endpointUrl: 'https://mudai.app/sources/manga',
+    language: 'en',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    version: '2.0.0',
+    description: 'Ongoing and classic manga catalog.',
+    enabled: true,
+    pinned: true,
+    addedAt: 3,
+  },
+  {
+    id: 'local',
+    name: 'Local Files',
+    type: 'local',
+    endpointUrl: 'local://device',
+    language: 'en',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    version: '2.0.0',
+    description: 'Read offline chapters and comic archives saved on your device.',
+    enabled: true,
+    pinned: false,
+    addedAt: 4,
+  },
+];
 
 /**
  * Compares two dotted version strings (e.g. "1.4.52" vs "1.4.48").
@@ -1429,11 +1545,19 @@ export const mangakatanaAdapter: SourceAdapter = createLiveProviderAdapter({
   fallbackPreset: {orderKey: 'order[followedCount]'},
 });
 
-// 4e. Upgraded Built-in Mudai Manhwa (Asura + Flame + Comix + MangaKatana) & Mudai Manga (WeebCentral + MangaKatana + Comix)
+// 4e. Built-in Mudai Catalog Adapters
+export const mudaiAllAdapter: SourceAdapter = createLiveProviderAdapter({
+  id: 'mudai_all',
+  provider: 'comix',
+  name: 'Mudai',
+  type: 'store_pkg',
+  fallbackPreset: {orderKey: 'order[followedCount]'},
+});
+
 export const mudaiManhwaAdapter: SourceAdapter = createLiveProviderAdapter({
   id: 'mudai_manhwa',
   provider: 'mudai_manhwa',
-  name: 'Manhwa',
+  name: 'Mudai Manhwa',
   type: 'store_pkg',
   formatLock: 'manhwa',
   fallbackPreset: {langs: ['ko', 'zh'], orderKey: 'order[followedCount]'},
@@ -1442,7 +1566,7 @@ export const mudaiManhwaAdapter: SourceAdapter = createLiveProviderAdapter({
 export const mudaiMangaAdapter: SourceAdapter = createLiveProviderAdapter({
   id: 'mudai_manga',
   provider: 'mudai_manga',
-  name: 'Manga',
+  name: 'Mudai Manga',
   type: 'store_pkg',
   formatLock: 'manga',
   fallbackPreset: {langs: ['ja'], orderKey: 'order[followedCount]'},
@@ -1730,13 +1854,14 @@ export function createStorePresetAdapter(ext: SourceExtension): SourceAdapter {
 }
 
 export function resolveAdapter(sourceId: string, extensions: SourceExtension[]): SourceAdapter {
+  if (sourceId === 'mudai_all') return mudaiAllAdapter;
+  if (sourceId === 'mudai_manhwa') return mudaiManhwaAdapter;
+  if (sourceId === 'mudai_manga') return mudaiMangaAdapter;
   if (sourceId === 'asura') return asuraAdapter;
   if (sourceId === 'comix') return comixAdapter;
   if (sourceId === 'weebcentral') return weebcentralAdapter;
   if (sourceId === 'flame') return flameAdapter;
   if (sourceId === 'mangakatana') return mangakatanaAdapter;
-  if (sourceId === 'mudai_manhwa') return mudaiManhwaAdapter;
-  if (sourceId === 'mudai_manga') return mudaiMangaAdapter;
   if (sourceId === 'mangadex') return mangadexAdapter;
   if (sourceId === 'local') return localPacksAdapter;
   const matched = extensions.find((e) => e.id === sourceId);

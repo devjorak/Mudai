@@ -4,16 +4,28 @@ import {
   AlertCircle,
   Check,
   Cookie,
+  CreditCard,
   ExternalLink,
   KeyRound,
-  Mail,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
 import {useApp} from '../context/AppContext';
+import {isAndroidStandaloneWebView} from '../services/appearancePrefs';
 import {createMacAppMotion, MAC_BACKDROP_TRANSITION} from '../services/macMotion';
-import {SHOP_PRODUCTS, getFormattedProductPrice, type ShopProduct} from '../services/shopBillingService';
+import {
+  SHOP_PRODUCTS,
+  getFormattedProductPrice,
+  getPlayBillingState,
+  isNativePlayBillingAvailable,
+  launchNativePlayBilling,
+  restoreNativePlayBilling,
+  subscribePlayBilling,
+  type PlayBillingState,
+  type ShopProduct,
+} from '../services/shopBillingService';
 import {
   COOKIE_CURRENCIES,
   COOKIE_CURRENCY_LIST,
@@ -40,7 +52,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onRequestAuth,
   initialTab = 'buy',
 }) => {
-  const {user, profile, redeemCookieCode} = useApp();
+  const {user, profile, redeemCookieCode, setCookieSupporter} = useApp();
 
   const [activeTab, setActiveTab] = useState<'buy' | 'redeem'>(initialTab);
   const [currencyCode, setCurrencyCode] = useState<CookieCurrencyCode>(() =>
@@ -48,27 +60,124 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   );
   const [codeInput, setCodeInput] = useState('');
   const [redeeming, setRedeeming] = useState(false);
-  const [feedback, setFeedback] = useState<{tone: 'success' | 'error'; message: string} | null>(
+  const [playBusy, setPlayBusy] = useState(false);
+  const [restoringPlay, setRestoringPlay] = useState(false);
+  const [playState, setPlayState] = useState<PlayBillingState>(() => getPlayBillingState());
+  const [feedback, setFeedback] = useState<{tone: 'success' | 'error' | 'neutral'; message: string} | null>(
     null,
   );
+
+  const isAndroidNative = useMemo(() => isAndroidStandaloneWebView(), []);
+  const hasPlayBilling = playState.available || isNativePlayBillingAvailable();
 
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
       setFeedback(null);
+      setPlayBusy(false);
+      setRestoringPlay(false);
+      setPlayState(getPlayBillingState());
     }
   }, [open, initialTab]);
 
-  const isAdFree = Boolean(profile.isAdFree || profile.cookieSupporter);
+  useEffect(() => {
+    return subscribePlayBilling((event) => {
+      setPlayState({
+        available: event.available,
+        ready: event.ready,
+        connected: event.connected,
+        ownedAdFree: event.ownedAdFree,
+        productId: event.productId,
+        formattedPrice: event.formattedPrice,
+        currencyCode: event.currencyCode,
+        title: event.title,
+      });
+
+      if (event.type === 'sync') return;
+
+      setPlayBusy(false);
+      setRestoringPlay(false);
+
+      if (event.type === 'purchased' || event.type === 'restored') {
+        void setCookieSupporter(true);
+        setFeedback({
+          tone: 'success',
+          message:
+            event.message || 'Payment confirmed via Google Play! Golden Cookie Ad-Free is now active.',
+        });
+      } else if (event.type === 'pending') {
+        setFeedback({
+          tone: 'neutral',
+          message:
+            event.message ||
+            'Your Google Play payment is pending. Ad-Free unlocks automatically once confirmed.',
+        });
+      } else if (event.type === 'cancelled') {
+        setFeedback({
+          tone: 'neutral',
+          message: event.message || 'Google Play checkout cancelled.',
+        });
+      } else if (event.type === 'not_found') {
+        setFeedback({
+          tone: 'neutral',
+          message: event.message || 'No previous Google Play purchase found on this account.',
+        });
+      } else if (event.type === 'error') {
+        setFeedback({
+          tone: 'error',
+          message: event.message || 'Unable to complete Google Play checkout right now.',
+        });
+      }
+    });
+  }, [setCookieSupporter]);
+
+  const isAdFree = Boolean(profile.isAdFree || profile.cookieSupporter || playState.ownedAdFree);
   const isAnonymousGuest = Boolean(user?.isAnonymous);
   const cookieProduct: ShopProduct = SHOP_PRODUCTS[0];
   const currency = COOKIE_CURRENCIES[currencyCode];
-  const priceLabel = getFormattedProductPrice(cookieProduct, currencyCode);
+  const priceLabel = getFormattedProductPrice(cookieProduct, currencyCode, playState);
+  const displayCurrencyCode = playState.currencyCode || currency.code;
   const koFiCheckoutUrl = getCookieCheckoutUrl();
 
   const handleCurrencyChange = (next: CookieCurrencyCode) => {
     setCurrencyCode(next);
     savePreferredCurrency(next);
+  };
+
+  const handlePlayStoreBuy = () => {
+    if (playBusy) return;
+    setFeedback(null);
+    if (!hasPlayBilling) {
+      setFeedback({
+        tone: 'neutral',
+        message:
+          'Google Play & Google Pay checkout opens directly inside the Mudai Android app installed from Google Play.',
+      });
+      return;
+    }
+    setPlayBusy(true);
+    const launched = launchNativePlayBilling('vip_remove_ads');
+    if (!launched) {
+      setPlayBusy(false);
+      setFeedback({
+        tone: 'error',
+        message: 'Could not launch Google Play Billing on this device.',
+      });
+    }
+  };
+
+  const handleRestorePlayPurchase = () => {
+    if (restoringPlay || !hasPlayBilling) return;
+    setFeedback(null);
+    setRestoringPlay(true);
+    const started = restoreNativePlayBilling();
+    if (!started) {
+      setRestoringPlay(false);
+      setFeedback({
+        tone: 'error',
+        message: 'Google Play Billing restore is unavailable on this device.',
+      });
+    }
   };
 
   const handleRedeemSubmit = async (e: React.FormEvent) => {
@@ -116,11 +225,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   <span className="liquid-text-shimmer-gold">Mudai Shop</span>
                 </h2>
                 <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                  Buy a Golden Cookie on Ko-fi or redeem your emailed activation code.
+                  Unlock Ad-Free with Google Play / Google Pay or redeem an activation code.
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {activeTab === 'buy' && (
+                {activeTab === 'buy' && !playState.formattedPrice && (
                   <label className="liquid-glass-subtle inline-flex items-center rounded-xl px-2.5 py-1.5 text-xs border-amber-400/25">
                     <span className="sr-only">Currency</span>
                     <select
@@ -149,7 +258,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               </div>
             </div>
 
-            {/* iOS 26 Gliding Liquid Glass Segmented Control: Buy Me a Cookie | Redeem Code */}
+            {/* Segmented Control: Buy | Redeem Code */}
             <div
               role="tablist"
               aria-label="Shop sections"
@@ -176,7 +285,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   />
                 )}
                 <Cookie className="relative z-10 h-3.5 w-3.5 text-amber-300" />
-                <span className="relative z-10">Buy Me a Cookie</span>
+                <span className="relative z-10">Golden Cookie</span>
               </motion.button>
               <motion.button
                 type="button"
@@ -221,7 +330,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       <div>
                         <p className="text-sm font-bold liquid-text-shimmer-gold">Golden Cookie Pass</p>
                         <p className="text-[11px] text-amber-200/75">
-                          {currency.region} · Auto-localized display
+                          {playState.formattedPrice
+                            ? 'Google Play · Instant unlock'
+                            : `${currency.region} · One-time unlock`}
                         </p>
                       </div>
                     </div>
@@ -239,7 +350,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       {priceLabel}
                     </span>
                     <span className="font-mono text-xs text-amber-200/70">
-                      {currency.code} · one-time treat
+                      {displayCurrencyCode} · one-time purchase
                     </span>
                   </div>
 
@@ -253,14 +364,32 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       <span>Unlocks the Cookie Supporter badge on your profile &amp; chat.</span>
                     </p>
                     <p className="flex items-start gap-2">
-                      <Mail className="h-3.5 w-3.5 mt-0.5 text-amber-300 shrink-0" />
+                      <CreditCard className="h-3.5 w-3.5 mt-0.5 text-amber-300 shrink-0" />
                       <span>
-                        Ko-fi automatically emails your unique{' '}
-                        <span className="font-mono font-semibold text-[#FEF3C7]">MUDAI-…</span>{' '}
-                        activation code right after checkout.
+                        Supports Google Play Billing (Google Pay, cards, carrier billing, and Play balance).
                       </span>
                     </p>
                   </div>
+
+                  {feedback && (
+                    <div
+                      role="status"
+                      className={`rounded-xl px-3.5 py-2.5 text-xs flex items-start gap-2 ${
+                        feedback.tone === 'success'
+                          ? 'bg-emerald-500/15 border border-emerald-400/30 text-emerald-200'
+                          : feedback.tone === 'error'
+                            ? 'bg-rose-500/15 border border-rose-400/30 text-rose-200'
+                            : 'bg-white/[0.06] border border-white/15 text-[#E4E4E7]'
+                      }`}
+                    >
+                      {feedback.tone === 'success' ? (
+                        <Check className="h-4 w-4 shrink-0 mt-0.5" />
+                      ) : (
+                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                      )}
+                      <span>{feedback.message}</span>
+                    </div>
+                  )}
 
                   {isAdFree ? (
                     <div className="space-y-2.5 pt-1">
@@ -268,38 +397,73 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         <Check className="h-4 w-4 shrink-0 text-amber-300" />
                         <span>Golden Cookie Ad-Free is active on your account.</span>
                       </div>
-                      <a
-                        href={koFiCheckoutUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="liquid-glass-subtle min-h-[42px] w-full rounded-xl px-4 text-xs font-semibold text-[#FEF3C7] hover:bg-amber-400/15 transition-colors inline-flex items-center justify-center gap-2"
-                      >
-                        <Cookie className="h-4 w-4 text-amber-300" />
-                        <span>Buy Another Cookie on Ko-fi (Gift a Code)</span>
-                        <ExternalLink className="h-3.5 w-3.5 text-amber-200/80" />
-                      </a>
+                      {!isAndroidNative && (
+                        <a
+                          href={koFiCheckoutUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="liquid-glass-subtle min-h-[42px] w-full rounded-xl px-4 text-xs font-semibold text-[#FEF3C7] hover:bg-amber-400/15 transition-colors inline-flex items-center justify-center gap-2"
+                        >
+                          <Cookie className="h-4 w-4 text-amber-300" />
+                          <span>Gift a Cookie Code on Web</span>
+                          <ExternalLink className="h-3.5 w-3.5 text-amber-200/80" />
+                        </a>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-2 pt-1">
-                      <a
-                        href={koFiCheckoutUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="liquid-cookie-btn min-h-[46px] w-full rounded-xl px-4 text-xs font-bold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                      {/* Primary Google Play / Google Pay Checkout */}
+                      <motion.button
+                        type="button"
+                        whileTap={{scale: 0.98}}
+                        disabled={playBusy}
+                        onClick={handlePlayStoreBuy}
+                        className="liquid-cookie-btn min-h-[46px] w-full rounded-xl px-4 text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-all"
                       >
-                        <Cookie className="h-4 w-4" />
-                        <span>Buy Me a Cookie on Ko-fi · {priceLabel}</span>
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
+                        <CreditCard className="h-4 w-4" />
+                        <span>
+                          {playBusy
+                            ? 'Opening Google Play...'
+                            : `Buy with Google Play / GPay · ${priceLabel}`}
+                        </span>
+                      </motion.button>
+
+                      {/* Restore Google Play Purchase (on Android) */}
+                      {hasPlayBilling && (
+                        <motion.button
+                          type="button"
+                          whileTap={{scale: 0.98}}
+                          disabled={restoringPlay}
+                          onClick={handleRestorePlayPurchase}
+                          className="liquid-glass-subtle min-h-[40px] w-full rounded-xl px-4 text-xs font-semibold text-amber-100 hover:bg-white/[0.08] disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-1.5"
+                        >
+                          <RefreshCw className={`h-3.5 w-3.5 text-amber-300 ${restoringPlay ? 'animate-spin' : ''}`} />
+                          <span>{restoringPlay ? 'Checking Google Play...' : 'Restore Play Store Purchase'}</span>
+                        </motion.button>
+                      )}
+
+                      {/* Web Checkout fallback (only outside Play Store Android app to comply with Play Billing policy) */}
+                      {!isAndroidNative && (
+                        <a
+                          href={koFiCheckoutUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="liquid-glass-subtle min-h-[40px] w-full rounded-xl px-4 text-xs font-semibold text-amber-100 hover:bg-white/[0.08] transition-colors inline-flex items-center justify-center gap-1.5"
+                        >
+                          <Cookie className="h-3.5 w-3.5 text-amber-300" />
+                          <span>Web Checkout (Ko-fi) · {priceLabel}</span>
+                          <ExternalLink className="h-3.5 w-3.5 text-amber-200/80" />
+                        </a>
+                      )}
 
                       <motion.button
                         type="button"
                         whileTap={{scale: 0.98}}
                         onClick={() => setActiveTab('redeem')}
-                        className="liquid-glass-subtle min-h-[40px] w-full rounded-xl px-4 text-xs font-semibold text-amber-100 hover:bg-white/[0.08] transition-colors inline-flex items-center justify-center gap-1.5"
+                        className="liquid-glass-subtle min-h-[38px] w-full rounded-xl px-4 text-xs font-medium text-[#D4D4D8] hover:text-white hover:bg-white/[0.08] transition-colors inline-flex items-center justify-center gap-1.5"
                       >
                         <KeyRound className="h-3.5 w-3.5 text-amber-300" />
-                        <span>Already bought a cookie? Enter Code</span>
+                        <span>Have an activation code? Redeem here</span>
                       </motion.button>
                     </div>
                   )}
@@ -320,9 +484,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       <span className="liquid-text-shimmer-gold">Redeem Golden Cookie Code</span>
                     </h3>
                     <p className="text-xs text-[#A1A1AA] leading-relaxed">
-                      Open the email from{' '}
-                      <span className="text-[#E4E4E7] font-medium">Mudai App</span> after your Ko-fi
-                      order and enter your single-use code below.
+                      Enter your single-use{' '}
+                      <span className="font-mono text-[#E4E4E7]">MUDAI-…</span> activation code
+                      below to activate Ad-Free on your account.
                     </p>
                   </div>
 
@@ -417,18 +581,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         <Cookie className="h-4 w-4" />
                         <span>{redeeming ? 'Verifying Code...' : 'Redeem Cookie Code'}</span>
                       </motion.button>
-
-                      <div className="pt-1 text-center">
-                        <a
-                          href={koFiCheckoutUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300/90 hover:text-amber-200 transition-colors"
-                        >
-                          <span>Need a code? Buy Me a Cookie on Ko-fi</span>
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      </div>
                     </form>
                   )}
                 </motion.section>
@@ -439,7 +591,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             <div className="flex items-center justify-between gap-2 text-[11px] text-[#71717A]">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-amber-300/70" />
-                <span>Ko-fi Checkout · Instant Email Code</span>
+                <span>
+                  {hasPlayBilling ? 'Secured by Google Play & Google Pay' : 'Google Play Billing · Web Code'}
+                </span>
               </span>
               {!user && onRequestAuth && (
                 <button

@@ -18,9 +18,9 @@ export interface ShopProduct {
 export const SHOP_PRODUCTS: ShopProduct[] = [
   {
     sku: 'vip_remove_ads',
-    title: 'Buy Me a Cookie · Ad-Free',
+    title: 'Golden Cookie Pass · Ad-Free',
     subtitle:
-      'One-time treat that supports Mudai development and permanently hides all daily ad banners.',
+      'One-time purchase that supports Mudai development and permanently removes all ads.',
     grantsAdFree: true,
     priceMultiplier: 1,
     badge: 'Cookie',
@@ -29,6 +29,23 @@ export const SHOP_PRODUCTS: ShopProduct[] = [
 
 export type BillingProviderKind = 'google_play_billing' | 'kofi_checkout';
 
+export interface PlayBillingState {
+  available: boolean;
+  ready: boolean;
+  connected: boolean;
+  ownedAdFree: boolean;
+  productId: string;
+  formattedPrice: string;
+  currencyCode: string;
+  title: string;
+}
+
+export interface PlayBillingEvent extends PlayBillingState {
+  type: 'sync' | 'purchased' | 'restored' | 'pending' | 'cancelled' | 'not_found' | 'error';
+  message?: string;
+  orderId?: string;
+}
+
 export interface PaymentRequest {
   sku: ShopProductSku;
   currency: CookieCurrencyCode;
@@ -36,11 +53,18 @@ export interface PaymentRequest {
 }
 
 export interface PaymentResult {
-  status: 'completed' | 'redirected' | 'cancelled' | 'error';
+  status: 'completed' | 'pending' | 'redirected' | 'cancelled' | 'error';
   provider: BillingProviderKind;
   checkoutUrl?: string;
   transactionId?: string;
   message: string;
+}
+
+interface MudaiNativeBillingBridge {
+  isPlayBillingAvailable?: () => boolean;
+  getPlayBillingStateJson?: () => string;
+  launchPlayBillingPurchase?: (productId: string) => void;
+  restorePlayBillingPurchases?: () => void;
 }
 
 interface DigitalGoodsServiceLike {
@@ -53,19 +77,116 @@ declare global {
   }
 }
 
+const DEFAULT_PLAY_STATE: PlayBillingState = {
+  available: false,
+  ready: false,
+  connected: false,
+  ownedAdFree: false,
+  productId: 'vip_remove_ads',
+  formattedPrice: '',
+  currencyCode: '',
+  title: 'Golden Cookie Pass',
+};
+
+function getNativeBillingBridge(): MudaiNativeBillingBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as unknown as {MudaiNative?: MudaiNativeBillingBridge}).MudaiNative;
+}
+
+export function isNativePlayBillingAvailable(): boolean {
+  const bridge = getNativeBillingBridge();
+  try {
+    if (bridge?.isPlayBillingAvailable) {
+      return Boolean(bridge.isPlayBillingAvailable());
+    }
+    return Boolean(bridge?.launchPlayBillingPurchase);
+  } catch {
+    return false;
+  }
+}
+
+export function getPlayBillingState(): PlayBillingState {
+  const bridge = getNativeBillingBridge();
+  if (!bridge?.getPlayBillingStateJson) return {...DEFAULT_PLAY_STATE};
+  try {
+    const raw = bridge.getPlayBillingStateJson();
+    const parsed = JSON.parse(raw) as Partial<PlayBillingState>;
+    return {
+      ...DEFAULT_PLAY_STATE,
+      ...parsed,
+      available: Boolean(parsed.available),
+      ready: Boolean(parsed.ready),
+      connected: Boolean(parsed.connected),
+      ownedAdFree: Boolean(parsed.ownedAdFree),
+    };
+  } catch {
+    return {...DEFAULT_PLAY_STATE};
+  }
+}
+
+export function subscribePlayBilling(listener: (event: PlayBillingEvent) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (e: Event) => {
+    const custom = e as CustomEvent<Partial<PlayBillingEvent>>;
+    const d = custom.detail;
+    if (!d || typeof d !== 'object') return;
+    listener({
+      ...DEFAULT_PLAY_STATE,
+      ...d,
+      type: d.type || 'sync',
+      available: Boolean(d.available),
+      ready: Boolean(d.ready),
+      connected: Boolean(d.connected),
+      ownedAdFree: Boolean(d.ownedAdFree),
+    });
+  };
+  window.addEventListener('mudai-play-billing', handler);
+  return () => window.removeEventListener('mudai-play-billing', handler);
+}
+
+export function launchNativePlayBilling(sku: ShopProductSku = 'vip_remove_ads'): boolean {
+  const bridge = getNativeBillingBridge();
+  if (!bridge?.launchPlayBillingPurchase) return false;
+  try {
+    bridge.launchPlayBillingPurchase(sku);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function restoreNativePlayBilling(): boolean {
+  const bridge = getNativeBillingBridge();
+  if (!bridge?.restorePlayBillingPurchases) return false;
+  try {
+    bridge.restorePlayBillingPurchases();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Resolves the active billing provider. Defaults to the Ko-fi Golden Cookie shop
- * (https://ko-fi.com/s/bafe4c443d), where buyers receive a unique MUDAI-XXXXXXXXXX
- * code by email to redeem inside Shop > Redeem Code.
+ * Resolves the active billing provider:
+ * - Android app: Native Google Play Billing (Google Play Store & Google Pay)
+ * - Web / TWA: Digital Goods API if present, otherwise Ko-fi web checkout
  */
 export function getActiveBillingProvider(): BillingProviderKind {
+  if (isNativePlayBillingAvailable()) return 'google_play_billing';
   if (typeof window !== 'undefined' && typeof window.getDigitalGoodsService === 'function') {
     return 'google_play_billing';
   }
   return 'kofi_checkout';
 }
 
-export function getFormattedProductPrice(product: ShopProduct, currency: CookieCurrencyCode): string {
+export function getFormattedProductPrice(
+  product: ShopProduct,
+  currency: CookieCurrencyCode,
+  playState?: PlayBillingState,
+): string {
+  if (playState?.formattedPrice) {
+    return playState.formattedPrice;
+  }
   return formatCurrencyAmount(currency, product.priceMultiplier);
 }
 
@@ -79,25 +200,19 @@ export async function triggerShopPayment(req: PaymentRequest): Promise<PaymentRe
     };
   }
 
-  // 1. Google Play Billing (Android TWA / Play Store wrapper)
-  if (typeof window !== 'undefined' && typeof window.getDigitalGoodsService === 'function') {
-    try {
-      const service = await window.getDigitalGoodsService('https://play.google.com/billing');
-      if (service?.getDetails) {
-        await service.getDetails([req.sku]);
-      }
+  // 1. Native Android Google Play Billing (Google Play Store / Google Pay)
+  if (isNativePlayBillingAvailable()) {
+    const launched = launchNativePlayBilling(req.sku);
+    if (launched) {
       return {
-        status: 'completed',
+        status: 'pending',
         provider: 'google_play_billing',
-        transactionId: `gpb_${req.sku}_${Date.now()}`,
-        message: 'Thank you for the cookie! Ad-Free Cookie is now active.',
+        message: 'Opening Google Play checkout...',
       };
-    } catch {
-      // Fall through to Ko-fi checkout link
     }
   }
 
-  // 2. Ko-fi Golden Cookie Shop Checkout (emails unique MUDAI-XXXXXXXXXX code via Cloudflare + Brevo)
+  // 2. Ko-fi Web Checkout fallback
   const checkoutUrl = getCookieCheckoutUrl();
   return {
     status: 'redirected',

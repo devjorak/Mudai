@@ -166,7 +166,18 @@ class MainActivity : AppCompatActivity() {
         configureWebView()
         setupBackNavigation()
         createNotificationChannel()
-        MudaiStartIoAdsManager.initialize(this)
+        MudaiPlayBillingManager.initialize(this) { eventJson ->
+            webView.post {
+                val safePayload = JSONObject.quote(eventJson)
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('mudai-play-billing', { detail: JSON.parse($safePayload) }));",
+                    null
+                )
+            }
+        }
+        if (!MudaiPlayBillingManager.isAdFreeOwned()) {
+            MudaiStartIoAdsManager.initialize(this)
+        }
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
@@ -181,6 +192,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         webView.onResume()
         updateCacheMode()
+        MudaiPlayBillingManager.refreshPurchases()
         checkOtaUpdates(forcePrompt = false)
     }
 
@@ -190,6 +202,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        MudaiPlayBillingManager.destroy()
         authPopupDialog?.dismiss()
         authPopupDialog = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -1038,13 +1051,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun isAdReady(): Boolean = MudaiStartIoAdsManager.isInterstitialReady()
+        fun isAdReady(): Boolean =
+            !MudaiPlayBillingManager.isAdFreeOwned() && MudaiStartIoAdsManager.isInterstitialReady()
 
         @JavascriptInterface
-        fun isRewardedAdReady(): Boolean = MudaiStartIoAdsManager.isRewardedReady()
+        fun isRewardedAdReady(): Boolean =
+            !MudaiPlayBillingManager.isAdFreeOwned() && MudaiStartIoAdsManager.isRewardedReady()
 
         @JavascriptInterface
         fun showInterstitialAd() {
+            if (MudaiPlayBillingManager.isAdFreeOwned()) return
             runOnUiThread {
                 MudaiStartIoAdsManager.showInterstitial(this@MainActivity)
             }
@@ -1052,6 +1068,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun showRewardedAd() {
+            if (MudaiPlayBillingManager.isAdFreeOwned()) return
             runOnUiThread {
                 MudaiStartIoAdsManager.showRewarded(this@MainActivity) { completed ->
                     webView.post {
@@ -1061,6 +1078,27 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                 }
+            }
+        }
+
+        // Native Google Play Billing (Play Store & Google Pay checkout)
+        @JavascriptInterface
+        fun isPlayBillingAvailable(): Boolean = MudaiPlayBillingManager.isAvailable()
+
+        @JavascriptInterface
+        fun getPlayBillingStateJson(): String = MudaiPlayBillingManager.getStateJson()
+
+        @JavascriptInterface
+        fun launchPlayBillingPurchase(productId: String) {
+            runOnUiThread {
+                MudaiPlayBillingManager.launchPurchase(this@MainActivity, productId)
+            }
+        }
+
+        @JavascriptInterface
+        fun restorePlayBillingPurchases() {
+            runOnUiThread {
+                MudaiPlayBillingManager.restorePurchases()
             }
         }
 

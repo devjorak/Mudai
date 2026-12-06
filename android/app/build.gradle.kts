@@ -13,8 +13,8 @@ android {
         applicationId = "com.devjorak.mudai"
         minSdk = 24
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.4.6"
+        versionCode = 17
+        versionName = "1.4.7"
 
         // 100% standalone bundled web app served directly from app/src/main/assets/www/
         // Runs fully offline with zero "Asset not found" errors.
@@ -45,6 +45,14 @@ android {
             "String",
             "STARTIO_APP_ID",
             "\"211132452\""
+        )
+
+        // Google Play Billing one-time in-app product ID (connected to Play Store & Google Pay).
+        // Create a matching One-Time Product with ID "vip_remove_ads" in Google Play Console -> Monetize -> Products.
+        buildConfigField(
+            "String",
+            "PLAY_PRODUCT_AD_FREE",
+            "\"vip_remove_ads\""
         )
     }
 
@@ -132,4 +140,5 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.google.android.material:material:1.12.0")
     implementation("com.startapp:inapp-sdk:5.5.2")
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
 }

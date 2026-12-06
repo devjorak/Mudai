@@ -705,7 +705,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
 
                   let hostLabel = store.repoUrl;
                   if (isBuiltInStore) {
-                    hostLabel = `Built-in · Official Store by ${store.creator || 'devjorak'}`;
+                    hostLabel = 'Built-in';
                   } else {
                     try {
                       hostLabel = new URL(store.repoUrl).hostname;
