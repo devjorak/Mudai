@@ -56,12 +56,6 @@ import {
   type ReaderProPrefs,
 } from '../services/readerEnhancements';
 import {getDisplayTitle, resolveAdapter} from '../services/sourceRegistry';
-import {
-  canShowChapterSupportAd,
-  GUEST_MAX_DAILY_ADS,
-  recordDailyAdView,
-  SIGNED_IN_MAX_DAILY_ADS,
-} from '../services/supportService';
 import type {Chapter, ReadingMode, Series, ZoomFit} from '../types/reader';
 
 interface ReaderViewProps {
@@ -139,8 +133,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   onOpenSupport,
 }) => {
   const {
-    user,
-    profile,
     library,
     extensions,
     settings,
@@ -953,38 +945,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       if (!target) return;
       flushSessionStats();
 
-      // Native Android APK Start.io Ads hook: fires only between chapters inside the Android wrapper
-      // and strictly respects Golden Cookie ad-free status + daily cap (zero effect on web browsers).
-      if (nextIndex !== currentChapterIndex && typeof window !== 'undefined') {
-        const nativeBridge = (
-          window as unknown as {
-            MudaiNative?: {
-              isAdReady?: () => boolean;
-              showInterstitialAd?: () => void;
-              isUnityAdsReady?: () => boolean;
-              showUnityInterstitial?: () => void;
-            };
-          }
-        ).MudaiNative;
-        const isSupporter = Boolean(profile.isAdFree || profile.cookieSupporter);
-        const maxDailyAds =
-          user && !user.isAnonymous ? SIGNED_IN_MAX_DAILY_ADS : GUEST_MAX_DAILY_ADS;
-        const adReady = nativeBridge?.isAdReady
-          ? Boolean(nativeBridge.isAdReady())
-          : nativeBridge?.isUnityAdsReady
-            ? Boolean(nativeBridge.isUnityAdsReady())
-            : false;
-        const showAd = nativeBridge?.showInterstitialAd || nativeBridge?.showUnityInterstitial;
-        if (adReady && showAd && canShowChapterSupportAd(isSupporter, maxDailyAds)) {
-          recordDailyAdView(maxDailyAds);
-          try {
-            showAd.call(nativeBridge);
-          } catch {
-            // Never interrupt reading flow if native ad bridge is unavailable
-          }
-        }
-      }
-
       setAutoScrollSpeed(0);
       setCurrentChapterId(target.id);
       setCurrentPage(0);
@@ -995,14 +955,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         stripContainerRef.current.scrollTop = 0;
       }
     },
-    [
-      orderedChapters,
-      flushSessionStats,
-      currentChapterIndex,
-      profile.isAdFree,
-      profile.cookieSupporter,
-      user,
-    ],
+    [orderedChapters, flushSessionStats],
   );
 
   // Determine whether the current page in Paged RTL/LTR can pair with the next page in Dual-Page Spread mode

@@ -12,6 +12,7 @@ import {
   Lock,
   LogOut,
   RefreshCw,
+  ShieldCheck,
   Sliders,
   Smartphone,
   Trash2,
@@ -19,6 +20,7 @@ import {
   User as UserIcon,
   Vibrate,
   Volume2,
+  X,
   Zap,
 } from 'lucide-react';
 import {LiquidSegmentedControl, LiquidSwitch} from '../components/LiquidControls';
@@ -59,6 +61,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
     profile,
     updateProfile,
     signOutUser,
+    deleteUserAccount,
     library,
     readingLogs,
     extensions,
@@ -82,6 +85,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
 
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmClearOffline, setConfirmClearOffline] = useState(false);
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [relayInput, setRelayInput] = useState(() => getSourceRelayUrl());
   const [relayBusy, setRelayBusy] = useState(false);
@@ -264,6 +270,53 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
             )}
           </div>
         </div>
+
+        {/* Account Deletion (Google Play User Data Policy compliance) */}
+        {user && (
+          <div className="flex flex-col gap-3 border-t border-white/8 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-medium text-[#F4F4F5]">Delete Account</p>
+              <p className="text-xs text-[#A1A1AA]">
+                Permanently delete your Mudai account, synced profile, and saved data.
+              </p>
+            </div>
+            {confirmDeleteAccount ? (
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={() => {
+                    setDeletingAccount(true);
+                    void deleteUserAccount().finally(() => {
+                      setDeletingAccount(false);
+                      setConfirmDeleteAccount(false);
+                    });
+                  }}
+                  className="min-h-[40px] rounded-xl bg-rose-500 px-3.5 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50 transition-colors whitespace-nowrap"
+                >
+                  {deletingAccount ? 'Deleting...' : 'Confirm Delete'}
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={() => setConfirmDeleteAccount(false)}
+                  className="liquid-glass-subtle min-h-[40px] rounded-xl px-3 text-xs font-medium text-[#A1A1AA] hover:text-white transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteAccount(true)}
+                className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium text-rose-300 hover:bg-rose-500/15 hover:text-rose-200 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete Account</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Privacy Toggles */}
         <div className="space-y-3 border-t border-white/8 pt-4">
@@ -862,11 +915,103 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
       </section>
       )}
 
+      {/* 7. Legal & Privacy (Google Play Store compliance) */}
+      <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-[#F4F4F5] flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-[#E4E4E7]" />
+              <span>Privacy &amp; Legal</span>
+            </h2>
+            <p className="mt-0.5 text-xs text-[#A1A1AA]">
+              Review how Mudai handles your data, offline storage, ads, and Google Play purchases.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPrivacyOpen(true)}
+            className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] transition-colors whitespace-nowrap shrink-0"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>Privacy Policy</span>
+          </button>
+        </div>
+      </section>
+
       {/* Subtle Version Footer */}
       <footer className="flex items-center justify-between px-2 pt-1 pb-2 text-[11px] font-mono text-[#71717A]">
         <span>{isAndroidNative ? 'Mudai Android' : 'Mudai Reader'}</span>
         <span>Version {appVersion}</span>
       </footer>
+
+      {privacyOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 p-4"
+          onClick={() => setPrivacyOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="liquid-glass-modal w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-[28px] p-5 sm:p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#E4E4E7]" />
+                  <span>Mudai Privacy Policy</span>
+                </h3>
+                <p className="mt-0.5 font-mono text-[11px] text-[#71717A]">
+                  Effective December 2026 · com.devjorak.mudai
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPrivacyOpen(false)}
+                aria-label="Close privacy policy"
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-[#A1A1AA] hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs leading-relaxed text-[#A1A1AA]">
+              <p>
+                <strong className="text-[#F4F4F5]">Optional Account &amp; Cloud Sync:</strong> Signing in
+                with Google or Email via Firebase Authentication is optional. When signed in, your
+                library, reading progress, display name, and @username are stored in Google Cloud
+                Firestore so your shelves stay synced across devices.
+              </p>
+              <p>
+                <strong className="text-[#F4F4F5]">Offline Chapters &amp; Local Files:</strong> Downloaded
+                chapters and imported comic archives (CBZ/ZIP/images) are stored strictly on your
+                device and are never uploaded.
+              </p>
+              <p>
+                <strong className="text-[#F4F4F5]">Google Play Billing:</strong> Optional one-time
+                supporter upgrades are processed securely by Google Play Billing and Google Pay.
+                Mudai never collects or stores payment card information.
+              </p>
+              <p>
+                <strong className="text-[#F4F4F5]">No Third-Party Ad Networks:</strong> Mudai does
+                not include third-party advertising SDKs and does not collect your Android
+                Advertising ID.
+              </p>
+              <p>
+                <strong className="text-[#F4F4F5]">Account &amp; Data Deletion:</strong> You can
+                permanently delete your account and all synced cloud data anytime from{' '}
+                <strong className="text-[#E4E4E7]">Settings → Account &amp; Privacy → Delete Account</strong>.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen(false)}
+              className="liquid-glass-accent min-h-[42px] w-full rounded-xl text-xs font-semibold text-white"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
 
       <InstallGuideModal
         open={installGuideOpen}

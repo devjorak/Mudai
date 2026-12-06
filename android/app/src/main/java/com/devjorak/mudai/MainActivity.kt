@@ -175,9 +175,6 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
-        if (!MudaiPlayBillingManager.isAdFreeOwned()) {
-            MudaiStartIoAdsManager.initialize(this)
-        }
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
@@ -1050,37 +1047,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        @JavascriptInterface
-        fun isAdReady(): Boolean =
-            !MudaiPlayBillingManager.isAdFreeOwned() && MudaiStartIoAdsManager.isInterstitialReady()
-
-        @JavascriptInterface
-        fun isRewardedAdReady(): Boolean =
-            !MudaiPlayBillingManager.isAdFreeOwned() && MudaiStartIoAdsManager.isRewardedReady()
-
-        @JavascriptInterface
-        fun showInterstitialAd() {
-            if (MudaiPlayBillingManager.isAdFreeOwned()) return
-            runOnUiThread {
-                MudaiStartIoAdsManager.showInterstitial(this@MainActivity)
-            }
-        }
-
-        @JavascriptInterface
-        fun showRewardedAd() {
-            if (MudaiPlayBillingManager.isAdFreeOwned()) return
-            runOnUiThread {
-                MudaiStartIoAdsManager.showRewarded(this@MainActivity) { completed ->
-                    webView.post {
-                        webView.evaluateJavascript(
-                            "window.dispatchEvent(new CustomEvent('mudai-ad-reward', { detail: { completed: $completed } }));",
-                            null
-                        )
-                    }
-                }
-            }
-        }
-
         // Native Google Play Billing (Play Store & Google Pay checkout)
         @JavascriptInterface
         fun isPlayBillingAvailable(): Boolean = MudaiPlayBillingManager.isAvailable()
@@ -1170,12 +1136,5 @@ class MainActivity : AppCompatActivity() {
                 false
             }
         }
-
-        // Backwards-compatible aliases
-        @JavascriptInterface
-        fun isUnityAdsReady(): Boolean = isAdReady()
-
-        @JavascriptInterface
-        fun showUnityInterstitial() = showInterstitialAd()
     }
 }

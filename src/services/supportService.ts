@@ -1,11 +1,11 @@
-export const APP_VERSION = '1.3.5';
-export const OTA_WEB_BUILD_ID = '2026.12.02.2';
-export const CURRENT_RELEASE_TITLE = 'Mudai v1.3.5 — Library Covers, Full-Page Manga Reader & Endless Catalog';
+export const APP_VERSION = '1.5.1';
+export const OTA_WEB_BUILD_ID = '2026.12.06.2';
+export const CURRENT_RELEASE_TITLE = 'Mudai v1.5.1 — Google Play Release';
 export const CURRENT_RELEASE_CHANGES: string[] = [
-  'Normalized saved Library & MangaDex covers across hosts with direct CDN fallback and hang protection',
-  'Enforced zero-cutoff Full Page, scrollable Fit Width, and 2D-pannable Original 100% manga views',
-  'Added smooth bidirectional Left & Right pointer swipe plus mobile/desktop RTL ↔ LTR direction toggle and Left/Right page arrows',
-  'Expanded per-page catalog size across all sources and added seamless auto-infinite scroll',
+  'Google Play-only build with Google Play Billing (Google Pay) and zero third-party ad SDKs',
+  'Simplified community chat to Global Chat only with strictly 1 message per person per day',
+  'Expanded Top Manga & Top Manhwa feeds with 100+ popular titles per page and smooth infinite scroll',
+  'Smart chapter-range batch downloads and Download While Reading background offline caching',
 ];
 export const MAX_DAILY_ADS = 3;
 export const SIGNED_IN_MAX_DAILY_ADS = 3;

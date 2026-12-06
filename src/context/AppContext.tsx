@@ -1,5 +1,5 @@
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
-import {onAuthStateChanged, type User} from 'firebase/auth';
+import {deleteUser, onAuthStateChanged, type User} from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -261,6 +261,7 @@ interface AppContextValue {
   sendPasswordReset: (email: string) => Promise<{ok: boolean; message: string}>;
   signInAsGuest: () => Promise<{ok: boolean; message: string; localOnly?: boolean}>;
   signOutUser: () => Promise<void>;
+  deleteUserAccount: () => Promise<{ok: boolean; message: string}>;
 
   profile: UserProfileData;
   updateProfile: (patch: Partial<UserProfileData>) => Promise<void>;
@@ -1478,7 +1479,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         await signInAsAnonymousGuest();
         setAuthProviderNotice(null);
         setUnauthorizedDomain(null);
-        notify('Signed in as Guest. Claim a @username to join Reader Chat.', 'success');
+        notify('Signed in as Guest. Claim a @username to join Global Chat.', 'success');
         return {ok: true, message: 'Signed in as guest.'};
       } catch (err) {
         const msg = err instanceof Error ? err.message : '';
@@ -1497,6 +1498,67 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     await signOutFirebase();
     setProfile((prev) => ({...prev, username: '', lastUsernameChange: null}));
     notify('Signed out. Local data remains saved on this device.', 'neutral');
+  }, [notify]);
+
+  const deleteUserAccount = useCallback(async (): Promise<{ok: boolean; message: string}> => {
+    const activeUser = auth.currentUser;
+    if (!activeUser) {
+      return {ok: false, message: 'No signed-in account to delete.'};
+    }
+
+    const uid = activeUser.uid;
+    const claimedUsername = profileRef.current.username.trim().toLowerCase();
+
+    try {
+      // 1. Delete user's Firestore documents cleanly (best effort on subcollections)
+      try {
+        if (claimedUsername) {
+          await deleteDoc(doc(db, 'usernames', claimedUsername));
+        }
+      } catch {
+        // Ignore if username doc was already removed or restricted
+      }
+      try {
+        await deleteDoc(doc(db, 'users', uid));
+      } catch {
+        // Continue to Auth account deletion even if root doc was never created
+      }
+
+      // 2. Delete Firebase Authentication account
+      await deleteUser(activeUser);
+
+      // 3. Clear local state, offline chapters, and local storage
+      await clearAllOfflineData().catch(() => {});
+      setOfflineChapters({});
+      setLibrary({});
+      setReadingLogs([]);
+      setFriends([]);
+      setUpdates([]);
+      setProfile(DEFAULT_PROFILE);
+      try {
+        localStorage.removeItem(STORAGE_KEYS.library);
+        localStorage.removeItem(STORAGE_KEYS.logs);
+        localStorage.removeItem(STORAGE_KEYS.profile);
+        localStorage.removeItem(STORAGE_KEYS.updates);
+        localStorage.removeItem(STORAGE_KEYS.friends);
+      } catch {
+        // Ignore storage errors
+      }
+
+      notify('Your Mudai account and cloud data have been permanently deleted.', 'success');
+      return {ok: true, message: 'Account deleted successfully.'};
+    } catch (err) {
+      const code = (err as {code?: string})?.code || '';
+      if (code === 'auth/requires-recent-login') {
+        const msg =
+          'For security, please sign out and sign back in, then tap Delete Account again.';
+        notify(msg, 'error');
+        return {ok: false, message: msg};
+      }
+      const msg = err instanceof Error ? err.message : 'Unable to delete account right now.';
+      notify(msg, 'error');
+      return {ok: false, message: msg};
+    }
   }, [notify]);
 
   const updateProfile = useCallback(
@@ -3104,6 +3166,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       sendPasswordReset,
       signInAsGuest,
       signOutUser,
+      deleteUserAccount,
       profile,
       updateProfile,
       checkUsernameAvailability,
@@ -3186,6 +3249,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       sendPasswordReset,
       signInAsGuest,
       signOutUser,
+      deleteUserAccount,
       profile,
       updateProfile,
       checkUsernameAvailability,

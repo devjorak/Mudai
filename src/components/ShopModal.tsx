@@ -225,7 +225,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   <span className="liquid-text-shimmer-gold">Mudai Shop</span>
                 </h2>
                 <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                  Unlock Ad-Free with Google Play / Google Pay or redeem an activation code.
+                  {isAndroidNative
+                    ? 'Unlock Ad-Free with Google Play & Google Pay or redeem a gift code.'
+                    : 'Unlock Ad-Free with Google Play / Google Pay or redeem an activation code.'}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -592,7 +594,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-amber-300/70" />
                 <span>
-                  {hasPlayBilling ? 'Secured by Google Play & Google Pay' : 'Google Play Billing · Web Code'}
+                  {hasPlayBilling || isAndroidNative
+                    ? 'Secured by Google Play & Google Pay'
+                    : 'Google Play Billing · Web Code'}
                 </span>
               </span>
               {!user && onRequestAuth && (

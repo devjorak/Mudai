@@ -803,13 +803,22 @@ service cloud.firestore {
         && userRootExists(request.auth.uid);
     }
 
-    // Collection 7: /global_chat/{messageId} (Global Reader Chat, strict limit <= 20, <= 200 chars)
+    // Collection 7: /global_chat/{messageId} (Global Chat, strictly 1 message per person per UTC day, <= 200 chars)
+    function expectedDailyGlobalMessageId(uid) {
+      return 'daily_'
+        + string(request.time.year()) + '-'
+        + (request.time.month() < 10 ? '0' : '') + string(request.time.month()) + '-'
+        + (request.time.day() < 10 ? '0' : '') + string(request.time.day()) + '_'
+        + uid;
+    }
+
     match /global_chat/{messageId} {
       allow get: if isSignedIn() && isValidId(messageId);
       allow list: if isSignedIn() && request.query.limit != null && request.query.limit <= 20;
 
       allow create: if isSignedIn()
         && isValidId(messageId)
+        && messageId == expectedDailyGlobalMessageId(request.auth.uid)
         && isValidGlobalChatMessage(incoming())
         && incoming().createdAt == request.time;
 

@@ -1,8 +1,21 @@
 import java.io.File
+import java.io.FileInputStream
+import java.util.Properties
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+}
+
+// Optional local signing config (never committed to Git).
+// Copy android/keystore.properties.example -> android/keystore.properties for CLI builds,
+// OR simply use Android Studio -> Build -> Generate Signed App Bundle / APK.
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties()
+val hasReleaseKeystore = keystorePropsFile.isFile && run {
+    FileInputStream(keystorePropsFile).use { keystoreProps.load(it) }
+    val storePath = keystoreProps.getProperty("storeFile").orEmpty().trim()
+    storePath.isNotEmpty() && rootProject.file(storePath).isFile
 }
 
 android {
@@ -13,42 +26,18 @@ android {
         applicationId = "com.devjorak.mudai"
         minSdk = 24
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.4.8"
+        versionCode = 20
+        versionName = "1.5.1"
 
         // 100% standalone bundled web app served directly from app/src/main/assets/www/
-        // Runs fully offline with zero "Asset not found" errors.
         buildConfigField(
             "String",
             "MUDAI_APP_URL",
             "\"https://appassets.androidplatform.net/index.html\""
         )
-        // Optional: once your GitHub Pages site is live, you can point this at
-        // "https://devjorak.github.io/Mudai/ota-manifest.json" for update notifications.
-        buildConfigField(
-            "String",
-            "OTA_MANIFEST_URL",
-            "\"\""
-        )
-        buildConfigField(
-            "String",
-            "APK_DOWNLOAD_URL",
-            "\"\""
-        )
-
-        // =========================================================================
-        // Start.io (StartApp) Ads Configuration — works on sideloaded APKs!
-        // Paste your App ID from https://portal.start.io -> My Apps -> App ID
-        // Leave empty ("") to disable ads until you are ready.
-        // =========================================================================
-        buildConfigField(
-            "String",
-            "STARTIO_APP_ID",
-            "\"211132452\""
-        )
 
         // Google Play Billing one-time in-app product ID (connected to Play Store & Google Pay).
-        // Create a matching One-Time Product with ID "vip_remove_ads" in Google Play Console -> Monetize -> Products.
+        // Create matching One-Time Product with ID "vip_remove_ads" in Google Play Console -> Monetize -> Products.
         buildConfigField(
             "String",
             "PLAY_PRODUCT_AD_FREE",
@@ -56,15 +45,43 @@ android {
         )
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile").trim())
+                storePassword = keystoreProps.getProperty("storePassword").orEmpty()
+                keyAlias = keystoreProps.getProperty("keyAlias").orEmpty()
+                keyPassword = keystoreProps.getProperty("keyPassword").orEmpty()
+            }
+        }
+    }
+
     buildFeatures {
         buildConfig = true
+    }
+
+    bundle {
+        language {
+            enableSplit = false
+        }
+        density {
+            enableSplit = true
+        }
+        abi {
+            enableSplit = true
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            buildConfigField("boolean", "STARTIO_TEST_MODE", "false")
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -73,7 +90,6 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            buildConfigField("boolean", "STARTIO_TEST_MODE", "true")
         }
     }
 
@@ -85,10 +101,15 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    lint {
+        checkReleaseBuilds = true
+        abortOnError = false
+    }
 }
 
 val syncMudaiWebAssets by tasks.registering {
-    description = "Syncs the compiled Mudai web bundle into Android assets/www before APK build."
+    description = "Syncs the compiled Mudai web bundle into Android assets/www before APK/AAB build."
     doLast {
         val repoRoot = rootProject.projectDir.parentFile
         val distDir = file("${repoRoot}/dist")
@@ -139,6 +160,5 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.google.android.material:material:1.12.0")
-    implementation("com.startapp:inapp-sdk:5.5.2")
     implementation("com.android.billingclient:billing-ktx:7.1.1")
 }

@@ -435,7 +435,7 @@
     },
     "/global_chat/{messageId}": {
       "schema": { "$ref": "#/entities/GlobalChatMessage" },
-      "description": "Reader Global Chat messages (signed-in read with limit <= 20, sender-owned create/delete, max 200 chars)."
+      "description": "Global Chat messages keyed by deterministic daily_YYYY-MM-DD_uid (strictly 1 message per person per UTC day, signed-in read with limit <= 20, sender-owned create/delete, max 200 chars)."
     },
     "/dms/{roomId}": {
       "schema": { "$ref": "#/entities/DmThread" },

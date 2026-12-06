@@ -872,7 +872,7 @@ const ReaderShell: React.FC = () => {
                     )}
                   </motion.button>
 
-                  {/* Reader Chat sits right beside Profile in the main navigation rail */}
+                  {/* Global Chat sits right beside Profile in the main navigation rail */}
                   {item.id === 'stats' && (
                     <motion.button
                       type="button"
@@ -916,11 +916,11 @@ const ReaderShell: React.FC = () => {
                               : ''
                           }`}
                         >
-                          Reader Chat
+                          Global Chat
                         </span>
                       </span>
                       <span className="relative z-10 font-mono text-[10px] font-semibold liquid-text-shimmer-silver-soft">
-                        Live
+                        1/day
                       </span>
                     </motion.button>
                   )}
@@ -1279,7 +1279,7 @@ const ReaderShell: React.FC = () => {
                 );
               })}
 
-              {/* Chat button right beside Profile in the mobile bottom dock */}
+              {/* Global Chat button right beside Profile in the mobile bottom dock */}
               <motion.button
                 type="button"
                 whileTap={simpleMode ? undefined : {scale: 0.9}}
@@ -1288,7 +1288,7 @@ const ReaderShell: React.FC = () => {
                   triggerFeedback('nav');
                   setChatOpen(true);
                 }}
-                aria-label="Open Reader Chat"
+                aria-label="Open Global Chat"
                 className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[22px] transition-colors ${
                   chatOpen ? 'text-white' : 'text-[#94A3B8] hover:text-white'
                 }`}
@@ -1317,7 +1317,7 @@ const ReaderShell: React.FC = () => {
                     chatOpen ? 'font-semibold drop-shadow-[0_0_8px_rgba(255,255,255,0.55)]' : ''
                   }`}
                 >
-                  Chat
+                  Global
                 </span>
               </motion.button>
             </div>
@@ -1359,7 +1359,7 @@ const ReaderShell: React.FC = () => {
           )}
         </AnimatePresence>
 
-        {/* Collapsible Reader Chat Drawer (Global Chat + 1-on-1 DMs) */}
+        {/* Collapsible Global Chat Drawer (1 message per person per day) */}
         <ReaderChatDrawer
           open={chatOpen}
           onClose={() => setChatOpen(false)}

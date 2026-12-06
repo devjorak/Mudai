@@ -23,31 +23,41 @@ import {
 import {normalizeUsername, validateUsername} from './supportService';
 import type {DmMessage, DmThread, FriendEntry, GlobalChatMessage} from '../types/reader';
 
-// Strict Reader Chat anti-spam & Spark free-tier send limits
+// Strict Global Chat anti-spam & Spark free-tier send limits (1 message per person per UTC day)
 export const CHAT_QUERY_LIMIT = 20;
 export const DM_THREADS_LIMIT = 25;
 export const FRIENDS_QUERY_LIMIT = 50;
 export const CHAT_MAX_CHARS = 200;
-export const CHAT_COOLDOWN_MS = 5000; // 5s cooldown between messages
-export const CHAT_MINUTE_LIMIT = 5; // Max 5 messages per 60s burst window
+export const CHAT_COOLDOWN_MS = 5000;
+export const CHAT_MINUTE_LIMIT = 1;
 export const CHAT_MINUTE_WINDOW_MS = 60_000;
-export const CHAT_DAILY_MESSAGE_LIMIT = 25; // Max 25 messages/day per reader
+export const CHAT_DAILY_MESSAGE_LIMIT = 1; // Strictly 1 message per person per UTC day
 
-const DAILY_CHAT_QUOTA_KEY = 'mudai_daily_chat_quota_v1';
+const DAILY_CHAT_QUOTA_KEY = 'mudai_daily_chat_quota_v2';
 const BURST_CHAT_TIMESTAMPS_KEY = 'mudai_burst_chat_ts_v1';
 
-function getTodayKey(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
+export function getUtcTodayKey(now = new Date()): string {
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(now.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
+export function getDailyGlobalMessageId(uid: string, now = new Date()): string {
+  return sanitizeFirestoreId(`daily_${getUtcTodayKey(now)}_${uid}`);
+}
+
 export function getTimeUntilChatReset(now = new Date()): string {
-  const midnight = new Date(now);
-  midnight.setHours(24, 0, 0, 0);
-  const diffMs = Math.max(60_000, midnight.getTime() - now.getTime());
+  const nextUtcMidnightMs = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1,
+    0,
+    0,
+    0,
+    0,
+  );
+  const diffMs = Math.max(60_000, nextUtcMidnightMs - now.getTime());
   const totalMins = Math.floor(diffMs / 60_000);
   const hours = Math.floor(totalMins / 60);
   const mins = totalMins % 60;
@@ -113,10 +123,11 @@ export function recordChatBurstSend(now = Date.now()): ChatBurstQuota {
   return getChatBurstQuota(now);
 }
 
-export function getDailyChatQuota(): DailyChatQuota {
-  const today = getTodayKey();
+export function getDailyChatQuota(uid?: string): DailyChatQuota {
+  const today = getUtcTodayKey();
+  const storageKey = uid ? `${DAILY_CHAT_QUOTA_KEY}_${uid}` : DAILY_CHAT_QUOTA_KEY;
   try {
-    const raw = localStorage.getItem(DAILY_CHAT_QUOTA_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (raw) {
       const parsed = JSON.parse(raw) as {dateKey?: string; sent?: number};
       if (parsed.dateKey === today && typeof parsed.sent === 'number') {
@@ -142,12 +153,13 @@ export function getDailyChatQuota(): DailyChatQuota {
   };
 }
 
-export function recordDailyChatSend(): DailyChatQuota {
-  const current = getDailyChatQuota();
+export function recordDailyChatSend(uid?: string): DailyChatQuota {
+  const current = getDailyChatQuota(uid);
   const nextSent = Math.min(CHAT_DAILY_MESSAGE_LIMIT, current.sent + 1);
+  const storageKey = uid ? `${DAILY_CHAT_QUOTA_KEY}_${uid}` : DAILY_CHAT_QUOTA_KEY;
   try {
     localStorage.setItem(
-      DAILY_CHAT_QUOTA_KEY,
+      storageKey,
       JSON.stringify({dateKey: current.dateKey, sent: nextSent}),
     );
   } catch {
@@ -160,6 +172,27 @@ export function recordDailyChatSend(): DailyChatQuota {
     remaining: Math.max(0, CHAT_DAILY_MESSAGE_LIMIT - nextSent),
     isReached: nextSent >= CHAT_DAILY_MESSAGE_LIMIT,
   };
+}
+
+/**
+ * Checks Firestore directly (1 cheap getDoc read) to verify if this user already posted
+ * their 1 Global Chat message for today (works across devices & cleared storage).
+ */
+export async function hasSentGlobalMessageToday(uid: string): Promise<boolean> {
+  if (!uid) return false;
+  const local = getDailyChatQuota(uid);
+  if (local.isReached) return true;
+  const messageId = getDailyGlobalMessageId(uid);
+  try {
+    const snap = await getDoc(doc(db, 'global_chat', messageId));
+    if (snap.exists()) {
+      recordDailyChatSend(uid);
+      return true;
+    }
+    return false;
+  } catch {
+    return local.isReached;
+  }
 }
 
 export function getDmRoomId(uidA: string, uidB: string): string {
@@ -348,10 +381,18 @@ export async function sendGlobalChatMessage(params: {
   const cleanHandle = normalizeUsername(params.username);
   if (!cleanText || !cleanHandle) return;
 
-  const messageId = generateMessageId(params.senderId);
+  // Deterministic per-user per-UTC-day doc ID prevents sending more than 1 message/day
+  // (Firestore rules disallow updates to global_chat documents).
+  const messageId = getDailyGlobalMessageId(params.senderId);
+  const docRef = doc(db, 'global_chat', messageId);
   const path = `global_chat/${messageId}`;
   try {
-    await setDoc(doc(db, 'global_chat', messageId), {
+    const existing = await getDoc(docRef);
+    if (existing.exists()) {
+      recordDailyChatSend(params.senderId);
+      throw new Error('DAILY_LIMIT_REACHED');
+    }
+    await setDoc(docRef, {
       senderId: params.senderId,
       username: cleanHandle,
       text: cleanText,
@@ -359,6 +400,9 @@ export async function sendGlobalChatMessage(params: {
       createdAt: serverTimestamp(),
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'DAILY_LIMIT_REACHED') {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
