@@ -18,8 +18,10 @@ import {
   clampInt,
   clampStr,
   db,
+  getAndroidNativePackageInfo,
   handleFirestoreError,
   OperationType,
+  resolveGoogleRedirectSignIn,
   sanitizeFirestoreId,
   sendPasswordReset as sendFirebasePasswordReset,
   signInAsAnonymousGuest,
@@ -847,8 +849,31 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         setSyncStatus('local');
       }
     });
+    void resolveGoogleRedirectSignIn()
+      .then((res) => {
+        if (res?.user) {
+          setUnauthorizedDomain(null);
+          setAndroidGoogleSetup(null);
+          notify('Cloud sync connected with Google.', 'success');
+        }
+      })
+      .catch((err) => {
+        const raw =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as {code?: unknown}).code || '')
+            : '';
+        if (raw.toLowerCase().includes('unauthorized-domain')) {
+          const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+          setUnauthorizedDomain(host);
+          notify(
+            `Add "${host}" to Firebase Console → Authentication → Settings → Authorized domains.`,
+            'error',
+          );
+        }
+      });
+
     return () => unsubAuth();
-  }, []);
+  }, [notify]);
 
   useEffect(() => {
     if (!authReady || !user) return;
@@ -1201,7 +1226,11 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const signInWithGoogle = useCallback(async (): Promise<{ok: boolean; message: string}> => {
     try {
-      await signInWithGooglePopup();
+      const result = await signInWithGooglePopup();
+      if (!result) {
+        // Installed PWA standalone initiated a full-window redirect to Google Sign-In
+        return {ok: true, message: 'Redirecting to Google Sign-In...'};
+      }
       setAppleSetupNeeded(false);
       setAuthProviderNotice(null);
       setUnauthorizedDomain(null);
@@ -1221,18 +1250,38 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             : '';
       const combined = `${code} ${msg}`.toLowerCase();
 
-      if (combined.includes('android-sha1-required')) {
+      if (combined.includes('android-rebuild-required')) {
+        const message =
+          msg ||
+          'Rebuild the Android app in Android Studio (Sync Gradle + Run) to activate native Google Sign-In.';
+        notify(message, 'error');
+        return {ok: false, message};
+      }
+      if (
+        combined.includes('android-sha1-required') ||
+        combined.includes('credential_error') ||
+        combined.includes('native_error')
+      ) {
+        const livePkg = getAndroidNativePackageInfo();
         const pkg =
           typeof err === 'object' && err !== null && 'packageName' in err
-            ? String((err as {packageName?: unknown}).packageName || 'com.devjorak.mudai')
-            : 'com.devjorak.mudai';
+            ? String((err as {packageName?: unknown}).packageName || livePkg?.packageName || 'com.devjorak.mudai')
+            : livePkg?.packageName || 'com.devjorak.mudai';
         const sha1 =
           typeof err === 'object' && err !== null && 'sha1' in err
-            ? String((err as {sha1?: unknown}).sha1 || '')
-            : '';
+            ? String((err as {sha1?: unknown}).sha1 || livePkg?.sha1 || '')
+            : livePkg?.sha1 || '';
         setAndroidGoogleSetup({packageName: pkg, sha1});
+        const message = combined.includes('android-sha1-required')
+          ? 'Add this Android app package and SHA-1 fingerprint in Firebase Console → Project Settings → Your apps to finish enabling native Google Sign-In.'
+          : msg ||
+            'Native Google Sign-In needs this Android package & SHA-1 registered in Firebase Console.';
+        notify(message, 'error');
+        return {ok: false, message};
+      }
+      if (combined.includes('provider_unavailable')) {
         const message =
-          'Add this Android app package and SHA-1 fingerprint in Firebase Console → Project Settings → Your apps to finish enabling native Google Sign-In.';
+          msg || 'Update Google Play Services on this device or use Email & Password below.';
         notify(message, 'error');
         return {ok: false, message};
       }
@@ -1241,7 +1290,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         setUnauthorizedDomain(host);
         const message =
           host === 'appassets.androidplatform.net'
-            ? 'Email & Password sign-in works immediately below! To also enable web Google Sign-In inside the Android APK, add "appassets.androidplatform.net" to Firebase Console → Authentication → Settings → Authorized domains.'
+            ? 'Rebuild the Android project in Android Studio for native Google Sign-In, or use Email & Password below.'
             : `Add "${host}" to Firebase Console → Authentication → Settings → Authorized domains to enable Google Sign-In on this site.`;
         notify(message, 'error');
         return {ok: false, message};
@@ -1261,7 +1310,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         notify(message, 'error');
         return {ok: false, message};
       }
-      const message = 'Unable to sign in with Google right now. Try Email & Password below.';
+      const message = msg || 'Unable to sign in with Google right now. Try Email & Password below.';
       notify(message, 'error');
       return {ok: false, message};
     }

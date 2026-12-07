@@ -48,11 +48,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.lifecycleScope
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -163,6 +166,10 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
+        }
+
+        if (BuildConfig.DEBUG) {
+            WebView.setWebContentsDebuggingEnabled(true)
         }
 
         webView = WebView(this).apply {
@@ -1209,6 +1216,7 @@ class MainActivity : AppCompatActivity() {
                         .put("message", "Google Sign-In was cancelled.")
                 )
             } catch (e: NoCredentialException) {
+                Log.w("MudaiAuth", "NoCredentialException during Google Sign-In", e)
                 dispatchNativeGoogleAuth(
                     JSONObject()
                         .put("ok", false)
@@ -1221,20 +1229,53 @@ class MainActivity : AppCompatActivity() {
                                 ?: "Register this Android app package and SHA-1 fingerprint in Firebase Console."
                         )
                 )
+            } catch (e: GetCredentialProviderConfigurationException) {
+                Log.e("MudaiAuth", "Credential provider missing/outdated", e)
+                dispatchNativeGoogleAuth(
+                    JSONObject()
+                        .put("ok", false)
+                        .put("code", "provider_unavailable")
+                        .put("packageName", packageName)
+                        .put("sha1", getAppSigningSha1())
+                        .put(
+                            "message",
+                            "Update Google Play Services on this device or emulator, then retry Google Sign-In."
+                        )
+                )
+            } catch (e: GetCredentialUnsupportedException) {
+                Log.e("MudaiAuth", "Credential Manager unsupported", e)
+                dispatchNativeGoogleAuth(
+                    JSONObject()
+                        .put("ok", false)
+                        .put("code", "provider_unavailable")
+                        .put("packageName", packageName)
+                        .put("sha1", getAppSigningSha1())
+                        .put(
+                            "message",
+                            "This device does not have Google Play Services Credential Manager enabled. Use Email & Password below."
+                        )
+                )
             } catch (e: GetCredentialException) {
                 val errMsg = e.errorMessage?.toString() ?: e.message ?: "Google Sign-In failed."
+                Log.e("MudaiAuth", "GetCredentialException (${e.javaClass.simpleName}): $errMsg", e)
                 val lower = errMsg.lowercase()
                 val isConfigError =
                     lower.contains("developer") ||
+                        lower.contains("28444") ||
+                        lower.contains("28436") ||
                         lower.contains("10:") ||
                         lower.contains("16:") ||
                         lower.contains("reauth") ||
                         lower.contains("cannot find") ||
                         lower.contains("not found") ||
+                        lower.contains("no credentials") ||
+                        lower.contains("unregistered") ||
+                        lower.contains("signature") ||
                         lower.contains("configuration") ||
                         lower.contains("caller") ||
                         lower.contains("sha") ||
-                        lower.contains("client")
+                        lower.contains("client") ||
+                        lower.contains("failed to fetch")
                 dispatchNativeGoogleAuth(
                     JSONObject()
                         .put("ok", false)
@@ -1244,10 +1285,13 @@ class MainActivity : AppCompatActivity() {
                         .put("message", errMsg)
                 )
             } catch (e: Exception) {
+                Log.e("MudaiAuth", "Unexpected error during Google Sign-In", e)
                 dispatchNativeGoogleAuth(
                     JSONObject()
                         .put("ok", false)
                         .put("code", "native_error")
+                        .put("packageName", packageName)
+                        .put("sha1", getAppSigningSha1())
                         .put("message", e.message ?: "Unable to start Google Sign-In.")
                 )
             }

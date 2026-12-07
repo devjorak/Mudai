@@ -2,6 +2,7 @@ import {initializeApp} from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   OAuthProvider,
   sendPasswordResetEmail,
@@ -9,6 +10,7 @@ import {
   signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile as updateFirebaseAuthProfile,
 } from 'firebase/auth';
@@ -111,6 +113,7 @@ interface NativeGoogleAuthDetail {
 
 interface MudaiNativeAuthBridge {
   signInWithGoogle?: (serverClientId: string) => void;
+  getAndroidPackageInfoJson?: () => string;
 }
 
 function getNativeAuthBridge(): MudaiNativeAuthBridge | null {
@@ -118,11 +121,59 @@ function getNativeAuthBridge(): MudaiNativeAuthBridge | null {
   return (window as unknown as {MudaiNative?: MudaiNativeAuthBridge}).MudaiNative || null;
 }
 
+export function getAndroidNativePackageInfo(): {packageName: string; sha1: string} | null {
+  const bridge = getNativeAuthBridge();
+  if (!bridge?.getAndroidPackageInfoJson) return null;
+  try {
+    const parsed = JSON.parse(bridge.getAndroidPackageInfoJson()) as {
+      packageName?: string;
+      sha1?: string;
+    };
+    return {
+      packageName: parsed.packageName || 'com.devjorak.mudai',
+      sha1: parsed.sha1 || '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function isAndroidStandaloneContext(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = (window.location?.hostname || '').toLowerCase();
+  return host === 'appassets.androidplatform.net' || Boolean(getNativeAuthBridge());
+}
+
+function isAiStudioPreviewHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = (window.location?.hostname || '').toLowerCase();
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.startsWith('ais-dev-') ||
+    host.startsWith('ais-pre-')
+  );
+}
+
+function isInstalledPwaStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isAndroidStandaloneContext() || isAiStudioPreviewHost()) return false;
+  const nav = navigator as Navigator & {standalone?: boolean};
+  const standaloneDisplay =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(display-mode: standalone)').matches;
+  return Boolean(standaloneDisplay || nav.standalone === true);
+}
+
 function requestNativeGoogleIdToken(serverClientId: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const bridge = getNativeAuthBridge();
     if (!bridge?.signInWithGoogle) {
-      reject(new Error('Native Google Sign-In bridge unavailable.'));
+      reject({
+        code: 'auth/android-rebuild-required',
+        message:
+          'Rebuild the Android app in Android Studio (Sync Gradle + Run) to activate native Google Sign-In.',
+      });
       return;
     }
 
@@ -163,6 +214,8 @@ function requestNativeGoogleIdToken(serverClientId: string): Promise<string> {
       }
       reject({
         code: detail.code || 'auth/native-google-error',
+        packageName: detail.packageName || 'com.devjorak.mudai',
+        sha1: detail.sha1 || '',
         message: detail.message || 'Unable to sign in with Google right now.',
       });
     };
@@ -190,6 +243,11 @@ function requestNativeGoogleIdToken(serverClientId: string): Promise<string> {
   });
 }
 
+export async function resolveGoogleRedirectSignIn() {
+  if (isAndroidStandaloneContext() || isAiStudioPreviewHost()) return null;
+  return getRedirectResult(auth);
+}
+
 export async function signInWithGooglePopup() {
   const nativeBridge = getNativeAuthBridge();
   if (nativeBridge?.signInWithGoogle) {
@@ -197,6 +255,19 @@ export async function signInWithGooglePopup() {
     const idToken = await requestNativeGoogleIdToken(webClientId);
     const credential = GoogleAuthProvider.credential(idToken);
     return signInWithCredential(auth, credential);
+  }
+  // Never fall through to signInWithPopup inside the Android WebView APK — it causes a blank white screen.
+  if (isAndroidStandaloneContext()) {
+    throw {
+      code: 'auth/android-rebuild-required',
+      message:
+        'Your Android APK needs a fresh Gradle Sync & Run in Android Studio so native Google Sign-In is active.',
+    };
+  }
+  // Installed Home Screen PWAs break window.opener popups into a blank white screen — use same-window redirect.
+  if (isInstalledPwaStandalone()) {
+    await signInWithRedirect(auth, googleProvider);
+    return null;
   }
   return signInWithPopup(auth, googleProvider);
 }
