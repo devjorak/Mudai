@@ -154,44 +154,6 @@ export interface UserProfileData {
   hideReadList: boolean;
 }
 
-export interface GlobalChatMessage {
-  id: string;
-  senderId: string;
-  username: string;
-  text: string;
-  isAdFree: boolean;
-  createdAt: number;
-}
-
-export interface DmThread {
-  roomId: string;
-  participants: string[];
-  participant1: string;
-  participant2: string;
-  participant1Name: string;
-  participant2Name: string;
-  lastMessage: string;
-  lastSenderId: string;
-  updatedAt: number;
-}
-
-export interface DmMessage {
-  id: string;
-  roomId: string;
-  senderId: string;
-  recipientId: string;
-  username: string;
-  text: string;
-  createdAt: number;
-}
-
-export interface FriendEntry {
-  friendUid: string;
-  username: string;
-  displayName: string;
-  addedAt: number;
-}
-
 export interface ReleaseNotification {
   id: string;
   seriesId: string;

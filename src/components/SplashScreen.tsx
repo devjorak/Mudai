@@ -46,19 +46,18 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({onDone}) => {
       }`}
     >
       <motion.div
-        initial={{opacity: 0, scale: 0.86, y: 10, filter: 'blur(8px)'}}
+        initial={{opacity: 0, scale: 0.9, y: 8}}
         animate={
           phase === 'exit'
-            ? {opacity: 0, scale: 1.06, y: -4, filter: 'blur(6px)'}
-            : {opacity: 1, scale: 1, y: 0, filter: 'blur(0px)'}
+            ? {opacity: 0, scale: 1.04, y: -4}
+            : {opacity: 1, scale: 1, y: 0}
         }
         transition={{
           type: 'spring',
-          stiffness: 300,
-          damping: 26,
-          mass: 0.85,
-          opacity: {duration: 0.28},
-          filter: {duration: 0.32},
+          stiffness: 340,
+          damping: 28,
+          mass: 0.78,
+          opacity: {duration: 0.22},
         }}
         className="flex flex-col items-center"
       >

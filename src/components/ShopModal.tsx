@@ -131,6 +131,22 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     });
   }, [setCookieSupporter]);
 
+  useEffect(() => {
+    if (!playBusy) return;
+    const timer = window.setTimeout(() => {
+      setPlayBusy(false);
+    }, 15000);
+    return () => window.clearTimeout(timer);
+  }, [playBusy]);
+
+  useEffect(() => {
+    if (!restoringPlay) return;
+    const timer = window.setTimeout(() => {
+      setRestoringPlay(false);
+    }, 15000);
+    return () => window.clearTimeout(timer);
+  }, [restoringPlay]);
+
   const isAdFree = Boolean(profile.isAdFree || profile.cookieSupporter || playState.ownedAdFree);
   const isAnonymousGuest = Boolean(user?.isAnonymous);
   const cookieProduct: ShopProduct = SHOP_PRODUCTS[0];
@@ -363,14 +379,33 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     </p>
                     <p className="flex items-start gap-2">
                       <Sparkles className="h-3.5 w-3.5 mt-0.5 text-amber-300 shrink-0" />
-                      <span>Unlocks the Cookie Supporter badge on your profile &amp; chat.</span>
+                      <span>Unlocks the Golden Cookie Supporter badge on your profile.</span>
                     </p>
                     <p className="flex items-start gap-2">
                       <CreditCard className="h-3.5 w-3.5 mt-0.5 text-amber-300 shrink-0" />
                       <span>
-                        Supports Google Play Billing (Google Pay, cards, carrier billing, and Play balance).
+                        Pay right inside Mudai via Google Play checkout with instant activation.
                       </span>
                     </p>
+                  </div>
+
+                  {/* Supported Google Play in-app payment methods */}
+                  <div className="rounded-xl border border-amber-300/15 bg-black/25 px-3 py-2.5 space-y-1.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-200/70">
+                      Google Play Checkout Supports
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 text-[11px] font-medium text-[#E4E4E7]">
+                      {['Google Pay', 'Debit / Credit Cards', 'E-Wallets', 'Play Balance', 'Carrier Billing'].map(
+                        (method) => (
+                          <span
+                            key={method}
+                            className="rounded-lg border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[10.5px] text-amber-100/90"
+                          >
+                            {method}
+                          </span>
+                        ),
+                      )}
+                    </div>
                   </div>
 
                   {feedback && (

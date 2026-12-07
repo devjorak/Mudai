@@ -2,6 +2,8 @@ package com.devjorak.mudai
 
 import android.app.Activity
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
@@ -15,16 +17,18 @@ import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import org.json.JSONObject
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Native Google Play Billing manager (Google Play Store & Google Pay checkout).
  *
  * Handles:
- * - Connecting to Google Play BillingClient with safe reconnection
+ * - Connecting to Google Play BillingClient with safe reconnection and queued callbacks
  * - Querying real localized product price from Google Play Console (`vip_remove_ads`)
- * - Launching the native Google Play / Google Pay checkout sheet
- * - Verifying & acknowledging completed purchases
+ * - Launching the native Google Play / Google Pay checkout sheet (cards, e-wallets, Play balance, carrier billing) on the main UI thread
+ * - Pending payment support (e-wallets / cash / delayed confirmation)
+ * - Verifying & acknowledging completed purchases and disabling AdMob immediately
  * - Restoring purchases automatically on reinstall or device switch
  */
 object MudaiPlayBillingManager : PurchasesUpdatedListener {
@@ -34,6 +38,7 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
     private const val KEY_ORDER_ID = "last_order_id"
 
     private val ALLOWED_PRODUCTS = setOf(BuildConfig.PLAY_PRODUCT_AD_FREE)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private var appContext: Context? = null
     private var billingClient: BillingClient? = null
@@ -43,6 +48,8 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
     private val isConnected = AtomicBoolean(false)
     private val isConnecting = AtomicBoolean(false)
     private val ownedAdFree = AtomicBoolean(false)
+    private val pendingConnectWaiters =
+        CopyOnWriteArrayList<Pair<(() -> Unit)?, ((String) -> Unit)?>>()
 
     fun initialize(context: Context, onEvent: (String) -> Unit) {
         val ctx = context.applicationContext
@@ -50,7 +57,11 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
         eventCallback = onEvent
 
         val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        ownedAdFree.set(prefs.getBoolean(KEY_OWNED_AD_FREE, false))
+        val alreadyOwned = prefs.getBoolean(KEY_OWNED_AD_FREE, false)
+        ownedAdFree.set(alreadyOwned)
+        if (alreadyOwned) {
+            MudaiAdMobManager.setAdFree(true)
+        }
 
         if (billingClient == null) {
             billingClient = BillingClient.newBuilder(ctx)
@@ -67,6 +78,7 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
 
     fun destroy() {
         eventCallback = null
+        pendingConnectWaiters.clear()
         try {
             billingClient?.endConnection()
         } catch (_: Exception) {
@@ -105,9 +117,12 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
 
     fun restorePurchases() {
         if (!isConnected.get()) {
-            connectIfNeeded {
-                queryExistingPurchases(userInitiated = true)
-            }
+            connectIfNeeded(
+                onConnected = { queryExistingPurchases(userInitiated = true) },
+                onFailed = { reason ->
+                    emitEvent("error", reason, owned = ownedAdFree.get())
+                }
+            )
             return
         }
         queryExistingPurchases(userInitiated = true)
@@ -127,11 +142,20 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
         }
 
         if (!isConnected.get()) {
-            connectIfNeeded {
-                queryProductDetails {
-                    launchFlowInternal(activity)
+            connectIfNeeded(
+                onConnected = {
+                    if (adFreeProductDetails != null) {
+                        launchFlowInternal(activity)
+                    } else {
+                        queryProductDetails {
+                            launchFlowInternal(activity)
+                        }
+                    }
+                },
+                onFailed = { reason ->
+                    emitEvent("error", reason, owned = ownedAdFree.get())
                 }
-            }
+            )
             return
         }
 
@@ -146,46 +170,58 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
     }
 
     private fun launchFlowInternal(activity: Activity) {
-        val client = billingClient ?: return
-        val details = adFreeProductDetails
-        if (details == null) {
-            emitEvent(
-                "error",
-                "Play Store product '${BuildConfig.PLAY_PRODUCT_AD_FREE}' is not active yet. Make sure the app is installed via Google Play and the one-time product is published in Play Console.",
-                owned = ownedAdFree.get()
-            )
-            return
-        }
-        if (activity.isFinishing || activity.isDestroyed) return
-
-        val productParams = BillingFlowParams.ProductDetailsParams.newBuilder()
-            .setProductDetails(details)
-            .build()
-        val flowParams = BillingFlowParams.newBuilder()
-            .setProductDetailsParamsList(listOf(productParams))
-            .build()
-
-        val result = client.launchBillingFlow(activity, flowParams)
-        if (result.responseCode != BillingClient.BillingResponseCode.OK) {
-            val msg = when (result.responseCode) {
-                BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
-                    markOwned(orderId = null)
-                    emitEvent("restored", "Already owned on Google Play! Golden Cookie Ad-Free restored.", owned = true)
-                    return
-                }
-                BillingClient.BillingResponseCode.BILLING_UNAVAILABLE ->
-                    "Google Play Billing is unavailable. Sign in to Google Play Store on this device."
-                else -> result.debugMessage.ifBlank { "Unable to open Google Play checkout." }
+        mainHandler.post {
+            val client = billingClient ?: return@post
+            val details = adFreeProductDetails
+            if (details == null) {
+                emitEvent(
+                    "error",
+                    "Play Store product '${BuildConfig.PLAY_PRODUCT_AD_FREE}' is not active yet. Make sure the app is installed via Google Play and the one-time product is published in Play Console.",
+                    owned = ownedAdFree.get()
+                )
+                return@post
             }
-            emitEvent("error", msg, owned = ownedAdFree.get())
+            if (activity.isFinishing || activity.isDestroyed) return@post
+
+            val productParams = BillingFlowParams.ProductDetailsParams.newBuilder()
+                .setProductDetails(details)
+                .build()
+            val flowParams = BillingFlowParams.newBuilder()
+                .setProductDetailsParamsList(listOf(productParams))
+                .build()
+
+            val result = client.launchBillingFlow(activity, flowParams)
+            if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+                val msg = when (result.responseCode) {
+                    BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
+                        markOwned(orderId = null)
+                        emitEvent("restored", "Already owned on Google Play! Golden Cookie Ad-Free restored.", owned = true)
+                        return@post
+                    }
+                    BillingClient.BillingResponseCode.BILLING_UNAVAILABLE ->
+                        "Google Play Billing is unavailable. Sign in to Google Play Store on this device."
+                    else -> result.debugMessage.ifBlank { "Unable to open Google Play checkout." }
+                }
+                emitEvent("error", msg, owned = ownedAdFree.get())
+            }
         }
     }
 
-    private fun connectIfNeeded(onConnected: (() -> Unit)? = null) {
-        val client = billingClient ?: return
+    private fun connectIfNeeded(
+        onConnected: (() -> Unit)? = null,
+        onFailed: ((String) -> Unit)? = null
+    ) {
+        val client = billingClient
+        if (client == null) {
+            onFailed?.invoke("Google Play Billing is unavailable on this device.")
+            return
+        }
         if (isConnected.get()) {
             onConnected?.invoke()
             return
+        }
+        if (onConnected != null || onFailed != null) {
+            pendingConnectWaiters.add(onConnected to onFailed)
         }
         if (!isConnecting.compareAndSet(false, true)) return
 
@@ -198,12 +234,28 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
                         Log.i(TAG, "Google Play Billing connected.")
                         queryProductDetails {
                             queryExistingPurchases(userInitiated = false)
-                            onConnected?.invoke()
+                            val waiters = pendingConnectWaiters.toList()
+                            pendingConnectWaiters.clear()
+                            waiters.forEach { (ok, _) -> ok?.invoke() }
                         }
                     } else {
                         isConnected.set(false)
                         Log.w(TAG, "Play Billing setup failed: ${billingResult.responseCode} ${billingResult.debugMessage}")
                         emitStateSync()
+                        val reason = when (billingResult.responseCode) {
+                            BillingClient.BillingResponseCode.BILLING_UNAVAILABLE ->
+                                "Google Play Store billing is unavailable. Sign in to Google Play on this device."
+                            BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
+                            BillingClient.BillingResponseCode.NETWORK_ERROR ->
+                                "Could not reach Google Play Store. Check your internet connection and try again."
+                            else ->
+                                billingResult.debugMessage.ifBlank {
+                                    "Could not connect to Google Play Store right now."
+                                }
+                        }
+                        val waiters = pendingConnectWaiters.toList()
+                        pendingConnectWaiters.clear()
+                        waiters.forEach { (_, fail) -> fail?.invoke(reason) }
                     }
                 }
 
@@ -217,6 +269,11 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
             isConnecting.set(false)
             isConnected.set(false)
             Log.w(TAG, "Play Billing startConnection error: ${e.message}")
+            val waiters = pendingConnectWaiters.toList()
+            pendingConnectWaiters.clear()
+            waiters.forEach { (_, fail) ->
+                fail?.invoke("Could not connect to Google Play Store right now.")
+            }
         }
     }
 
@@ -373,6 +430,7 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
 
     private fun markOwned(orderId: String?) {
         ownedAdFree.set(true)
+        MudaiAdMobManager.setAdFree(true)
         appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()?.apply {
             putBoolean(KEY_OWNED_AD_FREE, true)
             if (!orderId.isNullOrBlank()) {

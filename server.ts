@@ -1,10 +1,10 @@
 import dns from 'node:dns/promises';
+import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import express from 'express';
 import type {Request, Response} from 'express';
-import {createServer as createViteServer} from 'vite';
 import {
   genericRuntimeChapterPages,
   genericRuntimeSearch,
@@ -22,7 +22,13 @@ import {
 import type {SearchFilters} from './src/types/reader.ts';
 
 const PORT = Number(process.env.PORT || 3000);
-const isProduction = process.env.NODE_ENV === 'production';
+const DIST_DIR = path.resolve(import.meta.dirname || process.cwd(), 'dist');
+const HAS_DIST_BUILD = fs.existsSync(path.join(DIST_DIR, 'index.html'));
+const IS_DEV_RUNNER =
+  process.env.NODE_ENV === 'development' ||
+  process.execArgv.some((arg) => arg.includes('tsx'));
+const isProduction =
+  process.env.NODE_ENV === 'production' || (!IS_DEV_RUNNER && HAS_DIST_BUILD);
 const MANGADEX_API = 'https://api.mangadex.org';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MANGADEX_IMAGE_HOST_REGEX = /^(uploads\.mangadex\.org|[a-z0-9-]+\.mangadex\.network)$/i;
@@ -1221,18 +1227,25 @@ async function startServer() {
   });
 
   if (isProduction) {
-    const distPath = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    if (fs.existsSync(DIST_DIR)) {
+      app.use(express.static(DIST_DIR));
+      app.get('*', (_req: Request, res: Response) => {
+        res.sendFile(path.join(DIST_DIR, 'index.html'));
+      });
+    } else {
+      console.warn(`Warning: dist directory not found at ${DIST_DIR}`);
+      app.get('*', (_req: Request, res: Response) => {
+        res.status(503).send('Application bundle is building. Please refresh shortly.');
+      });
+    }
   } else {
     const hmrDisabled = process.env.DISABLE_HMR === 'true';
+    const {createServer: createViteServer} = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
         ws: {server: httpServer},
-        hmr: hmrDisabled ? false : {server: httpServer},
+        hmr: hmrDisabled ? false : true,
       },
       appType: 'spa',
     });
@@ -1240,8 +1253,13 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+    console.log(
+      `Server listening on http://0.0.0.0:${PORT} (${isProduction ? 'production' : 'development'})`,
+    );
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Fatal server startup error:', err);
+  process.exit(1);
+});

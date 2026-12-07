@@ -9,7 +9,6 @@ import {
   FileSpreadsheet,
   Globe,
   HardDrive,
-  Lock,
   LogOut,
   RefreshCw,
   ShieldCheck,
@@ -58,7 +57,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
     user,
     syncStatus,
     profile,
-    updateProfile,
     signOutUser,
     deleteUserAccount,
     library,
@@ -199,16 +197,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
 
   return (
     <div className="space-y-6 w-full">
-      {/* 1. Account & Privacy */}
+      {/* 1. Account & Cloud Sync */}
       <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-[#F4F4F5] flex items-center gap-2">
               <UserIcon className="h-4 w-4 text-[#E4E4E7]" />
-              <span>Account &amp; Privacy</span>
+              <span>Account &amp; Cloud Sync</span>
             </h2>
             <p className="mt-0.5 text-xs text-[#A1A1AA]">
-              Manage your Mudai sign-in, display name, unique @username, and profile visibility.
+              Sign in to back up and sync your library, reading progress, and stats across devices.
             </p>
           </div>
 
@@ -233,7 +231,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
                 ? user.isAnonymous
                   ? 'Signed in as Anonymous Guest'
                   : user.email || 'Connected Cloud Account'
-                : 'Not signed in — sign in to sync bookmarks, add friends, and chat.'}
+                : 'Not signed in — sign in to sync your library, reading progress, and stats across devices.'}
             </p>
           </div>
 
@@ -316,47 +314,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
           </div>
         )}
 
-        {/* Privacy Toggles */}
-        <div className="space-y-3 border-t border-white/8 pt-4">
-          <p className="text-xs font-semibold text-[#D4D4D8] flex items-center gap-1.5">
-            <Lock className="h-3.5 w-3.5 text-[#A1A1AA]" />
-            <span>Profile Privacy</span>
-          </p>
-          {(
-            [
-              {
-                key: 'hideProfile',
-                title: 'Hide Profile Bio & Photo',
-                desc: 'Keep your bio, avatar, and birthday hidden in public preview.',
-                value: profile.hideProfile,
-              },
-              {
-                key: 'hideStats',
-                title: 'Hide Reading Stats & Streak',
-                desc: 'Hide total reading duration, streak flame, and hours leaderboard.',
-                value: profile.hideStats,
-              },
-              {
-                key: 'hideReadList',
-                title: 'Hide My Read List',
-                desc: 'Keep your shelf titles and scores private.',
-                value: profile.hideReadList,
-              },
-            ] as const
-          ).map((item) => (
-            <div key={item.key} className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-medium text-[#F4F4F5]">{item.title}</p>
-                <p className="text-xs text-[#A1A1AA]">{item.desc}</p>
-              </div>
-              <LiquidSwitch
-                checked={item.value}
-                onChange={(next) => void updateProfile({[item.key]: next})}
-                ariaLabel={item.title}
-              />
-            </div>
-          ))}
-        </div>
       </section>
 
       {/* 2. Reading Experience */}
@@ -970,14 +927,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
                 Mudai never collects or stores payment card information.
               </p>
               <p>
-                <strong className="text-[#F4F4F5]">No Third-Party Ad Networks:</strong> Mudai does
-                not include third-party advertising SDKs and does not collect your Android
-                Advertising ID.
+                <strong className="text-[#F4F4F5]">Google AdMob &amp; Ad-Free Pass:</strong> Free
+                users see capped interstitial ads powered by Google AdMob between chapters (up to 3
+                per day when signed in, or 10 per day in Guest mode). Purchasing the optional Golden
+                Cookie Pass removes all ads permanently.
               </p>
               <p>
                 <strong className="text-[#F4F4F5]">Account &amp; Data Deletion:</strong> You can
                 permanently delete your account and all synced cloud data anytime from{' '}
-                <strong className="text-[#E4E4E7]">Settings → Account &amp; Privacy → Delete Account</strong>.
+                <strong className="text-[#E4E4E7]">Settings → Account &amp; Cloud Sync → Delete Account</strong>.
               </p>
             </div>
 

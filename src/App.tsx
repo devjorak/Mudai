@@ -283,13 +283,9 @@ const ReaderShell: React.FC = () => {
     setNavGlowBurst({tab, nonce: Date.now()});
   };
 
-  // Zero-reflow 120fps tactile 3D liquid-lens bulge, pooled GPU tap bloom, luminous flash & sound/haptics
+  // Zero-reflow 120fps tactile feedback, pooled GPU tap bloom, & sound/haptics
   useEffect(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let pressedEl: HTMLElement | null = null;
-    let pressedClearTimer = 0;
-    let downX = 0;
-    let downY = 0;
 
     // Fixed reusable pool of 3 GPU tap-bloom nodes (zero DOM allocation or GC per tap)
     const bloomPool: HTMLSpanElement[] = [];
@@ -312,100 +308,11 @@ const ReaderShell: React.FC = () => {
         node.getAnimations().forEach((anim) => anim.cancel());
         node.animate(
           [
-            {transform: `translate3d(${x}px, ${y}px, 0) scale3d(0.32, 0.32, 1)`, opacity: 0.78},
-            {transform: `translate3d(${x}px, ${y}px, 0) scale3d(2.35, 2.35, 1)`, opacity: 0},
+            {transform: `translate3d(${x}px, ${y}px, 0) scale3d(0.32, 0.32, 1)`, opacity: 0.68},
+            {transform: `translate3d(${x}px, ${y}px, 0) scale3d(2.15, 2.15, 1)`, opacity: 0},
           ],
-          {duration: 440, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards'},
+          {duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards'},
         );
-      }
-    };
-
-    const releasePressed3D = () => {
-      if (pressedClearTimer) {
-        window.clearTimeout(pressedClearTimer);
-        pressedClearTimer = 0;
-      }
-      if (!pressedEl) return;
-      const el = pressedEl;
-      pressedEl = null;
-      el.removeAttribute('data-liquid-pressed');
-      el.style.setProperty('--g-active', '0');
-      el.style.setProperty('--rx', '0deg');
-      el.style.setProperty('--ry', '0deg');
-      el.style.setProperty('--tx', '0px');
-      el.style.setProperty('--ty', '0px');
-      el.style.setProperty('--bx', '0px');
-      el.style.setProperty('--by', '0px');
-      el.style.setProperty('--brx', '0deg');
-      el.style.setProperty('--bry', '0deg');
-    };
-
-    const TILT_SELECTOR =
-      '.liquid-glass-interactive, .liquid-cookie-card, .liquid-hover-group, .liquid-glass-accent, button.liquid-glass-subtle, a.liquid-glass-subtle, [role="button"].liquid-glass-subtle, .liquid-cookie-btn, button.liquid-search-bar, .liquid-hud-btn, .liquid-nav-btn, .liquid-segment-track button, .liquid-switch-track';
-
-    const onDocumentPointerDown = (e: PointerEvent) => {
-      if (!e.isTrusted) return;
-      downX = e.clientX;
-      downY = e.clientY;
-      const target = e.target as HTMLElement | null;
-      if (!simpleMode) {
-        recordMacLaunchOrigin(e.clientX, e.clientY, target);
-      }
-      if (simpleMode || reducedMotion.matches) return;
-
-      const tiltTarget = target?.closest(TILT_SELECTOR) as HTMLElement | null;
-      if (!tiltTarget || (tiltTarget as HTMLButtonElement).disabled) return;
-
-      releasePressed3D();
-      const rect = tiltTarget.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-
-      const px = Math.min(rect.width, Math.max(0, e.clientX - rect.left));
-      const py = Math.min(rect.height, Math.max(0, e.clientY - rect.top));
-      const nx = px / rect.width - 0.5;
-      const ny = py / rect.height - 0.5;
-      const angle = Math.round((Math.atan2(ny, nx) * 180) / Math.PI + 90);
-
-      pressedEl = tiltTarget;
-      tiltTarget.setAttribute('data-liquid-pressed', 'true');
-      tiltTarget.style.setProperty('--gx', `${Math.round(px)}px`);
-      tiltTarget.style.setProperty('--gy', `${Math.round(py)}px`);
-      tiltTarget.style.setProperty('--ga', `${angle}deg`);
-      tiltTarget.style.setProperty('--g-active', '1');
-
-      const isCard =
-        tiltTarget.classList.contains('liquid-glass-interactive') ||
-        tiltTarget.classList.contains('liquid-cookie-card') ||
-        tiltTarget.classList.contains('liquid-hover-group');
-
-      if (isCard) {
-        // Tactile 3D liquid-lens bulge & tilt toward finger/pointer (pure GPU transform)
-        tiltTarget.style.setProperty('--rx', `${(-ny * 7.5).toFixed(2)}deg`);
-        tiltTarget.style.setProperty('--ry', `${(nx * 7.5).toFixed(2)}deg`);
-        tiltTarget.style.setProperty('--tx', `${(nx * 3).toFixed(2)}px`);
-        tiltTarget.style.setProperty('--ty', `${(ny * 2.5).toFixed(2)}px`);
-      } else {
-        tiltTarget.style.setProperty('--brx', `${(-ny * 5.5).toFixed(2)}deg`);
-        tiltTarget.style.setProperty('--bry', `${(nx * 5.5).toFixed(2)}deg`);
-        tiltTarget.style.setProperty('--bx', `${(nx * 2.5).toFixed(2)}px`);
-        tiltTarget.style.setProperty('--by', `${(ny * 1.8).toFixed(2)}px`);
-      }
-
-      pressedClearTimer = window.setTimeout(releasePressed3D, 420);
-    };
-
-    // Immediately yield bulge/tilt if finger starts scrolling (>8px drag) so scrolling stays 120fps
-    const onTouchScrollCancel = (e: PointerEvent) => {
-      if (!pressedEl || e.pointerType === 'mouse') return;
-      if (Math.abs(e.clientX - downX) > 8 || Math.abs(e.clientY - downY) > 8) {
-        releasePressed3D();
-      }
-    };
-
-    const onDocumentPointerUp = () => {
-      if (pressedEl) {
-        if (pressedClearTimer) window.clearTimeout(pressedClearTimer);
-        pressedClearTimer = window.setTimeout(releasePressed3D, 150);
       }
     };
 
@@ -424,17 +331,6 @@ const ReaderShell: React.FC = () => {
       if (interactive.getAttribute('aria-disabled') === 'true') return;
 
       if (!simpleMode && !reducedMotion.matches) {
-        // Zero-reflow GPU luminous flash on the tapped control
-        if (typeof interactive.animate === 'function') {
-          interactive.animate(
-            [
-              {filter: 'brightness(1.24)'},
-              {filter: 'brightness(1.08)', offset: 0.45},
-              {filter: 'brightness(1)'},
-            ],
-            {duration: 340, easing: 'cubic-bezier(0.16, 1, 0.3, 1)'},
-          );
-        }
         fireTapBloom(e.clientX, e.clientY);
       }
 
@@ -446,18 +342,9 @@ const ReaderShell: React.FC = () => {
       triggerFeedback('tap');
     };
 
-    document.addEventListener('pointerdown', onDocumentPointerDown, {passive: true, capture: true});
-    document.addEventListener('pointermove', onTouchScrollCancel, {passive: true, capture: true});
-    document.addEventListener('pointerup', onDocumentPointerUp, {passive: true, capture: true});
-    document.addEventListener('pointercancel', releasePressed3D, {passive: true, capture: true});
     document.addEventListener('click', onDocumentClick, {passive: true});
     return () => {
-      releasePressed3D();
       bloomPool.forEach((node) => node.remove());
-      document.removeEventListener('pointerdown', onDocumentPointerDown, {capture: true});
-      document.removeEventListener('pointermove', onTouchScrollCancel, {capture: true});
-      document.removeEventListener('pointerup', onDocumentPointerUp, {capture: true});
-      document.removeEventListener('pointercancel', releasePressed3D, {capture: true});
       document.removeEventListener('click', onDocumentClick);
     };
   }, [simpleMode]);
@@ -1051,14 +938,12 @@ const ReaderShell: React.FC = () => {
         {/* Unified Mobile-First Apple-Fluid Main Workspace */}
         <main className="flex-1 w-full pb-36">
           <div className="mx-auto w-full max-w-2xl px-4 pt-3.5 pb-4">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={activeTab}
-                initial={simpleMode ? false : {opacity: 0, y: 6}}
-                animate={{opacity: 1, y: 0}}
-                exit={simpleMode ? undefined : {opacity: 0, y: -4}}
-                transition={{duration: simpleMode ? 0 : 0.16, ease: EASE_FLOW}}
-              >
+            <motion.div
+              key={activeTab}
+              initial={simpleMode ? false : {opacity: 0, y: 5}}
+              animate={{opacity: 1, y: 0}}
+              transition={{duration: simpleMode ? 0 : 0.14, ease: EASE_FLOW}}
+            >
                 {activeTab === 'library' && (
                   <LibraryView
                     onSelectSeries={setSelectedSeries}
@@ -1129,8 +1014,7 @@ const ReaderShell: React.FC = () => {
                     onOpenDownloads={() => handleSelectTab('downloads')}
                   />
                 )}
-              </motion.div>
-            </AnimatePresence>
+            </motion.div>
           </div>
         </main>
 
@@ -1324,12 +1208,12 @@ const ReaderShell: React.FC = () => {
                 animate={{opacity: 1, y: 0, scale: 1}}
                 exit={{opacity: 0, y: 8, scale: 0.96}}
                 transition={{duration: 0.18, ease: EASE_FLOW}}
-                className={`pointer-events-auto rounded-2xl border px-4 py-2.5 text-xs font-medium shadow-[0_18px_40px_rgba(0,0,0,0.85)] backdrop-blur-md ${
+                className={`pointer-events-auto rounded-2xl border px-4 py-2.5 text-xs font-medium shadow-[0_14px_32px_rgba(0,0,0,0.82)] ${
                   toast.tone === 'error'
-                    ? 'border-white/25 bg-[#18181B]/88 text-[#F4F4F5]'
+                    ? 'border-white/25 bg-[#18181B]/95 text-[#F4F4F5]'
                     : toast.tone === 'success'
-                      ? 'border-white/22 bg-[#141417]/84 text-[#F4F4F5]'
-                      : 'border-white/14 bg-[#0D0D10]/82 text-[#D4D4D8]'
+                      ? 'border-white/22 bg-[#141417]/95 text-[#F4F4F5]'
+                      : 'border-white/14 bg-[#0D0D10]/94 text-[#D4D4D8]'
                 }`}
               >
                 {toast.message}

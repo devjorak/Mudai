@@ -17,3 +17,8 @@
 -keep class com.google.android.libraries.identity.googleid.** { *; }
 -dontwarn androidx.credentials.**
 -dontwarn com.google.android.libraries.identity.googleid.**
+
+# Google AdMob (Play Store release safe)
+-keep class com.devjorak.mudai.MudaiAdMobManager { *; }
+-keep class com.google.android.gms.ads.** { *; }
+-dontwarn com.google.android.gms.ads.**

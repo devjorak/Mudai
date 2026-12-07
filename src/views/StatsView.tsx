@@ -5,14 +5,12 @@ import {
   Calendar,
   Camera,
   Check,
+  ChevronRight,
   Cloud,
   CloudOff,
   Cookie,
-  Eye,
-  EyeOff,
   Flame,
   HardDrive,
-  Lock,
   LogOut,
   Pencil,
   Play,
@@ -21,10 +19,10 @@ import {
   Trash2,
   Trophy,
   User as UserIcon,
-  X,
 } from 'lucide-react';
 import {CoverImage} from '../components/CoverImage';
 import {PWAInstallButton} from '../components/PWAInstallButton';
+import {ReadingInsightsModal, type InsightsTab} from '../components/ReadingInsightsModal';
 import {SupportAndAppPanel} from '../components/SupportAndAppPanel';
 import {useApp} from '../context/AppContext';
 import {formatBytes} from '../services/offlineStore';
@@ -89,7 +87,7 @@ function getStreakFlameTier(days: number): StreakFlameTier {
       label: 'Eternal Flame',
       nextMilestone: 'Max tier unlocked',
       colorClass: 'text-[#FEF08A] fill-[#FFFFFF]',
-      glowStyle: 'drop-shadow(0 0 10px rgba(254,240,138,0.85)) drop-shadow(0 0 22px rgba(255,255,255,0.65))',
+      glowStyle: 'drop-shadow(0 0 8px rgba(254,240,138,0.75))',
       cardTint: 'border-yellow-200/30',
     };
   }
@@ -98,7 +96,7 @@ function getStreakFlameTier(days: number): StreakFlameTier {
       label: 'Mythic Violet',
       nextMilestone: '365d solar flame',
       colorClass: 'text-purple-400 fill-fuchsia-400/75',
-      glowStyle: 'drop-shadow(0 0 10px rgba(192,132,252,0.85)) drop-shadow(0 0 20px rgba(168,85,247,0.55))',
+      glowStyle: 'drop-shadow(0 0 8px rgba(192,132,252,0.75))',
       cardTint: 'border-purple-400/30',
     };
   }
@@ -107,7 +105,7 @@ function getStreakFlameTier(days: number): StreakFlameTier {
       label: 'Blue Flame',
       nextMilestone: '100d violet flame',
       colorClass: 'text-sky-400 fill-cyan-300/70',
-      glowStyle: 'drop-shadow(0 0 10px rgba(56,189,248,0.8)) drop-shadow(0 0 18px rgba(37,99,235,0.5))',
+      glowStyle: 'drop-shadow(0 0 8px rgba(56,189,248,0.7))',
       cardTint: 'border-sky-400/25',
     };
   }
@@ -116,7 +114,7 @@ function getStreakFlameTier(days: number): StreakFlameTier {
       label: 'Crimson Blaze',
       nextMilestone: '30d blue flame',
       colorClass: 'text-red-500 fill-orange-400/75',
-      glowStyle: 'drop-shadow(0 0 10px rgba(239,68,68,0.75)) drop-shadow(0 0 18px rgba(249,115,22,0.45))',
+      glowStyle: 'drop-shadow(0 0 8px rgba(239,68,68,0.68))',
       cardTint: 'border-red-400/25',
     };
   }
@@ -125,7 +123,7 @@ function getStreakFlameTier(days: number): StreakFlameTier {
       label: 'Ember',
       nextMilestone: '7d crimson flame',
       colorClass: 'text-amber-400 fill-orange-400/70',
-      glowStyle: 'drop-shadow(0 0 9px rgba(251,146,60,0.75))',
+      glowStyle: 'drop-shadow(0 0 7px rgba(251,146,60,0.65))',
       cardTint: 'border-amber-400/20',
     };
   }
@@ -228,8 +226,12 @@ export const StatsView: React.FC<StatsViewProps> = ({
   } = useApp();
 
   const [editingProfile, setEditingProfile] = useState(false);
-  const [publicPreview, setPublicPreview] = useState(false);
   const [listFilter, setListFilter] = useState<'all' | ShelfType>('all');
+  const [insightsModal, setInsightsModal] = useState<{
+    open: boolean;
+    tab: InsightsTab;
+    dateKey?: string | null;
+  }>({open: false, tab: 'leaderboard', dateKey: null});
 
   // Local device avatar fallback when uploaded as image file (so we never exceed Firestore URL limits)
   const [localAvatarData, setLocalAvatarData] = useState<string>(() => {
@@ -516,20 +518,15 @@ export const StatsView: React.FC<StatsViewProps> = ({
     }
   };
 
-  const showProfileDetails = !(profile.hideProfile && publicPreview);
-  const showStatsSection = !(profile.hideStats && publicPreview);
-  const showReadListSection = !(profile.hideReadList && publicPreview);
-  const anyHidden = profile.hideProfile || profile.hideStats || profile.hideReadList;
-
   return (
     <div className="space-y-8">
-      {/* 1. MyAnimeList-Style Simple Profile & Cloud Sync (Google + Apple / iCloud) */}
+      {/* 1. Profile & Cloud Sync */}
       <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           {/* Avatar + Identity */}
           <div className="flex items-start gap-4 min-w-0">
             <div className="relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-black/45 shadow-lg">
-              {displayAvatar && showProfileDetails ? (
+              {displayAvatar ? (
                 <img
                   src={displayAvatar}
                   alt={profile.displayName}
@@ -546,13 +543,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <h2 className="truncate text-xl font-bold tracking-tight text-[#F5F7FA]">
-                  {showProfileDetails ? profile.displayName : 'Private Reader'}
+                  {profile.displayName}
                 </h2>
-                {showProfileDetails && profile.username ? (
+                {profile.username ? (
                   <span className="font-mono text-xs font-semibold liquid-text-shimmer-silver">
                     @{profile.username}
                   </span>
-                ) : showProfileDetails ? (
+                ) : (
                   <button
                     type="button"
                     onClick={openEditor}
@@ -561,7 +558,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     <AtSign className="h-3 w-3" />
                     <span>claim username</span>
                   </button>
-                ) : null}
+                )}
                 {user ? (
                   <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#E4E4E7]">
                     <Cloud className="h-3.5 w-3.5" />
@@ -581,56 +578,32 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 )}
               </div>
 
-              {showProfileDetails ? (
-                <>
-                  <p className="mt-1 text-sm text-[#CBD5E1] leading-relaxed">
-                    {profile.bio || 'No bio added yet.'}
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#94A3B8]">
-                    {profile.birthday && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <Calendar className="h-3.5 w-3.5 text-[#64748B]" />
-                        <span>{formatBirthday(profile.birthday)}</span>
-                      </span>
-                    )}
-                    <span className="font-mono tabular-nums">
-                      {libraryItems.length} titles · Mean {metrics.meanScore}
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-[#64748B]">
-                  <Lock className="h-3.5 w-3.5" />
-                  Profile bio, photo, and birthday are hidden.
-                </p>
-              )}
+              <p className="mt-1 text-sm text-[#CBD5E1] leading-relaxed">
+                {profile.bio || 'No bio added yet.'}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#94A3B8]">
+                {profile.birthday && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5 text-[#64748B]" />
+                    <span>{formatBirthday(profile.birthday)}</span>
+                  </span>
+                )}
+                <span className="font-mono tabular-nums">
+                  {libraryItems.length} titles · Mean {metrics.meanScore}
+                </span>
+              </div>
             </div>
           </div>
 
           {/* Profile Action Controls */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {anyHidden && (
-              <button
-                type="button"
-                onClick={() => setPublicPreview((v) => !v)}
-                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 text-xs font-medium transition-colors whitespace-nowrap ${
-                  publicPreview
-                    ? 'border border-white/25 bg-white/14 text-white'
-                    : 'liquid-glass-subtle text-[#D4D4D8] hover:text-white'
-                }`}
-              >
-                {publicPreview ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                <span>{publicPreview ? 'Hidden View' : 'Preview Hidden'}</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => (editingProfile ? setEditingProfile(false) : openEditor())}
               className="liquid-glass-subtle inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 text-xs font-medium text-[#F5F7FA] hover:bg-white/[0.08] transition-colors whitespace-nowrap"
             >
               <Pencil className="h-4 w-4" />
-              <span>{editingProfile ? 'Close Edit' : 'Edit & Privacy'}</span>
+              <span>{editingProfile ? 'Close Edit' : 'Edit Profile'}</span>
             </button>
           </div>
         </div>
@@ -836,53 +809,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 </div>
               </div>
 
-              {/* Privacy Controls (Hide Profile / Stats / Read List) */}
-              <div className="liquid-glass-subtle rounded-2xl p-4 space-y-3">
-                <p className="text-xs font-semibold text-[#F5F7FA]">Privacy &amp; Visibility</p>
-                {(
-                  [
-                    {
-                      key: 'hideProfile',
-                      label: 'Hide profile bio, photo & birthday',
-                      value: profile.hideProfile,
-                    },
-                    {
-                      key: 'hideStats',
-                      label: 'Hide reading hours & leaderboard',
-                      value: profile.hideStats,
-                    },
-                    {
-                      key: 'hideReadList',
-                      label: 'Hide what I have read list',
-                      value: profile.hideReadList,
-                    },
-                  ] as const
-                ).map((toggle) => (
-                  <div key={toggle.key} className="flex items-center justify-between gap-3">
-                    <span className="text-xs text-[#CBD5E1]">{toggle.label}</span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={toggle.value}
-                      onClick={() => {
-                        const nextVal = !toggle.value;
-                        void updateProfile({[toggle.key]: nextVal});
-                        if (nextVal) setPublicPreview(true);
-                      }}
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                        toggle.value ? 'liquid-prism-fill' : 'bg-white/15'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                          toggle.value ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
@@ -905,320 +831,315 @@ export const StatsView: React.FC<StatsViewProps> = ({
       </section>
 
       {/* 2. Reading Statistics & Hours Leaderboard */}
-      {!showStatsSection ? (
-        <section className="liquid-glass rounded-3xl px-6 py-10 text-center">
-          <Lock className="mx-auto h-5 w-5 text-[#64748B]" />
-          <p className="mt-2.5 text-sm font-semibold text-[#F5F7FA]">
-            Reading statistics &amp; hours leaderboard are hidden
-          </p>
-          <p className="mt-1 text-xs text-[#94A3B8]">
-            You enabled privacy mode for your stats. Switch back to owner view anytime.
-          </p>
-          <button
-            type="button"
-            onClick={() => setPublicPreview(false)}
-            className="liquid-glass-subtle mt-4 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-[#F5F7FA] hover:bg-white/[0.08]"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            <span>Show My Stats</span>
-          </button>
-        </section>
-      ) : (
-        <>
-          {/* Hero KPI Strip led by Human-Friendly Reading Time & Progressive Colored Streak Flame */}
-          {(() => {
-            const flame = getStreakFlameTier(metrics.streak);
-            return (
-              <section aria-label="Reading KPIs" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <motion.div
-                  initial={{opacity: 0, y: 10, scale: 0.97}}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                    scale: 1,
-                    transition: {type: 'spring', stiffness: 380, damping: 28, delay: 0.02},
-                  }}
-                  whileHover={{y: -3}}
-                  transition={{type: 'spring', stiffness: 440, damping: 28}}
-                  className="liquid-hover-group liquid-glass-interactive border-white/22 bg-gradient-to-br from-white/[0.09] via-white/[0.03] to-transparent rounded-2xl p-4 sm:p-5"
-                >
-                  <p className="text-xs text-[#E4E4E7]">Time Reading</p>
-                  <p className="liquid-hover-glow mt-2 font-mono text-xl sm:text-2xl font-semibold text-[#F4F4F5] tabular-nums leading-snug">
-                    {formatReadingDuration(metrics.totalSeconds)}
-                  </p>
-                </motion.div>
+      {(() => {
+        const flame = getStreakFlameTier(metrics.streak);
+        return (
+          <section aria-label="Reading KPIs" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => setInsightsModal({open: true, tab: 'weekly', dateKey: null})}
+              className="text-left liquid-hover-group liquid-glass-interactive border-white/22 bg-gradient-to-br from-white/[0.09] via-white/[0.03] to-transparent rounded-2xl p-4 sm:p-5"
+            >
+              <p className="text-xs text-[#E4E4E7]">Time Reading</p>
+              <p className="liquid-hover-glow mt-2 font-mono text-xl sm:text-2xl font-semibold text-[#F4F4F5] tabular-nums leading-snug">
+                {formatReadingDuration(metrics.totalSeconds)}
+              </p>
+            </button>
 
-                <motion.div
-                  initial={{opacity: 0, y: 10, scale: 0.97}}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                    scale: 1,
-                    transition: {type: 'spring', stiffness: 380, damping: 28, delay: 0.05},
-                  }}
-                  whileHover={{y: -3}}
-                  transition={{type: 'spring', stiffness: 440, damping: 28}}
-                  className="liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5"
-                >
-                  <p className="text-xs text-[#A1A1AA]">Chapters Read</p>
-                  <p className="liquid-hover-glow mt-2 font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums">
-                    {metrics.totalChapters}
-                  </p>
-                </motion.div>
+            <button
+              type="button"
+              onClick={() => setInsightsModal({open: true, tab: 'leaderboard', dateKey: null})}
+              className="text-left liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5"
+            >
+              <p className="text-xs text-[#A1A1AA]">Chapters Read</p>
+              <p className="liquid-hover-glow mt-2 font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums">
+                {metrics.totalChapters}
+              </p>
+            </button>
 
-                <motion.div
-                  initial={{opacity: 0, y: 10, scale: 0.97}}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                    scale: 1,
-                    transition: {type: 'spring', stiffness: 380, damping: 28, delay: 0.08},
-                  }}
-                  whileHover={{y: -3}}
-                  transition={{type: 'spring', stiffness: 440, damping: 28}}
-                  className="liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5"
-                >
-                  <p className="text-xs text-[#A1A1AA]">Mean Score</p>
-                  <p className="liquid-hover-glow mt-2 font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums">
-                    {metrics.meanScore}
-                  </p>
-                </motion.div>
+            <div className="liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5">
+              <p className="text-xs text-[#A1A1AA]">Mean Score</p>
+              <p className="liquid-hover-glow mt-2 font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums">
+                {metrics.meanScore}
+              </p>
+            </div>
 
-                <motion.div
-                  initial={{opacity: 0, y: 10, scale: 0.97}}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                    scale: 1,
-                    transition: {type: 'spring', stiffness: 380, damping: 28, delay: 0.11},
-                  }}
-                  whileHover={{y: -3}}
-                  transition={{type: 'spring', stiffness: 440, damping: 28}}
-                  className={`liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5 ${flame.cardTint}`}
+            <button
+              type="button"
+              onClick={() => setInsightsModal({open: true, tab: 'weekly', dateKey: null})}
+              className={`text-left liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5 ${flame.cardTint}`}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="text-xs text-[#A1A1AA]">Day Streak</p>
+                <span className="font-mono text-[10px] text-[#71717A]">{flame.label}</span>
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <Flame
+                  className={`h-6 w-6 shrink-0 ${flame.colorClass}`}
+                  style={{filter: flame.glowStyle}}
+                />
+                <p
+                  className={`${
+                    metrics.streak > 0 ? 'liquid-hover-glow-gold' : 'liquid-hover-glow'
+                  } font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums`}
                 >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <p className="text-xs text-[#A1A1AA]">Day Streak</p>
-                    <span className="font-mono text-[10px] text-[#71717A]">{flame.label}</span>
-                  </div>
-                  <div className="mt-2 flex items-center gap-2">
-                    <Flame
-                      className={`h-6 w-6 shrink-0 ${flame.colorClass} ${
-                        metrics.streak > 0 ? 'streak-flame-animated' : ''
-                      }`}
-                      style={{filter: flame.glowStyle}}
-                    />
-                    <p
-                      className={`${
-                        metrics.streak > 0 ? 'liquid-hover-glow-gold' : 'liquid-hover-glow'
-                      } font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums`}
-                    >
-                      {metrics.streak} {metrics.streak === 1 ? 'day' : 'days'}
-                    </p>
-                  </div>
-                  <p className="mt-1 font-mono text-[10px] text-[#71717A] truncate">
-                    {flame.nextMilestone}
-                  </p>
-                </motion.div>
-              </section>
-            );
-          })()}
-
-          {/* Reading Hours Leaderboard (Ranked with Cover Pictures & Reading Time per Title) */}
-          <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-semibold text-[#F4F4F5] flex items-center gap-2">
-                  <Trophy className="h-4 w-4 text-[#E4E4E7]" />
-                  <span>Reading Time Leaderboard</span>
-                </h3>
-                <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                  Ranked by total time spent reading each manhwa and manga — tap any title to read.
+                  {metrics.streak} {metrics.streak === 1 ? 'day' : 'days'}
                 </p>
               </div>
-              <span className="font-mono text-xs text-[#D4D4D8] tabular-nums whitespace-nowrap">
-                {formatReadingDuration(metrics.totalSeconds)} total
-              </span>
-            </div>
-
-            {leaderboard.length === 0 ? (
-              <p className="py-6 text-sm text-[#71717A]">
-                Open any chapter to start tracking your reading hours leaderboard.
+              <p className="mt-1 font-mono text-[10px] text-[#71717A] truncate">
+                {flame.nextMilestone}
               </p>
-            ) : (
-              <div className="divide-y divide-white/8">
-                {leaderboard.map((row) => (
-                  <div
-                    key={row.seriesId}
-                    className="liquid-hover-group flex items-center gap-3.5 py-3.5 first:pt-1 last:pb-1"
+            </button>
+          </section>
+        );
+      })()}
+
+      {/* Reading Hours Leaderboard (Clickable Header + Full Modal Breakdown) */}
+      <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
+        <button
+          type="button"
+          onClick={() => setInsightsModal({open: true, tab: 'leaderboard', dateKey: null})}
+          className="group w-full flex items-center justify-between gap-3 text-left rounded-2xl -mx-2 px-2 py-1.5 hover:bg-white/[0.04] transition-colors"
+        >
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-[#F4F4F5] flex items-center gap-2">
+              <Trophy className="h-4 w-4 text-[#E4E4E7]" />
+              <span>Reading Time Leaderboard</span>
+            </h3>
+            <p className="mt-0.5 text-xs text-[#A1A1AA]">
+              Tap to open full rankings, time share, and reading pace per title.
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="font-mono text-xs text-[#D4D4D8] tabular-nums whitespace-nowrap">
+              {formatReadingDuration(metrics.totalSeconds)}
+            </span>
+            <ChevronRight className="h-4 w-4 text-[#A1A1AA] group-hover:text-white group-hover:translate-x-0.5 transition-transform" />
+          </div>
+        </button>
+
+        {leaderboard.length === 0 ? (
+          <p className="py-6 text-sm text-[#71717A]">
+            Open any chapter to start tracking your reading hours leaderboard.
+          </p>
+        ) : (
+          <>
+            <div className="divide-y divide-white/8">
+              {leaderboard.slice(0, 5).map((row) => (
+                <div
+                  key={row.seriesId}
+                  className="liquid-hover-group flex items-center gap-3.5 py-3.5 first:pt-1 last:pb-1"
+                >
+                  {/* Rank Number */}
+                  <span
+                    className={`w-7 shrink-0 text-center font-mono text-sm font-bold tabular-nums ${
+                      row.rank === 1
+                        ? 'text-white'
+                        : row.rank === 2
+                          ? 'text-[#D4D4D8]'
+                          : 'text-[#71717A]'
+                    }`}
                   >
-                    {/* Rank Number */}
-                    <span
-                      className={`w-7 shrink-0 text-center font-mono text-sm font-bold tabular-nums ${
-                        row.rank === 1
-                          ? 'text-white'
-                          : row.rank === 2
-                            ? 'text-[#D4D4D8]'
-                            : 'text-[#71717A]'
-                      }`}
-                    >
-                      {String(row.rank).padStart(2, '0')}
-                    </span>
+                    {String(row.rank).padStart(2, '0')}
+                  </span>
 
-                    {/* Manhwa / Manga Cover Art */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (row.libraryItem) onSelectSeries(libraryItemToSeries(row.libraryItem));
-                      }}
-                      className="h-16 w-12 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#0A0A0C]"
-                    >
-                      <CoverImage
-                        src={row.coverUrl}
-                        alt={row.displayTitle}
-                        className="h-full w-full"
-                      />
-                    </button>
+                  {/* Manhwa / Manga Cover Art */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (row.libraryItem) onSelectSeries(libraryItemToSeries(row.libraryItem));
+                    }}
+                    className="h-16 w-12 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#0A0A0C]"
+                  >
+                    <CoverImage
+                      src={row.coverUrl}
+                      alt={row.displayTitle}
+                      className="h-full w-full"
+                    />
+                  </button>
 
-                    {/* Title + Hours Bar */}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (row.libraryItem) onSelectSeries(libraryItemToSeries(row.libraryItem));
-                          }}
-                          className="liquid-hover-glow truncate text-left text-sm font-semibold text-[#F4F4F5] transition-colors"
-                        >
-                          {row.displayTitle}
-                        </button>
-                        <span className="liquid-hover-glow shrink-0 font-mono text-xs sm:text-sm font-semibold text-[#F4F4F5] tabular-nums">
-                          {formatReadingDuration(row.secondsSpent)}
-                        </span>
-                      </div>
-
-                      <p className="mt-0.5 truncate text-xs text-[#A1A1AA]">
-                        {row.format === 'manhwa' ? 'Manhwa' : 'Manga'} · {row.chaptersRead} ch ·{' '}
-                        {row.pagesRead} pages
-                        {row.rating > 0 ? ` · ★ ${row.rating}/10` : ''}
-                      </p>
-
-                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/8">
-                        <div
-                          className={`liquid-prism-fill h-full rounded-full transition-all duration-300 ${
-                            row.rank === 1 ? 'opacity-100' : 'opacity-85'
-                          }`}
-                          style={{width: `${row.pct}%`}}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Direct Resume / Read Button */}
-                    {row.libraryItem && (
+                  {/* Title + Hours Bar */}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => onQuickResume(row.libraryItem!)}
-                        aria-label={`Continue reading ${row.seriesTitle}`}
-                        className="liquid-glass-subtle flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl text-[#E4E4E7] hover:bg-white hover:text-black hover:border-white transition-colors"
+                        onClick={() => {
+                          if (row.libraryItem) onSelectSeries(libraryItemToSeries(row.libraryItem));
+                        }}
+                        className="liquid-hover-glow truncate text-left text-sm font-semibold text-[#F4F4F5] transition-colors"
                       >
-                        <Play className="h-4 w-4 fill-current" />
+                        {row.displayTitle}
                       </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+                      <span className="liquid-hover-glow shrink-0 font-mono text-xs sm:text-sm font-semibold text-[#F4F4F5] tabular-nums">
+                        {formatReadingDuration(row.secondsSpent)}
+                      </span>
+                    </div>
 
-          {/* Weekly Hours Chart & Top Genres */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <section className="liquid-glass rounded-3xl p-5 sm:p-6">
-              <div className="flex items-center justify-between mb-5">
-                <div>
-                  <h3 className="text-base font-semibold text-[#F5F7FA]">Weekly Reading Hours</h3>
-                  <p className="text-xs text-[#94A3B8]">Hours logged over the last 7 days</p>
+                    <p className="mt-0.5 truncate text-xs text-[#A1A1AA] font-mono tabular-nums">
+                      {row.format === 'manhwa' ? 'Manhwa' : 'Manga'} · {row.chaptersRead} ch ·{' '}
+                      {row.pagesRead} pages
+                      {row.rating > 0 ? ` · ★ ${row.rating}/10` : ''}
+                    </p>
+
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/8">
+                      <div
+                        className={`liquid-prism-fill h-full rounded-full ${
+                          row.rank === 1 ? 'opacity-100' : 'opacity-85'
+                        }`}
+                        style={{width: `${row.pct}%`}}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Direct Resume / Read Button */}
+                  {row.libraryItem && (
+                    <button
+                      type="button"
+                      onClick={() => onQuickResume(row.libraryItem!)}
+                      aria-label={`Continue reading ${row.seriesTitle}`}
+                      className="liquid-glass-subtle flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl text-[#E4E4E7] hover:bg-white hover:text-black hover:border-white transition-colors"
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                    </button>
+                  )}
                 </div>
-                <span className="font-mono text-xs text-[#64748B] tabular-nums">
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setInsightsModal({open: true, tab: 'leaderboard', dateKey: null})}
+              className="liquid-glass-subtle w-full min-h-[42px] rounded-xl px-4 text-xs font-semibold text-[#E4E4E7] hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <span>
+                {leaderboard.length > 5
+                  ? `View Full Leaderboard (${leaderboard.length} titles)`
+                  : 'Open Full Leaderboard & Details'}
+              </span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </>
+        )}
+      </section>
+
+      {/* Weekly Hours Chart (Clickable for Full 7d/14d/30d Breakdown) & Top Genres */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="liquid-glass rounded-3xl p-5 sm:p-6 flex flex-col justify-between">
+          <div>
+            <button
+              type="button"
+              onClick={() => setInsightsModal({open: true, tab: 'weekly', dateKey: null})}
+              className="group w-full flex items-center justify-between gap-2 mb-4 text-left rounded-2xl -mx-2 px-2 py-1 hover:bg-white/[0.04] transition-colors"
+            >
+              <div>
+                <h3 className="text-base font-semibold text-[#F5F7FA]">Weekly Reading Hours</h3>
+                <p className="text-xs text-[#94A3B8]">
+                  Tap any day or here for full weekly &amp; monthly stats
+                </p>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="font-mono text-xs text-[#D4D4D8] tabular-nums">
                   {formatReadingDuration(weeklyBars.items.reduce((s, i) => s + i.seconds, 0))}
                 </span>
+                <ChevronRight className="h-4 w-4 text-[#A1A1AA] group-hover:text-white group-hover:translate-x-0.5 transition-transform" />
               </div>
+            </button>
 
-              <div className="grid grid-cols-7 items-end gap-2.5 h-40 pt-4">
-                {weeklyBars.items.map((bar) => {
-                  const heightPct = Math.max(6, Math.round((bar.seconds / weeklyBars.maxSec) * 100));
-                  return (
-                    <div key={bar.dateKey} className="flex h-full flex-col items-center justify-end gap-2">
-                      <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
-                        {bar.hours > 0 ? `${bar.hours}h` : ''}
-                      </span>
-                      <div className="w-full flex-1 flex items-end">
-                        <div
-                          className={`w-full rounded-t-lg transition-all duration-300 ${
-                            bar.seconds > 0 ? 'liquid-prism-fill-vertical' : 'bg-white/8'
-                          }`}
-                          style={{height: `${heightPct}%`}}
-                        />
-                      </div>
-                      <span className="text-[11px] text-[#64748B]">{bar.label}</span>
+            <div className="grid grid-cols-7 items-end gap-2.5 h-40 pt-4">
+              {weeklyBars.items.map((bar) => {
+                const heightPct = Math.max(6, Math.round((bar.seconds / weeklyBars.maxSec) * 100));
+                return (
+                  <button
+                    key={bar.dateKey}
+                    type="button"
+                    onClick={() =>
+                      setInsightsModal({open: true, tab: 'weekly', dateKey: bar.dateKey})
+                    }
+                    aria-label={`Inspect reading hours for ${bar.label}`}
+                    className="group flex h-full flex-col items-center justify-end gap-2 focus-visible:outline-none"
+                  >
+                    <span className="font-mono text-[11px] text-[#94A3B8] group-hover:text-white tabular-nums">
+                      {bar.hours > 0 ? `${bar.hours}h` : ''}
+                    </span>
+                    <div className="w-full flex-1 flex items-end">
+                      <div
+                        className={`w-full rounded-t-lg transition-opacity ${
+                          bar.seconds > 0
+                            ? 'liquid-prism-fill-vertical group-hover:opacity-100'
+                            : 'bg-white/8 group-hover:bg-white/15'
+                        }`}
+                        style={{height: `${heightPct}%`}}
+                      />
                     </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
-              <div>
-                <h3 className="text-base font-semibold text-[#F5F7FA]">Top Genres</h3>
-                <p className="text-xs text-[#94A3B8]">Most read genres across your library</p>
-              </div>
-
-              {topGenres.length === 0 ? (
-                <p className="text-sm text-[#64748B]">Start reading titles to generate genre insights.</p>
-              ) : (
-                <div className="space-y-3.5">
-                  {topGenres.map((genre) => (
-                    <div key={genre.name}>
-                      <div className="flex items-center justify-between text-xs mb-1.5">
-                        <span className="font-medium text-[#F5F7FA]">{genre.name}</span>
-                        <span className="font-mono text-[#94A3B8] tabular-nums">{genre.count}</span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/8">
-                        <div
-                          className="liquid-prism-fill h-full rounded-full"
-                          style={{width: `${genre.pct}%`}}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
+                    <span className="text-[11px] text-[#64748B] group-hover:text-[#E4E4E7]">
+                      {bar.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </>
-      )}
 
-      {/* 3. MyAnimeList-Style Read List (Rate & Read Directly) */}
-      {!showReadListSection ? (
-        <section className="liquid-glass rounded-3xl px-6 py-8 text-center">
-          <Lock className="mx-auto h-5 w-5 text-[#64748B]" />
-          <p className="mt-2 text-sm font-semibold text-[#F5F7FA]">Read list is hidden</p>
           <button
             type="button"
-            onClick={() => setPublicPreview(false)}
-            className="liquid-glass-subtle mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#F5F7FA]"
+            onClick={() => setInsightsModal({open: true, tab: 'weekly', dateKey: null})}
+            className="liquid-glass-subtle mt-4 w-full min-h-[40px] rounded-xl px-4 text-xs font-semibold text-[#E4E4E7] hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
           >
-            <Eye className="h-3.5 w-3.5" />
-            <span>Show Read List</span>
+            <span>See Full Weekly Hours &amp; Insights</span>
+            <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </section>
-      ) : (
-        <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-base font-semibold text-[#F5F7FA]">My Read List</h3>
-              <p className="text-xs text-[#94A3B8]">
-                Track scores, chapters, and hours — and jump directly into any chapter.
-              </p>
+
+        <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
+          <div>
+            <h3 className="text-base font-semibold text-[#F5F7FA]">Top Genres</h3>
+            <p className="text-xs text-[#94A3B8]">Most read genres across your library</p>
+          </div>
+
+          {topGenres.length === 0 ? (
+            <p className="text-sm text-[#64748B]">Start reading titles to generate genre insights.</p>
+          ) : (
+            <div className="space-y-3.5">
+              {topGenres.map((genre) => (
+                <div key={genre.name}>
+                  <div className="flex items-center justify-between text-xs mb-1.5">
+                    <span className="font-medium text-[#F5F7FA]">{genre.name}</span>
+                    <span className="font-mono text-[#94A3B8] tabular-nums">{genre.count}</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/8">
+                    <div
+                      className="liquid-prism-fill h-full rounded-full"
+                      style={{width: `${genre.pct}%`}}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
+          )}
+        </section>
+      </div>
+
+      {/* 3. My Read List (Rate & Read Directly — Clickable for Full Reading List) */}
+      <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <button
+              type="button"
+              onClick={() => setInsightsModal({open: true, tab: 'readlist', dateKey: null})}
+              className="group flex items-center justify-between gap-3 text-left rounded-2xl -mx-2 px-2 py-1 hover:bg-white/[0.04] transition-colors flex-1 min-w-0"
+            >
+              <div className="min-w-0">
+                <h3 className="text-base font-semibold text-[#F5F7FA]">My Read List</h3>
+                <p className="text-xs text-[#94A3B8]">
+                  Tap to open full reading list — search, filter, rate, and jump into any chapter.
+                </p>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="font-mono text-xs text-[#D4D4D8] tabular-nums whitespace-nowrap">
+                  {filteredReadList.length}
+                </span>
+                <ChevronRight className="h-4 w-4 text-[#A1A1AA] group-hover:text-white group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </button>
 
             <div className="liquid-segment-track inline-flex items-center gap-0.5 rounded-full p-[3px] overflow-x-auto no-scrollbar">
               {(
@@ -1259,85 +1180,99 @@ export const StatsView: React.FC<StatsViewProps> = ({
           {filteredReadList.length === 0 ? (
             <p className="py-6 text-sm text-[#64748B]">No titles in this list yet.</p>
           ) : (
-            <div className="divide-y divide-white/8">
-              {filteredReadList.map((item) => {
-                const hrs = hoursBySeries.get(item.seriesId)?.secondsSpent ?? 0;
-                const seriesObj = libraryItemToSeries(item);
+            <>
+              <div className="divide-y divide-white/8">
+                {filteredReadList.slice(0, 5).map((item) => {
+                  const hrs = hoursBySeries.get(item.seriesId)?.secondsSpent ?? 0;
+                  const seriesObj = libraryItemToSeries(item);
 
-                return (
-                  <div
-                    key={item.seriesId}
-                    className="liquid-hover-group flex items-center justify-between gap-3 py-3"
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <button
-                        type="button"
-                        onClick={() => onSelectSeries(seriesObj)}
-                        className="h-14 w-10 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-[#12151E]"
-                      >
-                        <CoverImage
-                          src={item.coverUrl}
-                          alt={getDisplayTitle(item, settings.preferEnglishTitles)}
-                          className="h-full w-full"
-                        />
-                      </button>
-
-                      <div className="min-w-0">
+                  return (
+                    <div
+                      key={item.seriesId}
+                      className="liquid-hover-group flex items-center justify-between gap-3 py-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         <button
                           type="button"
                           onClick={() => onSelectSeries(seriesObj)}
-                          className="liquid-hover-glow truncate block max-w-full text-left text-sm font-semibold text-[#F4F4F5]"
+                          className="h-14 w-10 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-[#12151E]"
                         >
-                          {getDisplayTitle(item, settings.preferEnglishTitles)}
+                          <CoverImage
+                            src={item.coverUrl}
+                            alt={getDisplayTitle(item, settings.preferEnglishTitles)}
+                            className="h-full w-full"
+                          />
                         </button>
-                        <p className="mt-0.5 truncate text-xs text-[#A1A1AA] font-mono tabular-nums">
-                          {item.lastChapterNumber ? `Ch. ${item.lastChapterNumber}` : 'Not started'}
-                          {item.totalChapters > 0 ? `/${item.totalChapters}` : ''}
-                          {hrs > 0 ? ` · ${formatReadingDuration(hrs)}` : ''}
-                        </p>
+
+                        <div className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => onSelectSeries(seriesObj)}
+                            className="liquid-hover-glow truncate block max-w-full text-left text-sm font-semibold text-[#F4F4F5]"
+                          >
+                            {getDisplayTitle(item, settings.preferEnglishTitles)}
+                          </button>
+                          <p className="mt-0.5 truncate text-xs text-[#A1A1AA] font-mono tabular-nums">
+                            {item.lastChapterNumber ? `Ch. ${item.lastChapterNumber}` : 'Not started'}
+                            {item.totalChapters > 0 ? `/${item.totalChapters}` : ''}
+                            {hrs > 0 ? ` · ${formatReadingDuration(hrs)}` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <label className="liquid-glass-subtle inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs">
+                          <Star
+                            className={`h-3.5 w-3.5 ${
+                              (item.rating ?? 0) > 0
+                                ? 'text-white fill-white'
+                                : 'text-[#71717A]'
+                            }`}
+                          />
+                          <select
+                            aria-label={`Score for ${item.title}`}
+                            value={item.rating ?? 0}
+                            onChange={(e) => void setSeriesRating(seriesObj, Number(e.target.value))}
+                            className="bg-transparent font-mono text-xs text-[#F5F7FA] focus:outline-none cursor-pointer"
+                          >
+                            <option value={0} className="bg-[#0B0D12]">—</option>
+                            {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+                              <option key={n} value={n} className="bg-[#0B0D12]">
+                                {n}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <button
+                          type="button"
+                          onClick={() => onQuickResume(item)}
+                          className="liquid-glass-accent inline-flex min-h-[36px] items-center gap-1 rounded-lg px-3 text-xs font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
+                        >
+                          <Play className="h-3 w-3 fill-current" />
+                          <span>Read</span>
+                        </button>
                       </div>
                     </div>
+                  );
+                })}
+              </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <label className="liquid-glass-subtle inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs">
-                        <Star
-                          className={`h-3.5 w-3.5 ${
-                            (item.rating ?? 0) > 0
-                              ? 'text-white fill-white'
-                              : 'text-[#71717A]'
-                          }`}
-                        />
-                        <select
-                          aria-label={`Score for ${item.title}`}
-                          value={item.rating ?? 0}
-                          onChange={(e) => void setSeriesRating(seriesObj, Number(e.target.value))}
-                          className="bg-transparent font-mono text-xs text-[#F5F7FA] focus:outline-none cursor-pointer"
-                        >
-                          <option value={0} className="bg-[#0B0D12]">—</option>
-                          {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
-                            <option key={n} value={n} className="bg-[#0B0D12]">
-                              {n}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <button
-                        type="button"
-                        onClick={() => onQuickResume(item)}
-                        className="liquid-glass-accent inline-flex min-h-[36px] items-center gap-1 rounded-lg px-3 text-xs font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
-                      >
-                        <Play className="h-3 w-3 fill-current" />
-                        <span>Read</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+              <button
+                type="button"
+                onClick={() => setInsightsModal({open: true, tab: 'readlist', dateKey: null})}
+                className="liquid-glass-subtle w-full min-h-[42px] rounded-xl px-4 text-xs font-semibold text-[#E4E4E7] hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <span>
+                  {filteredReadList.length > 5
+                    ? `Open Full Reading List (${filteredReadList.length} titles)`
+                    : 'Open Full Reading List & Search'}
+                </span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </>
           )}
-        </section>
-      )}
+      </section>
 
       {/* 4. Offline Downloads — Placed Cleanly BELOW Stats */}
       <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
@@ -1412,10 +1347,30 @@ export const StatsView: React.FC<StatsViewProps> = ({
         )}
       </section>
 
-      {/* 5. Support Mudai (Firebase Tiered Daily Ads + Warm Buy Me a Cookie) & Downloadable App Updates */}
+      {/* 5. Support Mudai & Downloadable App Updates */}
       <SupportAndAppPanel
         onOpenShop={onOpenShop}
         onOpenAuth={onOpenAuth ? () => onOpenAuth(false) : undefined}
+      />
+
+      {/* Full Expanded Leaderboard, Weekly Reading Hours & Reading List Modal */}
+      <ReadingInsightsModal
+        open={insightsModal.open}
+        initialTab={insightsModal.tab}
+        initialDateKey={insightsModal.dateKey}
+        initialShelfFilter={listFilter}
+        onClose={() => setInsightsModal((prev) => ({...prev, open: false}))}
+        leaderboard={leaderboard}
+        readingLogs={readingLogs}
+        library={library}
+        preferEnglishTitles={settings.preferEnglishTitles}
+        totalSeconds={metrics.totalSeconds}
+        totalChapters={metrics.totalChapters}
+        totalPages={metrics.totalPages}
+        currentStreak={metrics.streak}
+        onSelectSeries={onSelectSeries}
+        onQuickResume={onQuickResume}
+        onRateSeries={setSeriesRating}
       />
     </div>
   );

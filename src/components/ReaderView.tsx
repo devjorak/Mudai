@@ -36,6 +36,7 @@ import {
 import {useApp} from '../context/AppContext';
 import {LiquidSegmentedControl, LiquidSwitch} from './LiquidControls';
 import {triggerFeedback, useFeedbackPrefs} from '../services/feedbackService';
+import {notifyNativeChapterCompleted} from '../services/adMobBridge';
 import {getOfflineChapterPages} from '../services/offlineStore';
 import {
   addPageMoment,
@@ -324,14 +325,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [sideScrubbing, setSideScrubbing] = useState(false);
   const [bottomScrubbing, setBottomScrubbing] = useState(false);
   const [autoScrollSpeed, setAutoScrollSpeed] = useState<AutoScrollSpeed>(0);
+  const [undoJumpPage, setUndoJumpPage] = useState<number | null>(null);
 
   const stripContainerRef = useRef<HTMLDivElement | null>(null);
   const pagedStageRef = useRef<HTMLDivElement | null>(null);
   const sideRailRef = useRef<HTMLDivElement | null>(null);
   const sideFillRef = useRef<HTMLDivElement | null>(null);
   const sideThumbRef = useRef<HTMLDivElement | null>(null);
+  const sideBubbleRef = useRef<HTMLDivElement | null>(null);
   const sideRailRectRef = useRef<DOMRect | null>(null);
   const isSideScrubbingRef = useRef(false);
+  const scrubStartPageRef = useRef(0);
+  const undoJumpTimerRef = useRef<number | null>(null);
   const scrubLockUntilRef = useRef(0);
   const scrubTargetRatioRef = useRef<number | null>(null);
   const scrubRafRef = useRef<number | null>(null);
@@ -343,6 +348,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const prevZoomRef = useRef(1);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+
+  useEffect(() => {
+    return () => {
+      if (undoJumpTimerRef.current) {
+        window.clearTimeout(undoJumpTimerRef.current);
+      }
+    };
+  }, []);
 
   // Lock background page scroll while immersive reader is open (prevents duplicate outer scrollbar)
   useEffect(() => {
@@ -751,11 +764,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const syncScrollVisuals = useCallback((pct: number) => {
     const clamped = Math.min(1, Math.max(0, pct));
     if (sideFillRef.current) {
-      sideFillRef.current.style.height = `${(clamped * 100).toFixed(2)}%`;
+      sideFillRef.current.style.height = `calc(${(clamped * 100).toFixed(2)}% - 4px)`;
     }
+    const thumbTop = Math.min(91, Math.max(9, clamped * 100));
     if (sideThumbRef.current) {
-      const thumbTop = Math.min(94, Math.max(6, clamped * 100));
       sideThumbRef.current.style.top = `${thumbTop.toFixed(2)}%`;
+    }
+    if (sideBubbleRef.current) {
+      sideBubbleRef.current.style.top = `${thumbTop.toFixed(2)}%`;
     }
   }, []);
 
@@ -891,6 +907,52 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     [flushSideRailScrub, syncScrollVisuals],
   );
 
+  const recordUndoPosition = useCallback((fromPage: number, toPage: number) => {
+    if (Math.abs(toPage - fromPage) < 5) return;
+    setUndoJumpPage(fromPage);
+    if (undoJumpTimerRef.current) {
+      window.clearTimeout(undoJumpTimerRef.current);
+    }
+    undoJumpTimerRef.current = window.setTimeout(() => {
+      setUndoJumpPage(null);
+      undoJumpTimerRef.current = null;
+    }, 6500);
+  }, []);
+
+  const jumpToStripPage = useCallback(
+    (targetIdx: number, recordUndo = true) => {
+      if (pages.length === 0) return;
+      const clamped = Math.min(pages.length - 1, Math.max(0, targetIdx));
+      if (recordUndo) {
+        recordUndoPosition(currentPage, clamped);
+      }
+      setAutoScrollSpeed(0);
+      setCurrentPage(clamped);
+
+      const container = stripContainerRef.current;
+      const targetEl = pageRefs.current[clamped];
+      if (container && targetEl) {
+        const maxScroll = Math.max(1, container.scrollHeight - container.clientHeight);
+        const targetTop = Math.min(maxScroll, Math.max(0, targetEl.offsetTop));
+        const nextPct = Math.min(1, Math.max(0, targetTop / maxScroll));
+        scrubLockUntilRef.current = performance.now() + 280;
+        syncScrollVisuals(nextPct);
+        setScrollProgress(nextPct);
+        container.scrollTo({top: targetTop, behavior: 'smooth'});
+      } else if (targetEl) {
+        targetEl.scrollIntoView({behavior: 'smooth', block: 'start'});
+      } else if (container) {
+        const ratio = pages.length > 1 ? clamped / (pages.length - 1) : 0;
+        const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+        syncScrollVisuals(ratio);
+        setScrollProgress(ratio);
+        container.scrollTo({top: ratio * maxScroll, behavior: 'smooth'});
+      }
+      triggerFeedback('tap');
+    },
+    [pages.length, currentPage, recordUndoPosition, syncScrollVisuals],
+  );
+
   const handleSideRailPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -903,6 +965,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     } catch {
       // Ignore synthetic events without pointer capture
     }
+    scrubStartPageRef.current = currentPage;
     isSideScrubbingRef.current = true;
     lastScrubHapticStepRef.current = -1;
     setAutoScrollSpeed(0);
@@ -932,6 +995,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       cancelAnimationFrame(scrubRafRef.current);
       flushSideRailScrub();
     }
+    const finalRatio = scrubTargetRatioRef.current;
+    if (finalRatio !== null && pages.length > 1) {
+      const landedPage = Math.min(
+        pages.length - 1,
+        Math.max(0, Math.round(finalRatio * (pages.length - 1))),
+      );
+      recordUndoPosition(scrubStartPageRef.current, landedPage);
+    }
     isSideScrubbingRef.current = false;
     sideRailRectRef.current = null;
     // Lock out trailing scroll events & lazy-image layout shifts for 320ms so slider never snaps back
@@ -946,6 +1017,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       flushSessionStats();
 
       setAutoScrollSpeed(0);
+      setUndoJumpPage(null);
+      if (undoJumpTimerRef.current) {
+        window.clearTimeout(undoJumpTimerRef.current);
+        undoJumpTimerRef.current = null;
+      }
       setCurrentChapterId(target.id);
       setCurrentPage(0);
       setScrollProgress(0);
@@ -954,6 +1030,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       if (stripContainerRef.current) {
         stripContainerRef.current.scrollTop = 0;
       }
+      notifyNativeChapterCompleted();
     },
     [orderedChapters, flushSessionStats],
   );
@@ -1814,68 +1891,111 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           </div>
 
-          {/* Small, Ultra-Transparent Monochrome Glass Side Scroller — exact look, butter-smooth rAF scrub */}
+          {/* Unified Liquid Glass Vertical Scroller (stacked fraction + percentage glides beside thumb only while sliding) */}
           <AnimatePresence>
             {pages.length > 1 && (hudVisible || sideScrubbing) && (
               <motion.div
                 initial={{opacity: 0, x: 10}}
                 animate={{opacity: 1, x: 0}}
                 exit={{opacity: 0, x: 10}}
-                transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-                ref={sideRailRef}
-                role="slider"
-                aria-label="Fast vertical side scroll"
-                aria-valuemin={1}
-                aria-valuemax={pages.length}
-                aria-valuenow={currentPage + 1}
-                onPointerDown={handleSideRailPointerDown}
-                onPointerMove={handleSideRailPointerMove}
-                onPointerUp={handleSideRailPointerUp}
-                onPointerCancel={handleSideRailPointerUp}
+                transition={{duration: 0.16, ease: [0.16, 1, 0.3, 1]}}
                 onClick={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
                 onTouchMove={(e) => e.stopPropagation()}
-                className="fixed right-1.5 top-1/2 -translate-y-1/2 z-30 flex h-44 sm:h-52 w-11 touch-none select-none cursor-ns-resize items-center justify-end pr-1.5"
+                className="fixed right-2.5 top-1/2 -translate-y-1/2 z-30 flex flex-col items-end gap-2.5 select-none"
               >
-                {/* Floating crystal page readout while dragging */}
+                {/* Generous 56px Touch Hit-Area wrapping the precision Liquid Glass vertical rail */}
+                <div
+                  ref={sideRailRef}
+                  role="slider"
+                  aria-label="Fast vertical side scroll"
+                  aria-valuemin={1}
+                  aria-valuemax={pages.length}
+                  aria-valuenow={currentPage + 1}
+                  onPointerDown={handleSideRailPointerDown}
+                  onPointerMove={handleSideRailPointerMove}
+                  onPointerUp={handleSideRailPointerUp}
+                  onPointerCancel={handleSideRailPointerUp}
+                  className="relative flex h-[252px] sm:h-[292px] w-14 touch-none cursor-ns-resize items-center justify-end pr-1.5"
+                >
+                  {/* Classic Clean Horizontal Page & Percentage Pill (glides beside thumb while scrubbing) */}
+                  <div
+                    ref={sideBubbleRef}
+                    style={{
+                      top: `${Math.min(91, Math.max(9, scrollProgress * 100)).toFixed(2)}%`,
+                    }}
+                    className={`pointer-events-none absolute right-8 sm:right-9 -translate-y-1/2 transition-[opacity,transform] duration-140 ease-out ${
+                      sideScrubbing
+                        ? 'opacity-100 scale-100 translate-x-0'
+                        : 'opacity-0 scale-95 translate-x-1.5'
+                    }`}
+                  >
+                    <div className="liquid-scrub-callout inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-xs tabular-nums whitespace-nowrap">
+                      <span className="font-semibold text-white">
+                        {currentPage + 1}
+                      </span>
+                      <span className="text-white/40">/</span>
+                      <span className="text-white/75">{pages.length}</span>
+                      <span className="text-white/30">·</span>
+                      <span className="text-[11px] font-medium text-white/65">
+                        {Math.round(scrollProgress * 100)}%
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Precision Crystal Channel matching Reader HUD Liquid Glass DNA */}
+                  <div
+                    className={`liquid-scroll-track relative h-full w-3 overflow-hidden rounded-full transition-transform duration-150 ${
+                      sideScrubbing ? 'scale-x-[1.15] border-white/30' : 'scale-x-100'
+                    }`}
+                  >
+                    {/* Inset luminous progress stream inside the glass channel */}
+                    <div
+                      ref={sideFillRef}
+                      className="liquid-prism-fill-vertical pointer-events-none absolute inset-x-[2px] top-[2px] rounded-full opacity-75"
+                      style={{
+                        height: `calc(${(scrollProgress * 100).toFixed(2)}% - 4px)`,
+                        minHeight: '4px',
+                      }}
+                    />
+                    {/* Sculpted Floating Crystal Pill Thumb nested cleanly inside the channel */}
+                    <div
+                      ref={sideThumbRef}
+                      className={`pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 h-9 w-[6px] rounded-full transition-transform duration-150 ${
+                        sideScrubbing
+                          ? 'liquid-scroll-thumb liquid-scroll-thumb-active scale-x-[1.35] scale-y-[1.18]'
+                          : 'liquid-scroll-thumb'
+                      }`}
+                      style={{top: `${Math.min(91, Math.max(9, scrollProgress * 100)).toFixed(2)}%`}}
+                    />
+                  </div>
+                </div>
+
+                {/* Accidental-Scrub / Big-Jump One-Tap Undo Pill */}
                 <AnimatePresence>
-                  {sideScrubbing && (
-                    <motion.div
-                      initial={{opacity: 0, x: 6, scale: 0.94}}
-                      animate={{opacity: 1, x: 0, scale: 1}}
-                      exit={{opacity: 0, x: 6, scale: 0.94}}
-                      transition={{duration: 0.12}}
-                      className="liquid-glass-lens pointer-events-none absolute right-11 rounded-full px-3 py-1 font-mono text-[11px] font-semibold text-white whitespace-nowrap tabular-nums"
+                  {undoJumpPage !== null && !sideScrubbing && (
+                    <motion.button
+                      type="button"
+                      initial={{opacity: 0, y: -4, scale: 0.94}}
+                      animate={{opacity: 1, y: 0, scale: 1}}
+                      exit={{opacity: 0, y: -4, scale: 0.94}}
+                      transition={{duration: 0.15, ease: [0.16, 1, 0.3, 1]}}
+                      onClick={() => {
+                        const restore = undoJumpPage;
+                        setUndoJumpPage(null);
+                        if (undoJumpTimerRef.current) {
+                          window.clearTimeout(undoJumpTimerRef.current);
+                          undoJumpTimerRef.current = null;
+                        }
+                        jumpToStripPage(restore, false);
+                      }}
+                      className="liquid-glass-lens mudai-squircle inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10.5px] font-semibold text-white transition-transform active:scale-95 whitespace-nowrap"
                     >
-                      Pg {currentPage + 1} / {pages.length}
-                      <span className="ml-1.5 text-[#A1A1AA]">{Math.round(scrollProgress * 100)}%</span>
-                    </motion.div>
+                      <RotateCcw className="h-3 w-3 text-white/75" />
+                      <span>Pg {undoJumpPage + 1}</span>
+                    </motion.button>
                   )}
                 </AnimatePresence>
-
-                {/* Compact transparent glass track */}
-                <div
-                  className={`liquid-scroll-track relative h-full rounded-full transition-[width] duration-150 ${
-                    sideScrubbing ? 'w-2' : 'w-1.5'
-                  }`}
-                >
-                  {/* Subtle translucent mist fill */}
-                  <div
-                    ref={sideFillRef}
-                    className="liquid-prism-fill-vertical absolute top-0 left-0 right-0 rounded-full opacity-75 pointer-events-none"
-                    style={{height: `${(scrollProgress * 100).toFixed(2)}%`}}
-                  />
-                  {/* Small transparent frosted crystal droplet thumb */}
-                  <div
-                    ref={sideThumbRef}
-                    className={`pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-[width,height,box-shadow] duration-150 ${
-                      sideScrubbing
-                        ? 'liquid-scroll-thumb liquid-scroll-thumb-active h-7 w-2.5'
-                        : 'liquid-scroll-thumb h-5 w-2'
-                    }`}
-                    style={{top: `${Math.min(94, Math.max(6, scrollProgress * 100)).toFixed(2)}%`}}
-                  />
-                </div>
               </motion.div>
             )}
           </AnimatePresence>
@@ -2014,7 +2134,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       )}
 
       {/* Whisper-quiet corner readout when HUD is hidden (includes live ETA + Incognito mark) */}
-      {!loading && !error && pages.length > 0 && !hudVisible && comfort.alwaysShowPage && (
+      {!loading && !error && pages.length > 0 && !hudVisible && !sideScrubbing && comfort.alwaysShowPage && (
         <div className="pointer-events-none select-none fixed bottom-2.5 left-3.5 z-20 font-mono text-[10px] tracking-wide text-white/45 tabular-nums [text-shadow:0_1px_4px_rgba(0,0,0,0.95)]">
           ch. {currentChapter?.number} · {isDualPairActive ? `${currentPage + 1}-${currentPage + 2}` : currentPage + 1}/{pages.length}
           {remainingEtaLabel ? ` · ${remainingEtaLabel}` : ''}

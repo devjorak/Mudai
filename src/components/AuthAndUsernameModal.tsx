@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {LiquidSegmentedControl} from './LiquidControls';
 import {useApp} from '../context/AppContext';
+import {getAndroidNativePackageInfo} from '../lib/firebase';
 import {createMacAppMotion, MAC_BACKDROP_TRANSITION} from '../services/macMotion';
 import {
   USERNAME_MAX_LENGTH,
@@ -477,8 +478,8 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                     <ShieldCheck className="h-4 w-4 shrink-0 text-white" />
                     <p className="text-[11px] text-[#E4E4E7] leading-snug">
                       <span className="font-semibold text-white">Signed-in perks:</span> only{' '}
-                      <span className="font-mono font-semibold text-white">3 ads/day</span>, cloud
-                      sync &amp; friends
+                      <span className="font-mono font-semibold text-white">3 ads/day</span> &amp;
+                      cloud sync
                     </p>
                   </div>
                   <span className="font-mono text-[10px] font-semibold text-[#D4D4D8] shrink-0 tabular-nums">
@@ -612,69 +613,47 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                   </button>
                 </form>
 
-                {androidGoogleSetup && (
-                  <div className="liquid-glass-subtle rounded-2xl border-white/25 p-3.5 space-y-2.5 text-[11px] text-[#D4D4D8]">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="leading-relaxed">
-                        <strong className="text-white">One-time Android Google Sign-In setup:</strong>{' '}
-                        Open Firebase Console →{' '}
-                        <span className="font-mono text-white">
-                          Project Settings → Your apps → Add Android app
-                        </span>{' '}
-                        and register this package &amp; SHA-1:
-                      </p>
-                      <button
-                        type="button"
-                        onClick={dismissAndroidGoogleSetup}
-                        aria-label="Dismiss Android setup notice"
-                        className="p-0.5 text-[#A1A1AA] hover:text-white shrink-0"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 rounded-xl bg-black/45 border border-white/12 px-3 py-2">
-                      <div className="min-w-0">
-                        <span className="block text-[9px] uppercase tracking-wider text-[#71717A]">
-                          Package Name
-                        </span>
-                        <code className="font-mono text-xs text-white truncate block">
-                          {androidGoogleSetup.packageName}
-                        </code>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => copyValue('pkg', androidGoogleSetup.packageName)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20 transition-colors shrink-0"
-                      >
-                        {copiedKey === 'pkg' ? (
-                          <>
-                            <Check className="h-3 w-3" />
-                            <span>Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3 w-3" />
-                            <span>Copy</span>
-                          </>
+                {(() => {
+                  const effectiveAndroidSetup =
+                    androidGoogleSetup || (authError ? getAndroidNativePackageInfo() : null);
+                  if (!effectiveAndroidSetup) return null;
+                  return (
+                    <div className="liquid-glass-subtle rounded-2xl border-white/25 p-3.5 space-y-2.5 text-[11px] text-[#D4D4D8]">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="leading-relaxed">
+                          <strong className="text-white">One-time Android Google Sign-In setup:</strong>{' '}
+                          Open Firebase Console →{' '}
+                          <span className="font-mono text-white">
+                            Project Settings → Your apps → Add Android app
+                          </span>{' '}
+                          and register this package &amp; SHA-1:
+                        </p>
+                        {androidGoogleSetup && (
+                          <button
+                            type="button"
+                            onClick={dismissAndroidGoogleSetup}
+                            aria-label="Dismiss Android setup notice"
+                            className="p-0.5 text-[#A1A1AA] hover:text-white shrink-0"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
                         )}
-                      </button>
-                    </div>
-                    {androidGoogleSetup.sha1 && (
+                      </div>
                       <div className="flex items-center justify-between gap-2 rounded-xl bg-black/45 border border-white/12 px-3 py-2">
                         <div className="min-w-0">
                           <span className="block text-[9px] uppercase tracking-wider text-[#71717A]">
-                            APK SHA-1 Fingerprint
+                            Package Name
                           </span>
-                          <code className="font-mono text-[11px] text-white truncate block">
-                            {androidGoogleSetup.sha1}
+                          <code className="font-mono text-xs text-white truncate block">
+                            {effectiveAndroidSetup.packageName}
                           </code>
                         </div>
                         <button
                           type="button"
-                          onClick={() => copyValue('sha1', androidGoogleSetup.sha1)}
+                          onClick={() => copyValue('pkg', effectiveAndroidSetup.packageName)}
                           className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20 transition-colors shrink-0"
                         >
-                          {copiedKey === 'sha1' ? (
+                          {copiedKey === 'pkg' ? (
                             <>
                               <Check className="h-3 w-3" />
                               <span>Copied</span>
@@ -687,9 +666,38 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                           )}
                         </button>
                       </div>
-                    )}
-                  </div>
-                )}
+                      {effectiveAndroidSetup.sha1 && (
+                        <div className="flex items-center justify-between gap-2 rounded-xl bg-black/45 border border-white/12 px-3 py-2">
+                          <div className="min-w-0">
+                            <span className="block text-[9px] uppercase tracking-wider text-[#71717A]">
+                              APK SHA-1 Fingerprint
+                            </span>
+                            <code className="font-mono text-[11px] text-white truncate block">
+                              {effectiveAndroidSetup.sha1}
+                            </code>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => copyValue('sha1', effectiveAndroidSetup.sha1)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20 transition-colors shrink-0"
+                          >
+                            {copiedKey === 'sha1' ? (
+                              <>
+                                <Check className="h-3 w-3" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                <span>Copy</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {unauthorizedDomain && (
                   <div className="liquid-glass-subtle rounded-2xl border-white/25 p-3.5 space-y-2.5 text-[11px] text-[#D4D4D8]">

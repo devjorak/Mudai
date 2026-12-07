@@ -18,6 +18,17 @@ val hasReleaseKeystore = keystorePropsFile.isFile && run {
     storePath.isNotEmpty() && rootProject.file(storePath).isFile
 }
 
+// =========================================================================
+// GOOGLE ADMOB CONFIGURATION (Play Store Monetization)
+// - Release (.aab for Play Store) automatically serves your live ad unit ID.
+// - Debug (Android Studio testing) automatically serves Google's official
+//   test interstitial ID so testing on your own phone never risks an AdMob ban.
+// =========================================================================
+val admobEnabled = true
+val admobAppId = "ca-app-pub-4382921009090580~1676479407"
+val admobInterstitialReleaseId = "ca-app-pub-4382921009090580/3970249063"
+val admobInterstitialDebugId = "ca-app-pub-3940256099942544/1033173712"
+
 android {
     namespace = "com.devjorak.mudai"
     compileSdk = 35
@@ -28,6 +39,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+
+        manifestPlaceholders["admobAppId"] = admobAppId
 
         // 100% standalone bundled web app served directly from app/src/main/assets/www/
         buildConfigField(
@@ -43,6 +56,9 @@ android {
             "PLAY_PRODUCT_AD_FREE",
             "\"vip_remove_ads\""
         )
+
+        // Google AdMob switch (automatically suppressed for Golden Cookie Ad-Free buyers)
+        buildConfigField("boolean", "ADMOB_ENABLED", admobEnabled.toString())
     }
 
     signingConfigs {
@@ -76,6 +92,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"$admobInterstitialReleaseId\"")
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -90,6 +107,7 @@ android {
         debug {
             // Keep package name com.devjorak.mudai so Firebase Auth (SHA-1) & Play Billing work in Android Studio debug runs
             versionNameSuffix = "-debug"
+            buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"$admobInterstitialDebugId\"")
         }
     }
 
@@ -166,4 +184,5 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("com.android.billingclient:billing-ktx:7.1.1")
     implementation("com.google.android.play:app-update-ktx:2.1.0")
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
 }

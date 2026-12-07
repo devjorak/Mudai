@@ -39,6 +39,7 @@ import {
   requestNotificationPermission,
   type NotificationSupportStatus,
 } from '../services/notifications';
+import {subscribeNativeAdCapReached, syncNativeAdPolicy} from '../services/adMobBridge';
 import {
   clearAllOfflineData,
   deleteOfflineChapter,
@@ -69,18 +70,11 @@ import {
   normalizeUsername,
   validateUsername,
 } from '../services/supportService';
-import {
-  deleteFriendEntry,
-  lookupUserByUsername,
-  saveFriendEntry,
-  subscribeFriends,
-} from '../services/chatService';
 import {redeemPromoCodeTransaction} from '../services/promoCodeService';
 import type {
   Chapter,
   ExtensionStoreRepo,
   ExtensionUpdateItem,
-  FriendEntry,
   LibraryItem,
   OfflineChapterMeta,
   ReaderSettings,
@@ -102,7 +96,6 @@ const STORAGE_KEYS = {
   settings: 'mudai_settings_v3',
   profile: 'mudai_profile_v3',
   updates: 'mudai_updates_v3',
-  friends: 'mudai_friends_v1',
   playStoreCleanV1: 'mudai_playstore_clean_v1',
 };
 
@@ -287,13 +280,6 @@ interface AppContextValue {
     unlockChapterId?: string,
   ) => Promise<{ok: boolean; message: string}>;
 
-  friends: FriendEntry[];
-  addFriendByUsername: (
-    rawHandle: string,
-  ) => Promise<{ok: boolean; message: string; friend?: FriendEntry}>;
-  addFriendDirect: (friendUid: string, username: string, displayName?: string) => Promise<void>;
-  removeFriend: (friendUid: string) => Promise<void>;
-
   library: Record<string, LibraryItem>;
   readingLogs: ReadingLog[];
   extensions: SourceExtension[];
@@ -307,7 +293,7 @@ interface AppContextValue {
   downloadProgress: Record<string, {current: number; total: number}>;
   notificationPermission: NotificationSupportStatus;
   toasts: ToastItem[];
-  notify: (message: string, tone?: ToastItem['tone']) => void;
+  notify: (message: string, tone?: ToastItem['tone'], durationMs?: number) => void;
 
   addOrUpdateLibrary: (series: Series, patch?: Partial<LibraryItem>) => Promise<void>;
   removeFromLibrary: (seriesId: string) => Promise<void>;
@@ -462,9 +448,6 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const [updates, setUpdates] = useState<ReleaseNotification[]>(() =>
     loadJson(STORAGE_KEYS.updates, createInitialUpdates()),
   );
-  const [friends, setFriends] = useState<FriendEntry[]>(() =>
-    loadJson(STORAGE_KEYS.friends, []),
-  );
   const [offlineChapters, setOfflineChapters] = useState<Record<string, OfflineChapterMeta>>({});
   const [downloadProgress, setDownloadProgress] = useState<
     Record<string, {current: number; total: number}>
@@ -488,8 +471,6 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
 
   const libraryRef = useRef(library);
   libraryRef.current = library;
-  const friendsRef = useRef(friends);
-  friendsRef.current = friends;
   const logsRef = useRef(readingLogs);
   logsRef.current = readingLogs;
   const extensionsRef = useRef(extensions);
@@ -505,13 +486,16 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
   const userRootReadyRef = useRef<string | null>(null);
   const didBootStoreSyncRef = useRef(false);
 
-  const notify = useCallback((message: string, tone: ToastItem['tone'] = 'neutral') => {
-    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev.slice(-2), {id, message, tone}]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3200);
-  }, []);
+  const notify = useCallback(
+    (message: string, tone: ToastItem['tone'] = 'neutral', durationMs = 3200) => {
+      const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      setToasts((prev) => [...prev.slice(-2), {id, message, tone}]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, durationMs);
+    },
+    [],
+  );
 
   // Local persistence
   useEffect(() => {
@@ -577,14 +561,6 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       // Ignore
     }
   }, [updates]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.friends, JSON.stringify(friends));
-    } catch {
-      // Ignore
-    }
-  }, [friends]);
 
   useEffect(() => {
     void listOfflineChapters().then((items) => {
@@ -1190,19 +1166,6 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
             },
           ),
         );
-
-        // 6. Friends listener (owner-only, limit <= 50)
-        unsubs.push(
-          subscribeFriends(
-            user.uid,
-            (friendList) => {
-              setFriends(friendList);
-            },
-            () => {
-              // Keep local cache if friends query fails transiently
-            },
-          ),
-        );
       } catch {
         if (active) setSyncStatus('error');
       }
@@ -1608,7 +1571,6 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       setOfflineChapters({});
       setLibrary({});
       setReadingLogs([]);
-      setFriends([]);
       setUpdates([]);
       setProfile(DEFAULT_PROFILE);
       try {
@@ -1616,7 +1578,6 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         localStorage.removeItem(STORAGE_KEYS.logs);
         localStorage.removeItem(STORAGE_KEYS.profile);
         localStorage.removeItem(STORAGE_KEYS.updates);
-        localStorage.removeItem(STORAGE_KEYS.friends);
       } catch {
         // Ignore storage errors
       }
@@ -1790,76 +1751,6 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     [claimUsername, user, ensureUserRoot],
   );
 
-  const addFriendByUsername = useCallback(
-    async (
-      rawHandle: string,
-    ): Promise<{ok: boolean; message: string; friend?: FriendEntry}> => {
-      if (!user) {
-        return {ok: false, message: 'Sign in first to add friends.'};
-      }
-      const lookup = await lookupUserByUsername(rawHandle);
-      if (!lookup.ok) {
-        return {ok: false, message: lookup.message};
-      }
-      if (lookup.uid === user.uid) {
-        return {ok: false, message: 'You cannot add yourself as a friend.'};
-      }
-      const existing = friendsRef.current.find((f) => f.friendUid === lookup.uid);
-      if (existing) {
-        return {
-          ok: true,
-          message: `@${lookup.username} is already in your friends.`,
-          friend: existing,
-        };
-      }
-      await ensureUserRoot(user.uid, user);
-      const entry = await saveFriendEntry({
-        ownerUid: user.uid,
-        friendUid: lookup.uid,
-        username: lookup.username,
-        displayName: `@${lookup.username}`,
-      });
-      setFriends((prev) => [entry, ...prev.filter((f) => f.friendUid !== entry.friendUid)]);
-      notify(`Added @${lookup.username} to your friends!`, 'success');
-      return {ok: true, message: `Added @${lookup.username}`, friend: entry};
-    },
-    [user, ensureUserRoot, notify],
-  );
-
-  const addFriendDirect = useCallback(
-    async (friendUid: string, username: string, displayName?: string) => {
-      if (!user || friendUid === user.uid) return;
-      const cleanHandle = normalizeUsername(username);
-      if (!cleanHandle) return;
-      if (friendsRef.current.some((f) => f.friendUid === friendUid)) {
-        notify(`@${cleanHandle} is already your friend.`, 'neutral');
-        return;
-      }
-      await ensureUserRoot(user.uid, user);
-      const entry = await saveFriendEntry({
-        ownerUid: user.uid,
-        friendUid,
-        username: cleanHandle,
-        displayName: displayName || `@${cleanHandle}`,
-      });
-      setFriends((prev) => [entry, ...prev.filter((f) => f.friendUid !== entry.friendUid)]);
-      notify(`Added @${cleanHandle} to your friends!`, 'success');
-    },
-    [user, ensureUserRoot, notify],
-  );
-
-  const removeFriend = useCallback(
-    async (friendUid: string) => {
-      setFriends((prev) => prev.filter((f) => f.friendUid !== friendUid));
-      if (user) {
-        await ensureUserRoot(user.uid, user);
-        await deleteFriendEntry(user.uid, friendUid);
-      }
-      notify('Removed from friends.', 'neutral');
-    },
-    [user, ensureUserRoot, notify],
-  );
-
   const setAdFreeVip = useCallback(
     async (enabled: boolean) => {
       setProfile((prev) => ({
@@ -1912,6 +1803,24 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       }
     });
   }, [setAdFreeVip]);
+
+  // Keep native Android AdMob manager synced with Golden Cookie Ad-Free & 3/day signed-in vs 10/day guest caps
+  useEffect(() => {
+    const isAdFree = Boolean(profile.isAdFree || profile.cookieSupporter);
+    const isGuest = !user || Boolean(user.isAnonymous);
+    syncNativeAdPolicy(isAdFree, isGuest);
+  }, [user, profile.isAdFree, profile.cookieSupporter]);
+
+  // Thank the reader once per day when they finish their daily ad limit and unlock ad-free reading until tomorrow
+  useEffect(() => {
+    return subscribeNativeAdCapReached(({cap}) => {
+      notify(
+        `You've finished today's ${cap}/${cap} ad limit — you're ad-free for the rest of today! Thank you for staying through them and supporting Mudai.`,
+        'success',
+        6000,
+      );
+    });
+  }, [notify]);
 
   const redeemCookieCode = useCallback(
     async (rawCode: string): Promise<{ok: boolean; message: string}> => {
@@ -3255,10 +3164,6 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       redeemCookieCode,
       addCookies,
       spendCookies,
-      friends,
-      addFriendByUsername,
-      addFriendDirect,
-      removeFriend,
       library,
       readingLogs,
       extensions,
@@ -3339,10 +3244,6 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       redeemCookieCode,
       addCookies,
       spendCookies,
-      friends,
-      addFriendByUsername,
-      addFriendDirect,
-      removeFriend,
       library,
       readingLogs,
       extensions,

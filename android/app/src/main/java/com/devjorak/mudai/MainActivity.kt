@@ -213,6 +213,20 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+        MudaiAdMobManager.initialize(this) { shown, cap, isGuest ->
+            val payload = JSONObject()
+                .put("shown", shown)
+                .put("cap", cap)
+                .put("isGuest", isGuest)
+                .toString()
+            val safePayload = JSONObject.quote(payload)
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('mudai-ad-cap-reached', { detail: JSON.parse($safePayload) }));",
+                    null
+                )
+            }
+        }
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
@@ -234,6 +248,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        MudaiAdMobManager.destroy()
         MudaiPlayBillingManager.destroy()
         authPopupDialog?.dismiss()
         authPopupDialog = null
@@ -270,7 +285,8 @@ class MainActivity : AppCompatActivity() {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.databaseEnabled = true
-        settings.allowFileAccess = true
+        settings.allowFileAccess = false
+        settings.allowContentAccess = true
         settings.mediaPlaybackRequiresUserGesture = false
         settings.setSupportZoom(false)
         settings.builtInZoomControls = false
@@ -279,13 +295,14 @@ class MainActivity : AppCompatActivity() {
         settings.loadWithOverviewMode = false
         settings.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
         settings.textZoom = 100
+        settings.setNeedInitialFocus(false)
         webView.setInitialScale(0)
         settings.setSupportMultipleWindows(true)
         settings.javaScriptCanOpenWindowsAutomatically = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             settings.offscreenPreRaster = true
         }
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         val cleanUa = settings.userAgentString.replace("; wv", "")
         chromeUserAgent = cleanUa
         settings.userAgentString = cleanUa
@@ -399,7 +416,8 @@ class MainActivity : AppCompatActivity() {
                     settings.setSupportMultipleWindows(false)
                     settings.useWideViewPort = true
                     settings.loadWithOverviewMode = true
-                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    settings.allowFileAccess = false
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.userAgentString = chromeUserAgent
                 }
                 CookieManager.getInstance().apply {
@@ -1121,9 +1139,7 @@ class MainActivity : AppCompatActivity() {
             host.endsWith(".gstatic.com") ||
             host == "accounts.youtube.com" ||
             host.endsWith(".firebaseapp.com") ||
-            host.endsWith(".web.app") ||
-            host == "apple.com" ||
-            host.endsWith(".apple.com")
+            host.endsWith(".web.app")
     }
 
     @Suppress("DEPRECATION")
@@ -1207,14 +1223,50 @@ class MainActivity : AppCompatActivity() {
                             .put("message", "Received an unsupported Google credential.")
                     )
                 }
-            } catch (_: GetCredentialCancellationException) {
-                dispatchNativeGoogleAuth(
-                    JSONObject()
-                        .put("ok", false)
-                        .put("cancelled", true)
-                        .put("code", "cancelled")
-                        .put("message", "Google Sign-In was cancelled.")
-                )
+            } catch (e: GetCredentialCancellationException) {
+                val rawCancel = e.errorMessage?.toString().orEmpty()
+                Log.w("MudaiAuth", "GetCredentialCancellationException: $rawCancel", e)
+                val lowerCancel = rawCancel.lowercase()
+                val isHiddenConfigRejection =
+                    lowerCancel.contains("developer") ||
+                        lowerCancel.contains("28444") ||
+                        lowerCancel.contains("28436") ||
+                        lowerCancel.contains("16:") ||
+                        lowerCancel.contains("reauth") ||
+                        lowerCancel.contains("blocked") ||
+                        lowerCancel.contains("sha") ||
+                        lowerCancel.contains("signature") ||
+                        lowerCancel.contains("configuration") ||
+                        lowerCancel.contains("caller") ||
+                        lowerCancel.contains("client")
+                if (isHiddenConfigRejection) {
+                    dispatchNativeGoogleAuth(
+                        JSONObject()
+                            .put("ok", false)
+                            .put("code", "android_sha1_required")
+                            .put("packageName", packageName)
+                            .put("sha1", getAppSigningSha1())
+                            .put(
+                                "message",
+                                rawCancel.ifBlank {
+                                    "Add this Android package name and SHA-1 fingerprint in Firebase Console."
+                                }
+                            )
+                    )
+                } else {
+                    dispatchNativeGoogleAuth(
+                        JSONObject()
+                            .put("ok", false)
+                            .put("cancelled", true)
+                            .put("code", "cancelled")
+                            .put("packageName", packageName)
+                            .put("sha1", getAppSigningSha1())
+                            .put(
+                                "message",
+                                "Google Sign-In was cancelled. If you didn't cancel, make sure this APK's SHA-1 fingerprint is added in Firebase Console."
+                            )
+                    )
+                }
             } catch (e: NoCredentialException) {
                 Log.w("MudaiAuth", "NoCredentialException during Google Sign-In", e)
                 dispatchNativeGoogleAuth(
@@ -1409,6 +1461,24 @@ class MainActivity : AppCompatActivity() {
         fun restorePlayBillingPurchases() {
             runOnUiThread {
                 MudaiPlayBillingManager.restorePurchases()
+            }
+        }
+
+        // Google AdMob bridge (enforces 0/day VIP, 3/day signed-in, 10/day guest caps)
+        @JavascriptInterface
+        fun setAdFreeStatus(adFree: Boolean) {
+            MudaiAdMobManager.setAdFree(adFree)
+        }
+
+        @JavascriptInterface
+        fun setAdPolicy(adFree: Boolean, isGuest: Boolean) {
+            MudaiAdMobManager.setAdPolicy(adFree = adFree, isGuest = isGuest)
+        }
+
+        @JavascriptInterface
+        fun onChapterCompleted() {
+            runOnUiThread {
+                MudaiAdMobManager.onChapterCompleted(this@MainActivity)
             }
         }
 
