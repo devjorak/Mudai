@@ -6,6 +6,7 @@ import {
   OAuthProvider,
   sendPasswordResetEmail,
   signInAnonymously,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -30,6 +31,9 @@ googleProvider.setCustomParameters({prompt: 'select_account'});
 const appleProvider = new OAuthProvider('apple.com');
 appleProvider.addScope('email');
 appleProvider.addScope('name');
+
+export const FIREBASE_AUTH_DOMAIN = firebaseConfig.authDomain;
+export const FIREBASE_APPLE_CALLBACK_URL = `https://${firebaseConfig.authDomain}/__/auth/handler`;
 
 export enum OperationType {
   CREATE = 'create',
@@ -95,7 +99,105 @@ async function testConnection() {
 
 void testConnection();
 
+interface NativeGoogleAuthDetail {
+  ok: boolean;
+  idToken?: string;
+  cancelled?: boolean;
+  code?: string;
+  packageName?: string;
+  sha1?: string;
+  message?: string;
+}
+
+interface MudaiNativeAuthBridge {
+  signInWithGoogle?: (serverClientId: string) => void;
+}
+
+function getNativeAuthBridge(): MudaiNativeAuthBridge | null {
+  if (typeof window === 'undefined') return null;
+  return (window as unknown as {MudaiNative?: MudaiNativeAuthBridge}).MudaiNative || null;
+}
+
+function requestNativeGoogleIdToken(serverClientId: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const bridge = getNativeAuthBridge();
+    if (!bridge?.signInWithGoogle) {
+      reject(new Error('Native Google Sign-In bridge unavailable.'));
+      return;
+    }
+
+    let settled = false;
+    const cleanup = () => {
+      window.removeEventListener('mudai-native-google-auth', handleEvent as EventListener);
+      window.clearTimeout(timer);
+    };
+
+    const handleEvent = (event: Event) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      const detail = ((event as CustomEvent<NativeGoogleAuthDetail>).detail ||
+        {}) as NativeGoogleAuthDetail;
+
+      if (detail.ok && detail.idToken) {
+        resolve(detail.idToken);
+        return;
+      }
+      if (detail.cancelled || detail.code === 'cancelled') {
+        reject({
+          code: 'auth/popup-closed-by-user',
+          message: detail.message || 'Google Sign-In was cancelled.',
+        });
+        return;
+      }
+      if (detail.code === 'android_sha1_required') {
+        reject({
+          code: 'auth/android-sha1-required',
+          packageName: detail.packageName || 'com.devjorak.mudai',
+          sha1: detail.sha1 || '',
+          message:
+            detail.message ||
+            'Add this Android app package name and SHA-1 fingerprint in Firebase Console.',
+        });
+        return;
+      }
+      reject({
+        code: detail.code || 'auth/native-google-error',
+        message: detail.message || 'Unable to sign in with Google right now.',
+      });
+    };
+
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject({
+        code: 'auth/popup-closed-by-user',
+        message: 'Google Sign-In timed out. Please try again.',
+      });
+    }, 120_000);
+
+    window.addEventListener('mudai-native-google-auth', handleEvent as EventListener);
+    try {
+      bridge.signInWithGoogle(serverClientId);
+    } catch (err) {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        reject(err);
+      }
+    }
+  });
+}
+
 export async function signInWithGooglePopup() {
+  const nativeBridge = getNativeAuthBridge();
+  if (nativeBridge?.signInWithGoogle) {
+    const webClientId = firebaseConfig.oAuthClientId || '';
+    const idToken = await requestNativeGoogleIdToken(webClientId);
+    const credential = GoogleAuthProvider.credential(idToken);
+    return signInWithCredential(auth, credential);
+  }
   return signInWithPopup(auth, googleProvider);
 }
 

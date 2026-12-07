@@ -1,24 +1,23 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import mudaiLogoImg from './assets/images/mudai_logo_1795991004306.jpg';
 import {AnimatePresence, MotionConfig, motion} from 'motion/react';
+import {EyeOff} from 'lucide-react';
 import {
-  Bell,
-  BookMarked,
-  Compass,
-  Cookie,
-  EyeOff,
-  HardDrive,
-  Layers,
-  MessageCircle,
-  Settings,
-  User as UserIcon,
-} from 'lucide-react';
+  BellNavIcon,
+  CookieNavIcon,
+  DiscoverNavIcon,
+  LibraryNavIcon,
+  ProfileNavIcon,
+  SavedNavIcon,
+  SettingsNavIcon,
+  SourcesNavIcon,
+  type NavIconProps,
+} from './components/NavIcons';
 import {AboutMudaiModal} from './components/AboutMudaiModal';
 import {AuthAndUsernameModal} from './components/AuthAndUsernameModal';
 import {ErrorBoundary} from './components/ErrorBoundary';
 import {PerformanceSetupModal} from './components/PerformanceSetupModal';
 import {AppUpdateBanner, OfflineIndicator} from './components/PWAInstallButton';
-import {ReaderChatDrawer} from './components/ReaderChatDrawer';
 import {ReaderView} from './components/ReaderView';
 import {SeriesDetailModal} from './components/SeriesDetailModal';
 import {ShopModal} from './components/ShopModal';
@@ -61,13 +60,13 @@ interface ActiveReaderSession {
 const MOBILE_NAV_ITEMS: Array<{
   id: AppTab;
   label: string;
-  icon: React.ComponentType<{className?: string; strokeWidth?: number}>;
+  icon: React.ComponentType<NavIconProps>;
 }> = [
-  {id: 'library', label: 'Library', icon: BookMarked},
-  {id: 'discover', label: 'Discover', icon: Compass},
-  {id: 'downloads', label: 'Downloads', icon: HardDrive},
-  {id: 'sources', label: 'Sources', icon: Layers},
-  {id: 'stats', label: 'Profile', icon: UserIcon},
+  {id: 'library', label: 'Library', icon: LibraryNavIcon},
+  {id: 'discover', label: 'Discover', icon: DiscoverNavIcon},
+  {id: 'downloads', label: 'Downloads', icon: SavedNavIcon},
+  {id: 'sources', label: 'Sources', icon: SourcesNavIcon},
+  {id: 'stats', label: 'Profile', icon: ProfileNavIcon},
 ];
 
 const VIEW_TITLES: Record<AppTab, string> = {
@@ -86,7 +85,7 @@ const EASE_FLOW = [0.22, 1, 0.36, 1] as const;
 
 const MudaiLogoMark: React.FC<{compact?: boolean}> = ({compact = false}) => (
   <span className="inline-flex items-center gap-2.5 min-w-0">
-    <span className="h-8 w-8 shrink-0 overflow-hidden rounded-xl bg-[#F7F6F2] ring-1 ring-white/20 shadow-[0_6px_16px_rgba(0,0,0,0.5)]">
+    <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-[#F7F6F2] ring-1 ring-white/30 shadow-[0_8px_20px_rgba(0,0,0,0.45)]">
       <img
         src={mudaiLogoImg}
         alt="Mudai"
@@ -94,7 +93,7 @@ const MudaiLogoMark: React.FC<{compact?: boolean}> = ({compact = false}) => (
       />
     </span>
     {!compact && (
-      <span className="truncate text-base font-bold tracking-tight liquid-text-shimmer-silver">
+      <span className="truncate text-lg font-bold tracking-tight liquid-text-shimmer-silver">
         Mudai
       </span>
     )}
@@ -134,11 +133,12 @@ const ReaderShell: React.FC = () => {
   const [selectedSeries, setSelectedSeries] = useState<Series | null>(null);
   const [readerSession, setReaderSession] = useState<ActiveReaderSession | null>(null);
 
-  const [chatOpen, setChatOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [shopInitialTab, setShopInitialTab] = useState<'buy' | 'redeem'>('buy');
+  const [cookieTapNonce, setCookieTapNonce] = useState(0);
   const openShop = (tab: 'buy' | 'redeem' = 'buy') => {
+    setCookieTapNonce((n) => n + 1);
     setShopInitialTab(tab);
     setShopOpen(true);
   };
@@ -216,8 +216,6 @@ const ReaderShell: React.FC = () => {
       } else if (shopOpen) {
         setShopOpen(false);
         setShopInitialTab('buy');
-      } else if (chatOpen) {
-        setChatOpen(false);
       } else if (authModalOpen && !forceUsernameModal) {
         setAuthModalOpen(false);
         setIsStartupWelcome(false);
@@ -227,7 +225,7 @@ const ReaderShell: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [readerSession, aboutOpen, shopOpen, chatOpen, authModalOpen, forceUsernameModal, selectedSeries]);
+  }, [readerSession, aboutOpen, shopOpen, authModalOpen, forceUsernameModal, selectedSeries]);
 
   // Show Sign Up / Sign In modal right when opening Mudai if not signed in yet
   // (wait until first-time Smooth/Glass visual setup prompt is completed)
@@ -844,97 +842,215 @@ const ReaderShell: React.FC = () => {
         <AppUpdateBanner />
         <OfflineIndicator onOpenDownloads={() => setActiveTab('downloads')} />
 
-        {/* Unified Mobile Liquid Glass Top Bar (identical in preview & standalone Android) */}
-        <header className="liquid-glass-bar sticky top-0 z-30 w-full border-b border-white/10 pt-safe">
-          <div className="mx-auto flex min-h-[56px] w-full max-w-2xl items-center justify-between gap-2 px-4">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <button
+        {/* Unified Floating Liquid Glass Top Capsule (identical in preview & standalone Android) */}
+        <header className="mudai-top-bar-shell sticky top-0 z-30 w-full pointer-events-none px-3 pt-2.5 pb-1 pt-safe">
+          <div className="liquid-glass-lens pointer-events-auto mx-auto flex min-h-[60px] w-full max-w-2xl items-center justify-between gap-2.5 rounded-full pl-2.5 pr-2 py-1.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <motion.button
                 type="button"
+                whileTap={simpleMode ? undefined : {scale: 0.9}}
+                transition={SPRING_ICON}
                 onClick={() => setAboutOpen(true)}
                 aria-label="About Mudai"
-                className="inline-flex items-center rounded-xl active:scale-95 transition-transform focus-visible:outline-none"
+                className={`inline-flex items-center rounded-full focus-visible:outline-none ${
+                  aboutOpen ? 'ring-2 ring-white/55' : ''
+                }`}
               >
                 <MudaiLogoMark compact />
-              </button>
-              <h1 className="truncate text-[17px] font-bold tracking-tight liquid-text-shimmer-silver">
-                {activeTab === 'library' ? 'Mudai' : VIEW_TITLES[activeTab]}
-              </h1>
+              </motion.button>
+              <div className="relative flex items-center min-w-0 h-[28px] overflow-hidden">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.h1
+                    key={activeTab}
+                    initial={simpleMode ? false : {opacity: 0, y: 7}}
+                    animate={{opacity: 1, y: 0}}
+                    exit={simpleMode ? undefined : {opacity: 0, y: -7}}
+                    transition={{duration: simpleMode ? 0 : 0.18, ease: EASE_FLOW}}
+                    className="truncate text-[19px] font-bold tracking-tight liquid-text-shimmer-silver"
+                  >
+                    {activeTab === 'library' ? 'Mudai' : VIEW_TITLES[activeTab]}
+                  </motion.h1>
+                </AnimatePresence>
+              </div>
             </div>
 
-            <div className="flex items-center gap-0.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               {incognitoActive && (
-                <button
+                <motion.button
                   type="button"
+                  whileTap={simpleMode ? undefined : {scale: 0.93}}
+                  transition={SPRING_ICON}
                   onClick={() => {
                     setIncognitoMode(false);
                     notify('Incognito Mode turned off.');
                   }}
                   aria-label="Turn off Incognito Mode"
                   title="Incognito active — tap to turn off"
-                  className="liquid-glass-subtle mr-1 inline-flex min-h-[34px] items-center gap-1 rounded-full border border-white/20 px-2.5 text-[11px] font-semibold text-[#F4F4F5]"
+                  className="liquid-glass-subtle mr-1 inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/20 px-3 text-xs font-semibold text-[#F4F4F5]"
                 >
                   <EyeOff className="h-3.5 w-3.5" />
                   <span>Incognito</span>
-                </button>
+                </motion.button>
               )}
-              <button
-                type="button"
-                onClick={() => openShop('buy')}
-                aria-label="Buy Me a Cookie"
-                className="flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl text-amber-400 hover:text-amber-300 transition-colors"
-              >
-                <Cookie className="h-[19px] w-[19px] liquid-icon-glow-gold" />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectTab('updates')}
-                aria-label="Release updates"
-                className={`relative flex min-h-[44px] min-w-[40px] items-center justify-center rounded-xl transition-all ${
-                  activeTab === 'updates'
-                    ? 'text-white liquid-nav-icon-glow'
-                    : 'text-[#A1A1AA] hover:text-white'
-                }`}
-              >
-                {navGlowBurst?.tab === 'updates' && (
-                  <span
-                    key={navGlowBurst.nonce}
-                    aria-hidden="true"
-                    className="liquid-nav-glow-burst"
-                  />
-                )}
-                <Bell className="relative z-10 h-[19px] w-[19px]" />
-                {unreadUpdates > 0 && (
-                  <span className="absolute top-2 right-1.5 z-10 font-mono text-[9px] font-bold text-[#E4E4E7] tabular-nums">
-                    {unreadUpdates}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectTab('settings')}
-                aria-label="Settings"
-                className={`relative flex min-h-[44px] min-w-[40px] -mr-2 items-center justify-center rounded-xl transition-all ${
-                  activeTab === 'settings'
-                    ? 'text-white liquid-nav-icon-glow'
-                    : 'text-[#A1A1AA] hover:text-white'
-                }`}
-              >
-                {navGlowBurst?.tab === 'settings' && (
-                  <span
-                    key={navGlowBurst.nonce}
-                    aria-hidden="true"
-                    className="liquid-nav-glow-burst"
-                  />
-                )}
-                <Settings className="relative z-10 h-[19px] w-[19px]" />
-              </button>
+              {(() => {
+                const cookieActive = shopOpen;
+                const updatesActive = activeTab === 'updates' && !shopOpen;
+                const settingsActive = activeTab === 'settings' && !shopOpen;
+                const bellTapKey =
+                  navGlowBurst?.tab === 'updates' ? navGlowBurst.nonce : updatesActive ? 1 : 0;
+                return (
+                  <>
+                    <motion.button
+                      type="button"
+                      whileTap={simpleMode ? undefined : {scale: 0.88}}
+                      transition={SPRING_ICON}
+                      onClick={() => openShop('buy')}
+                      aria-label="Buy Me a Cookie"
+                      aria-pressed={cookieActive}
+                      className={`relative flex h-[44px] w-[44px] items-center justify-center rounded-full transition-colors ${
+                        cookieActive
+                          ? 'text-amber-300'
+                          : 'text-amber-400 hover:bg-white/[0.08] hover:text-amber-300'
+                      }`}
+                    >
+                      {cookieActive && (
+                        <motion.span
+                          layoutId="top-bar-active-pill"
+                          transition={SPRING_NAV}
+                          className="liquid-top-pill-amber absolute inset-0 rounded-full"
+                        />
+                      )}
+                      <motion.span
+                        key={simpleMode ? 'cookie-static' : `cookie-${cookieTapNonce}-${cookieActive}`}
+                        initial={false}
+                        animate={
+                          simpleMode
+                            ? {scale: 1, rotate: 0}
+                            : cookieActive
+                              ? {scale: [0.84, 1.18, 1.05], rotate: [0, -10, 7, 0]}
+                              : {scale: 1, rotate: 0}
+                        }
+                        transition={{duration: 0.36, ease: EASE_FLOW}}
+                        className="relative z-10 inline-flex items-center justify-center"
+                      >
+                        <CookieNavIcon
+                          active={cookieActive}
+                          className="h-[22px] w-[22px] liquid-icon-glow-gold"
+                        />
+                      </motion.span>
+                    </motion.button>
+
+                    <motion.button
+                      type="button"
+                      whileTap={simpleMode ? undefined : {scale: 0.88}}
+                      transition={SPRING_ICON}
+                      onClick={() => handleSelectTab('updates')}
+                      aria-label="Release updates"
+                      aria-current={updatesActive ? 'page' : undefined}
+                      className={`relative flex h-[44px] w-[44px] items-center justify-center rounded-full transition-colors ${
+                        updatesActive
+                          ? 'text-white'
+                          : 'text-[#A1A1AA] hover:bg-white/[0.08] hover:text-white'
+                      }`}
+                    >
+                      {!simpleMode && navGlowBurst?.tab === 'updates' && (
+                        <span
+                          key={navGlowBurst.nonce}
+                          aria-hidden="true"
+                          className="liquid-nav-glow-burst"
+                        />
+                      )}
+                      {updatesActive && (
+                        <motion.span
+                          layoutId="top-bar-active-pill"
+                          transition={SPRING_NAV}
+                          className="liquid-top-pill-glass absolute inset-0 rounded-full"
+                        />
+                      )}
+                      <motion.span
+                        key={simpleMode ? 'bell-static' : `bell-${bellTapKey}-${updatesActive}`}
+                        initial={false}
+                        animate={
+                          simpleMode
+                            ? {scale: 1, rotate: 0}
+                            : updatesActive
+                              ? {scale: [0.88, 1.14, 1.04], rotate: [0, -16, 14, -9, 4, 0]}
+                              : {scale: 1, rotate: 0}
+                        }
+                        transition={{duration: 0.44, ease: EASE_FLOW}}
+                        style={{transformOrigin: '50% 18%'}}
+                        className="relative z-10 inline-flex items-center justify-center"
+                      >
+                        <BellNavIcon
+                          active={updatesActive}
+                          className={`h-[22px] w-[22px] ${updatesActive ? 'liquid-nav-icon-glow text-white' : ''}`}
+                        />
+                      </motion.span>
+                      {unreadUpdates > 0 && (
+                        <span
+                          className={`absolute top-1.5 right-1 z-20 flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-bold leading-none tabular-nums ${
+                            updatesActive
+                              ? 'bg-white text-[#09090B] shadow-[0_2px_8px_rgba(255,255,255,0.45)]'
+                              : 'bg-white/20 text-white border border-white/30 backdrop-blur-sm'
+                          }`}
+                        >
+                          {unreadUpdates > 99 ? '99+' : unreadUpdates}
+                        </span>
+                      )}
+                    </motion.button>
+
+                    <motion.button
+                      type="button"
+                      whileTap={simpleMode ? undefined : {scale: 0.88}}
+                      transition={SPRING_ICON}
+                      onClick={() => handleSelectTab('settings')}
+                      aria-label="Settings"
+                      aria-current={settingsActive ? 'page' : undefined}
+                      className={`relative flex h-[44px] w-[44px] items-center justify-center rounded-full transition-colors ${
+                        settingsActive
+                          ? 'text-white'
+                          : 'text-[#A1A1AA] hover:bg-white/[0.08] hover:text-white'
+                      }`}
+                    >
+                      {!simpleMode && navGlowBurst?.tab === 'settings' && (
+                        <span
+                          key={navGlowBurst.nonce}
+                          aria-hidden="true"
+                          className="liquid-nav-glow-burst"
+                        />
+                      )}
+                      {settingsActive && (
+                        <motion.span
+                          layoutId="top-bar-active-pill"
+                          transition={SPRING_NAV}
+                          className="liquid-top-pill-glass absolute inset-0 rounded-full"
+                        />
+                      )}
+                      <motion.span
+                        animate={
+                          simpleMode
+                            ? {scale: 1, rotate: 0}
+                            : {scale: settingsActive ? 1.08 : 1, rotate: settingsActive ? 60 : 0}
+                        }
+                        transition={SPRING_ICON}
+                        className="relative z-10 inline-flex items-center justify-center"
+                      >
+                        <SettingsNavIcon
+                          active={settingsActive}
+                          className={`h-[22px] w-[22px] ${settingsActive ? 'liquid-nav-icon-glow text-white' : ''}`}
+                        />
+                      </motion.span>
+                    </motion.button>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </header>
 
         {/* Unified Mobile-First Apple-Fluid Main Workspace */}
-        <main className="flex-1 w-full pb-32">
-          <div className="mx-auto w-full max-w-2xl px-4 pt-4 pb-4">
+        <main className="flex-1 w-full pb-36">
+          <div className="mx-auto w-full max-w-2xl px-4 pt-3.5 pb-4">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={activeTab}
@@ -999,7 +1115,6 @@ const ReaderShell: React.FC = () => {
                       setAuthModalOpen(true);
                     }}
                     onOpenShop={(tab) => openShop(tab ?? 'buy')}
-                    onOpenChat={() => setChatOpen(true)}
                     onOpenSettings={() => handleSelectTab('settings')}
                   />
                 )}
@@ -1019,17 +1134,18 @@ const ReaderShell: React.FC = () => {
           </div>
         </main>
 
-        {/* Unified Floating Liquid Glass Capsule Dock (identical across preview & standalone Android) */}
+        {/* Unified Floating 5-Tab Liquid Glass Capsule Dock (roomy phone touch targets) */}
         <nav
           aria-label="Mobile navigation"
-          className="mudai-mobile-nav-shell fixed bottom-0 left-0 right-0 z-30 pointer-events-none px-3 pb-3 pb-safe"
+          className="mudai-mobile-nav-shell fixed bottom-0 left-0 right-0 z-30 pointer-events-none px-3 pb-3.5 pb-safe"
         >
-          <div className="liquid-glass-lens pointer-events-auto mx-auto w-full max-w-[460px] rounded-[28px] px-1.5 py-1">
-            <div className="grid grid-cols-6 h-[56px] items-center">
+          <div className="liquid-glass-lens pointer-events-auto mx-auto w-full max-w-[500px] rounded-[30px] px-2 py-1.5">
+            <div className="grid grid-cols-5 h-[62px] items-center gap-0.5">
               {MOBILE_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
-                const active = activeTab === item.id && !chatOpen;
+                const active = activeTab === item.id;
                 const isBursting = navGlowBurst?.tab === item.id;
+                const tapNonce = isBursting && navGlowBurst ? navGlowBurst.nonce : active ? 1 : 0;
                 const shortLabel = item.id === 'downloads' ? 'Saved' : item.label;
                 return (
                   <motion.button
@@ -1037,12 +1153,10 @@ const ReaderShell: React.FC = () => {
                     type="button"
                     whileTap={simpleMode ? undefined : {scale: 0.9}}
                     transition={SPRING_ICON}
-                    onClick={() => {
-                      setChatOpen(false);
-                      handleSelectTab(item.id);
-                    }}
-                    className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[22px] transition-colors ${
-                      active ? 'text-white' : 'text-[#94A3B8] hover:text-white'
+                    onClick={() => handleSelectTab(item.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-[24px] transition-colors ${
+                      active ? 'text-white' : 'text-[#9CA3AF] hover:text-white'
                     }`}
                   >
                     {!simpleMode && isBursting && navGlowBurst && (
@@ -1056,31 +1170,41 @@ const ReaderShell: React.FC = () => {
                       <motion.span
                         layoutId="mobile-nav-pill"
                         transition={SPRING_NAV}
-                        className="liquid-nav-lens-center inset-0 rounded-[20px]"
+                        className="liquid-nav-pill-glass absolute inset-0 rounded-[22px]"
                       />
                     )}
                     <motion.span
-                      animate={{scale: active && !simpleMode ? 1.09 : 1, y: active && !simpleMode ? -0.5 : 0}}
-                      transition={SPRING_ICON}
+                      key={simpleMode ? `${item.id}-static` : `${item.id}-${tapNonce}-${active}`}
+                      initial={false}
+                      animate={
+                        simpleMode
+                          ? {scale: 1, y: 0}
+                          : active
+                            ? {scale: [0.84, 1.16, 1.05], y: -1}
+                            : {scale: 1, y: 0}
+                      }
+                      transition={active ? {duration: 0.34, ease: EASE_FLOW} : SPRING_ICON}
                       className="relative z-10 inline-flex items-center justify-center"
                     >
                       <Icon
-                        className={`h-[18px] w-[18px] transition-all ${
+                        active={active}
+                        className={`h-[22px] w-[22px] ${
                           active ? 'liquid-nav-icon-glow text-white' : ''
                         }`}
-                        strokeWidth={active ? 2.25 : 1.75}
                       />
                     </motion.span>
                     <span
-                      className={`relative z-10 text-[9.5px] font-medium tracking-tight whitespace-nowrap ${
-                        active ? 'font-semibold drop-shadow-[0_0_8px_rgba(255,255,255,0.55)]' : ''
+                      className={`relative z-10 text-[11px] tracking-tight whitespace-nowrap transition-opacity ${
+                        active
+                          ? 'font-semibold text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.55)]'
+                          : 'font-medium opacity-85'
                       }`}
                     >
                       {shortLabel}
                     </span>
                     {item.id === 'downloads' && downloadedCount > 0 && (
                       <span
-                        className={`absolute top-1 right-1.5 z-10 font-mono text-[8.5px] font-bold tabular-nums ${
+                        className={`absolute top-1 right-2 z-10 font-mono text-[9.5px] font-bold tabular-nums ${
                           active ? 'text-white' : 'text-[#D4D4D8]'
                         }`}
                       >
@@ -1089,7 +1213,7 @@ const ReaderShell: React.FC = () => {
                     )}
                     {item.id === 'sources' && extensionUpdateCount > 0 && (
                       <span
-                        className={`absolute top-1 right-1.5 z-10 font-mono text-[8.5px] font-bold tabular-nums ${
+                        className={`absolute top-1 right-2 z-10 font-mono text-[9.5px] font-bold tabular-nums ${
                           active ? 'text-white' : 'text-[#F4F4F5]'
                         }`}
                       >
@@ -1099,48 +1223,6 @@ const ReaderShell: React.FC = () => {
                   </motion.button>
                 );
               })}
-
-              {/* Global Chat button right beside Profile in the mobile bottom dock */}
-              <motion.button
-                type="button"
-                whileTap={simpleMode ? undefined : {scale: 0.9}}
-                transition={SPRING_ICON}
-                onClick={() => {
-                  triggerFeedback('nav');
-                  setChatOpen(true);
-                }}
-                aria-label="Open Global Chat"
-                className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[22px] transition-colors ${
-                  chatOpen ? 'text-white' : 'text-[#94A3B8] hover:text-white'
-                }`}
-              >
-                {chatOpen && (
-                  <motion.span
-                    layoutId="mobile-nav-pill"
-                    transition={SPRING_NAV}
-                    className="liquid-nav-lens-center inset-0 rounded-[20px]"
-                  />
-                )}
-                <motion.span
-                  animate={{scale: chatOpen && !simpleMode ? 1.09 : 1, y: chatOpen && !simpleMode ? -0.5 : 0}}
-                  transition={SPRING_ICON}
-                  className="relative z-10 inline-flex items-center justify-center"
-                >
-                  <MessageCircle
-                    className={`h-[18px] w-[18px] transition-all ${
-                      chatOpen ? 'liquid-nav-icon-glow text-white' : ''
-                    }`}
-                    strokeWidth={chatOpen ? 2.25 : 1.75}
-                  />
-                </motion.span>
-                <span
-                  className={`relative z-10 text-[9.5px] font-medium tracking-tight whitespace-nowrap ${
-                    chatOpen ? 'font-semibold drop-shadow-[0_0_8px_rgba(255,255,255,0.55)]' : ''
-                  }`}
-                >
-                  Global
-                </span>
-              </motion.button>
             </div>
           </div>
         </nav>
@@ -1179,17 +1261,6 @@ const ReaderShell: React.FC = () => {
             </motion.div>
           )}
         </AnimatePresence>
-
-        {/* Collapsible Global Chat Drawer (1 message per person per day) */}
-        <ReaderChatDrawer
-          open={chatOpen}
-          onClose={() => setChatOpen(false)}
-          onRequestAuth={(forceUsername) => {
-            setChatOpen(false);
-            setForceUsernameModal(Boolean(forceUsername));
-            setAuthModalOpen(true);
-          }}
-        />
 
         {/* About Mudai Modal (App Icon, Description, Dev Info, Links & Version) */}
         <AboutMudaiModal

@@ -247,9 +247,11 @@ interface AppContextValue {
   appleSetupNeeded: boolean;
   authProviderNotice: 'apple' | 'email' | 'anonymous' | null;
   unauthorizedDomain: string | null;
+  androidGoogleSetup: {packageName: string; sha1: string} | null;
   dismissAppleSetupNotice: () => void;
   dismissAuthProviderNotice: () => void;
   dismissUnauthorizedDomain: () => void;
+  dismissAndroidGoogleSetup: () => void;
   signInWithGoogle: () => Promise<{ok: boolean; message: string}>;
   signInWithApple: () => Promise<{ok: boolean; message: string}>;
   signInWithEmail: (email: string, password: string) => Promise<{ok: boolean; message: string}>;
@@ -401,6 +403,10 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     'apple' | 'email' | 'anonymous' | null
   >(null);
   const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
+  const [androidGoogleSetup, setAndroidGoogleSetup] = useState<{
+    packageName: string;
+    sha1: string;
+  } | null>(null);
 
   const [profile, setProfile] = useState<UserProfileData>(() => {
     const saved = loadJson<Partial<UserProfileData>>(STORAGE_KEYS.profile, DEFAULT_PROFILE);
@@ -1199,6 +1205,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       setAppleSetupNeeded(false);
       setAuthProviderNotice(null);
       setUnauthorizedDomain(null);
+      setAndroidGoogleSetup(null);
       notify('Cloud sync connected with Google.', 'success');
       return {ok: true, message: 'Signed in with Google.'};
     } catch (err) {
@@ -1206,22 +1213,42 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         typeof err === 'object' && err !== null && 'code' in err
           ? String((err as {code?: unknown}).code || '')
           : '';
-      const msg = err instanceof Error ? err.message : '';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+            ? String((err as {message?: unknown}).message || '')
+            : '';
       const combined = `${code} ${msg}`.toLowerCase();
 
+      if (combined.includes('android-sha1-required')) {
+        const pkg =
+          typeof err === 'object' && err !== null && 'packageName' in err
+            ? String((err as {packageName?: unknown}).packageName || 'com.devjorak.mudai')
+            : 'com.devjorak.mudai';
+        const sha1 =
+          typeof err === 'object' && err !== null && 'sha1' in err
+            ? String((err as {sha1?: unknown}).sha1 || '')
+            : '';
+        setAndroidGoogleSetup({packageName: pkg, sha1});
+        const message =
+          'Add this Android app package and SHA-1 fingerprint in Firebase Console → Project Settings → Your apps to finish enabling native Google Sign-In.';
+        notify(message, 'error');
+        return {ok: false, message};
+      }
       if (combined.includes('unauthorized-domain')) {
         const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
         setUnauthorizedDomain(host);
         const message =
           host === 'appassets.androidplatform.net'
-            ? 'Email & Password sign-in works immediately below! To also enable the Google button inside the Android APK, add "appassets.androidplatform.net" to Firebase Console → Authentication → Settings → Authorized domains.'
+            ? 'Email & Password sign-in works immediately below! To also enable web Google Sign-In inside the Android APK, add "appassets.androidplatform.net" to Firebase Console → Authentication → Settings → Authorized domains.'
             : `Add "${host}" to Firebase Console → Authentication → Settings → Authorized domains to enable Google Sign-In on this site.`;
         notify(message, 'error');
         return {ok: false, message};
       }
       if (combined.includes('popup-closed') || combined.includes('cancelled-popup-request')) {
-        notify('Sign-in popup closed.', 'neutral');
-        return {ok: false, message: 'Sign-in popup was closed before completing.'};
+        notify('Sign-in cancelled.', 'neutral');
+        return {ok: false, message: 'Sign-in was closed before completing.'};
       }
       if (combined.includes('popup-blocked')) {
         const message =
@@ -1479,7 +1506,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         await signInAsAnonymousGuest();
         setAuthProviderNotice(null);
         setUnauthorizedDomain(null);
-        notify('Signed in as Guest. Claim a @username to join Global Chat.', 'success');
+        notify('Signed in as Guest. Your library and reading progress are ready.', 'success');
         return {ok: true, message: 'Signed in as guest.'};
       } catch (err) {
         const msg = err instanceof Error ? err.message : '';
@@ -3156,9 +3183,11 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       appleSetupNeeded,
       authProviderNotice,
       unauthorizedDomain,
+      androidGoogleSetup,
       dismissAppleSetupNotice: () => setAppleSetupNeeded(false),
       dismissAuthProviderNotice: () => setAuthProviderNotice(null),
       dismissUnauthorizedDomain: () => setUnauthorizedDomain(null),
+      dismissAndroidGoogleSetup: () => setAndroidGoogleSetup(null),
       signInWithGoogle,
       signInWithApple,
       signInWithEmail,
@@ -3242,6 +3271,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       appleSetupNeeded,
       authProviderNotice,
       unauthorizedDomain,
+      androidGoogleSetup,
       signInWithGoogle,
       signInWithApple,
       signInWithEmail,

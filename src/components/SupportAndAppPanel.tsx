@@ -85,7 +85,7 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
                 ? 'Thank you for supporting Mudai! Your Cookie Supporter badge is active across your synced devices.'
                 : isGuest
                   ? 'You are reading in Guest mode. Sign in with Google or Email to sync your library, streak, and supporter status across devices.'
-                  : 'Your library, reading streaks, and Global Chat handle are synced with your Mudai account.'}
+                  : 'Your library, reading streaks, and profile handle are synced with your Mudai account.'}
             </p>
             {isGuest && onOpenAuth && !isSupporter && (
               <button

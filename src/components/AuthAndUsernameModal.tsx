@@ -33,12 +33,6 @@ interface AuthAndUsernameModalProps {
   onClose: () => void;
 }
 
-const AppleGlyph: React.FC<{className?: string}> = ({className = 'h-4 w-4'}) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
-  </svg>
-);
-
 const GoogleGlyph: React.FC<{className?: string}> = ({className = 'h-4 w-4'}) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
     <path
@@ -75,14 +69,15 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
     profile,
     authProviderNotice,
     unauthorizedDomain,
+    androidGoogleSetup,
     dismissAuthProviderNotice,
     dismissUnauthorizedDomain,
+    dismissAndroidGoogleSetup,
     signInWithEmail,
     signUpWithEmail,
     sendPasswordReset,
     signInAsGuest,
     signInWithGoogle,
-    signInWithApple,
     checkUsernameAvailability,
     completeProfileOnboarding,
   } = useApp();
@@ -95,7 +90,7 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
   const [resetBusy, setResetBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authSuccess, setAuthSuccess] = useState('');
-  const [copiedDomain, setCopiedDomain] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Onboarding / Profile Setup fields (Display Name + Unique @username)
   const [onboardingDisplayName, setOnboardingDisplayName] = useState('');
@@ -256,24 +251,13 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
     }
   };
 
-  const handleAppleClick = async () => {
-    setAuthError('');
-    setAuthBusy(true);
-    try {
-      const res = await signInWithApple();
-      if (!res.ok) {
-        setAuthError(res.message);
-      }
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const handleCopyUnauthorizedDomain = () => {
-    if (!unauthorizedDomain || typeof navigator === 'undefined' || !navigator.clipboard) return;
-    void navigator.clipboard.writeText(unauthorizedDomain).then(() => {
-      setCopiedDomain(true);
-      window.setTimeout(() => setCopiedDomain(false), 1800);
+  const copyValue = (key: string, value: string) => {
+    if (!value || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(value).then(() => {
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1800);
     });
   };
 
@@ -345,10 +329,10 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                       <span>Sign in to Mudai</span>
                     )}
                   </h2>
-                  <p className="mt-1 text-xs text-[#A1A1AA] leading-relaxed">
+                  <p className="mt-1 text-[13px] text-[#A1A1AA] leading-relaxed">
                     {isOnboardingStep
                       ? 'Choose your display name and unique @username to continue into Mudai.'
-                      : 'Sync your library, unlock friends & Reader Chat, and enjoy fewer daily ads.'}
+                      : 'Sync your library, reading progress, and stats across devices.'}
                   </p>
                 </div>
               </div>
@@ -520,27 +504,16 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                   ]}
                 />
 
-                {/* Quick Google + Apple Connect (directs to Display Name + @username setup!) */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={() => void handleGoogleClick()}
-                    className="liquid-glass-subtle min-h-[46px] rounded-xl px-3 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <GoogleGlyph className="h-4 w-4" />
-                    <span>Google</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={() => void handleAppleClick()}
-                    className="min-h-[46px] rounded-xl bg-[#F4F4F5] px-3 text-xs font-semibold text-[#09090B] hover:bg-white disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <AppleGlyph className="h-4 w-4" />
-                    <span>Apple</span>
-                  </button>
-                </div>
+                {/* Primary Google Sign-In Button (full-width thumb-friendly target) */}
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => void handleGoogleClick()}
+                  className="min-h-[52px] w-full rounded-2xl bg-[#F4F4F5] px-4 text-sm font-semibold text-[#09090B] hover:bg-white active:scale-[0.99] disabled:opacity-50 inline-flex items-center justify-center gap-2.5 transition-all shadow-[0_10px_28px_rgba(0,0,0,0.45)]"
+                >
+                  <GoogleGlyph className="h-[18px] w-[18px]" />
+                  <span>Continue with Google</span>
+                </button>
 
                 {/* Divider */}
                 <div className="flex items-center gap-3">
@@ -639,6 +612,85 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                   </button>
                 </form>
 
+                {androidGoogleSetup && (
+                  <div className="liquid-glass-subtle rounded-2xl border-white/25 p-3.5 space-y-2.5 text-[11px] text-[#D4D4D8]">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="leading-relaxed">
+                        <strong className="text-white">One-time Android Google Sign-In setup:</strong>{' '}
+                        Open Firebase Console →{' '}
+                        <span className="font-mono text-white">
+                          Project Settings → Your apps → Add Android app
+                        </span>{' '}
+                        and register this package &amp; SHA-1:
+                      </p>
+                      <button
+                        type="button"
+                        onClick={dismissAndroidGoogleSetup}
+                        aria-label="Dismiss Android setup notice"
+                        className="p-0.5 text-[#A1A1AA] hover:text-white shrink-0"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-black/45 border border-white/12 px-3 py-2">
+                      <div className="min-w-0">
+                        <span className="block text-[9px] uppercase tracking-wider text-[#71717A]">
+                          Package Name
+                        </span>
+                        <code className="font-mono text-xs text-white truncate block">
+                          {androidGoogleSetup.packageName}
+                        </code>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyValue('pkg', androidGoogleSetup.packageName)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20 transition-colors shrink-0"
+                      >
+                        {copiedKey === 'pkg' ? (
+                          <>
+                            <Check className="h-3 w-3" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    {androidGoogleSetup.sha1 && (
+                      <div className="flex items-center justify-between gap-2 rounded-xl bg-black/45 border border-white/12 px-3 py-2">
+                        <div className="min-w-0">
+                          <span className="block text-[9px] uppercase tracking-wider text-[#71717A]">
+                            APK SHA-1 Fingerprint
+                          </span>
+                          <code className="font-mono text-[11px] text-white truncate block">
+                            {androidGoogleSetup.sha1}
+                          </code>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copyValue('sha1', androidGoogleSetup.sha1)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20 transition-colors shrink-0"
+                        >
+                          {copiedKey === 'sha1' ? (
+                            <>
+                              <Check className="h-3 w-3" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {unauthorizedDomain && (
                   <div className="liquid-glass-subtle rounded-2xl border-white/25 p-3.5 space-y-2.5 text-[11px] text-[#D4D4D8]">
                     <div className="flex items-start justify-between gap-2">
@@ -665,10 +717,10 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                       </code>
                       <button
                         type="button"
-                        onClick={handleCopyUnauthorizedDomain}
+                        onClick={() => copyValue('domain', unauthorizedDomain)}
                         className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20 transition-colors shrink-0"
                       >
-                        {copiedDomain ? (
+                        {copiedKey === 'domain' ? (
                           <>
                             <Check className="h-3 w-3" />
                             <span>Copied</span>
@@ -684,53 +736,51 @@ export const AuthAndUsernameModal: React.FC<AuthAndUsernameModalProps> = ({
                   </div>
                 )}
 
-                {authProviderNotice && (
-                  <div className="liquid-glass-subtle flex items-start justify-between gap-2 rounded-2xl border-white/20 px-3.5 py-2.5 text-[11px] text-[#D4D4D8]">
-                    <p className="leading-relaxed">
-                      <strong className="text-white">Firebase Console setup:</strong> Open{' '}
-                      <span className="font-mono text-white">Authentication → Sign-in method</span>{' '}
-                      and enable{' '}
-                      <span className="font-mono text-white">
-                        {authProviderNotice === 'email'
-                          ? 'Email/Password'
-                          : authProviderNotice === 'anonymous'
-                            ? 'Anonymous'
-                            : 'Apple'}
-                      </span>
-                      .
-                    </p>
-                    <button
-                      type="button"
-                      onClick={dismissAuthProviderNotice}
-                      aria-label="Dismiss setup notice"
-                      className="p-0.5 text-[#A1A1AA] hover:text-white"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                {authProviderNotice && authProviderNotice !== 'apple' && (
+                  <div className="liquid-glass-subtle rounded-2xl border-white/20 p-3.5 space-y-2 text-[11px] text-[#D4D4D8]">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="leading-relaxed">
+                        <strong className="text-white">Firebase Console setup:</strong> Open{' '}
+                        <span className="font-mono text-white">Authentication → Sign-in method</span>{' '}
+                        and enable{' '}
+                        <span className="font-mono text-white">
+                          {authProviderNotice === 'email' ? 'Email/Password' : 'Anonymous'}
+                        </span>
+                        .
+                      </p>
+                      <button
+                        type="button"
+                        onClick={dismissAuthProviderNotice}
+                        aria-label="Dismiss setup notice"
+                        className="p-0.5 text-[#A1A1AA] hover:text-white shrink-0"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 )}
 
-                {/* Dedicated Guest Mode Section at the Bottom with Clear 10/day vs 3/day Ad Notice */}
+                {/* Dedicated Guest Mode Section at the Bottom */}
                 <div className="border-t border-white/10 pt-4 space-y-2.5">
                   <button
                     type="button"
                     disabled={authBusy}
                     onClick={() => void handleGuestLogin()}
-                    className="liquid-glass-subtle min-h-[44px] w-full rounded-xl px-4 text-xs font-semibold text-[#E4E4E7] hover:bg-white/[0.08] disabled:opacity-50 inline-flex items-center justify-between transition-colors"
+                    className="liquid-glass-subtle min-h-[50px] w-full rounded-2xl px-4 text-sm font-semibold text-[#E4E4E7] hover:bg-white/[0.08] disabled:opacity-50 inline-flex items-center justify-between transition-colors"
                   >
                     <span className="inline-flex items-center gap-2">
                       <UserCheck className="h-4 w-4 text-[#A1A1AA]" />
                       <span>Continue as Guest</span>
                     </span>
-                    <span className="font-mono text-[10px] text-[#A1A1AA] tabular-nums">
+                    <span className="font-mono text-[11px] text-[#A1A1AA] tabular-nums">
                       10 ads/day
                     </span>
                   </button>
 
-                  <p className="text-[11px] leading-relaxed text-[#A1A1AA] px-1 text-center">
+                  <p className="text-xs leading-relaxed text-[#A1A1AA] px-1 text-center">
                     Guest readers see up to{' '}
                     <span className="font-mono font-semibold text-[#E4E4E7]">10 ads daily</span>.
-                    Sign in with Google, Apple, or Email to lower ads to just{' '}
+                    Sign in with Google or Email to lower ads to just{' '}
                     <span className="font-mono font-semibold text-white">3 a day</span> and keep
                     your library synced.
                   </p>

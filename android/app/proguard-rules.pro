@@ -11,3 +11,9 @@
 -keep class com.android.billingclient.api.** { *; }
 -keep class com.android.vending.billing.** { *; }
 -dontwarn com.android.billingclient.**
+
+# AndroidX Credential Manager & Google Identity (Native Google Sign-In)
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-dontwarn androidx.credentials.**
+-dontwarn com.google.android.libraries.identity.googleid.**

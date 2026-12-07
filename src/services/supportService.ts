@@ -4,8 +4,8 @@ export const CURRENT_RELEASE_TITLE = 'Mudai v1.0 — Google Play Release';
 export const CURRENT_RELEASE_CHANGES: string[] = [
   'Initial Google Play release with built-in Mudai manga & manhwa catalog and custom source support',
   'Offline chapter downloads with smart chapter-range batch saving and Download While Reading',
-  'Global Chat (1 message per person per day), optional cloud sync, and Smooth Mode',
-  'Google Play Billing (Google Pay) support and Google Play Store automatic updates',
+  'Cloud library sync with Google Sign-In, reading stats, and Smooth Mode',
+  'Google Play Billing (Google Pay) support for Golden Cookie supporter perks',
 ];
 export const MAX_DAILY_ADS = 3;
 export const SIGNED_IN_MAX_DAILY_ADS = 3;

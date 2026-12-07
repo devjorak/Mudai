@@ -812,7 +812,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         </div>
       ) : (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
             {results.map((item) => {
               const inLib = Boolean(library[item.id]);
               const sourceLabel =
@@ -821,7 +821,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
               const cardBody = (
                 <>
-                  <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden rounded-2xl border border-white/12 bg-white/[0.03] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.85)] group-hover:border-white/24 transition-colors">
+                  <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden rounded-[22px] border border-white/14 bg-white/[0.04] shadow-[0_16px_34px_-12px_rgba(0,0,0,0.88)] group-hover:border-white/28 transition-colors">
                     <button
                       type="button"
                       onClick={() => onSelectSeries(item)}
@@ -839,16 +839,16 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       type="button"
                       aria-label={inLib ? 'Saved in library' : 'Add to library'}
                       onClick={() => void addOrUpdateLibrary(item, {shelf: 'plan_to_read'})}
-                      className={`absolute top-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-xl border active:scale-90 transition-transform ${
+                      className={`absolute top-2.5 right-2.5 flex h-10 w-10 items-center justify-center rounded-xl border active:scale-90 transition-transform ${
                         inLib
-                          ? 'border-white/40 bg-black/80 text-white'
-                          : 'border-white/15 bg-black/75 text-[#E4E4E7] hover:bg-white/20 hover:text-white'
+                          ? 'border-indigo-300/50 bg-indigo-500/80 text-white shadow-md'
+                          : 'border-white/18 bg-black/78 text-[#E4E4E7] hover:bg-white/20 hover:text-white'
                       }`}
                     >
                       {inLib ? (
-                        <BookmarkCheck className="h-4 w-4" />
+                        <BookmarkCheck className="h-[18px] w-[18px]" />
                       ) : (
-                        <BookmarkPlus className="h-4 w-4" />
+                        <BookmarkPlus className="h-[18px] w-[18px]" />
                       )}
                     </button>
                   </div>
@@ -856,15 +856,15 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectSeries(item)}
-                    className="mt-2.5 block w-full min-w-0 space-y-0.5 px-0.5 text-left"
+                    className="mt-2.5 block w-full min-w-0 space-y-1 px-0.5 text-left"
                   >
-                    <h3 className="block w-full line-clamp-2 text-[13.5px] font-semibold leading-[1.32] text-[#F4F4F5] break-words">
+                    <h3 className="block w-full line-clamp-2 text-[15px] font-semibold leading-[1.32] text-[#F5F7FA] break-words">
                       {displayTitle}
                     </h3>
-                    <p className="block w-full truncate text-xs leading-normal text-[#94A3B8]">
+                    <p className="block w-full truncate text-[13px] leading-normal text-[#A8B0C2]">
                       {item.author} · {item.format === 'manhwa' ? 'Manhwa' : 'Manga'}
                     </p>
-                    <p className="block w-full truncate text-[11px] leading-normal text-[#71717A]">
+                    <p className="block w-full truncate text-xs leading-normal text-[#80889B]">
                       {sourceLabel}
                       {item.genres.length ? ` · ${item.genres.slice(0, 2).join(', ')}` : ''}
                     </p>
@@ -890,9 +890,9 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                 whileTap={{scale: 0.96}}
                 disabled={loadingMore}
                 onClick={() => void handleLoadMore()}
-                className="liquid-glass-subtle inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-6 text-xs font-semibold text-[#F4F4F5] hover:border-white/30 hover:bg-white/[0.08] hover:text-white disabled:opacity-50 transition-all"
+                className="liquid-glass-subtle inline-flex min-h-[50px] items-center gap-2 rounded-2xl px-6 text-sm font-semibold text-[#F4F4F5] hover:border-white/30 hover:bg-white/[0.08] hover:text-white disabled:opacity-50 transition-all"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${loadingMore ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-4 w-4 ${loadingMore ? 'animate-spin' : ''}`} />
                 <span>{loadingMore ? 'Loading more titles...' : 'Load More Titles'}</span>
               </motion.button>
             </div>

@@ -14,7 +14,6 @@ import {
   HardDrive,
   Lock,
   LogOut,
-  MessageCircle,
   Pencil,
   Play,
   Settings,
@@ -44,7 +43,6 @@ interface StatsViewProps {
   onOpenDownloads?: () => void;
   onOpenAuth?: (forceUsername?: boolean) => void;
   onOpenShop?: (initialTab?: 'buy' | 'redeem') => void;
-  onOpenChat?: () => void;
   onOpenSettings?: () => void;
 }
 
@@ -178,12 +176,6 @@ function libraryItemToSeries(item: LibraryItem): Series {
   };
 }
 
-const AppleGlyph: React.FC<{className?: string}> = ({className = 'h-4 w-4'}) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
-  </svg>
-);
-
 const GoogleGlyph: React.FC<{className?: string}> = ({className = 'h-4 w-4'}) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
     <path
@@ -214,16 +206,12 @@ export const StatsView: React.FC<StatsViewProps> = ({
   onOpenDownloads,
   onOpenAuth,
   onOpenShop,
-  onOpenChat,
   onOpenSettings,
 }) => {
   const {
     user,
     syncStatus,
-    appleSetupNeeded,
-    dismissAppleSetupNotice,
     signInWithGoogle,
-    signInWithApple,
     signOutUser,
     profile,
     updateProfile,
@@ -621,30 +609,17 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
           {/* Profile Action Controls */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {onOpenChat && (
-              <motion.button
-                type="button"
-                whileHover={{scale: 1.02}}
-                whileTap={{scale: 0.96}}
-                onClick={onOpenChat}
-                className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium text-[#F5F7FA] hover:bg-white/[0.09] transition-colors whitespace-nowrap"
-              >
-                <MessageCircle className="h-3.5 w-3.5 text-[#E4E4E7]" />
-                <span>Reader Chat</span>
-              </motion.button>
-            )}
-
             {anyHidden && (
               <button
                 type="button"
                 onClick={() => setPublicPreview((v) => !v)}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 text-xs font-medium transition-colors whitespace-nowrap ${
                   publicPreview
                     ? 'border border-white/25 bg-white/14 text-white'
                     : 'liquid-glass-subtle text-[#D4D4D8] hover:text-white'
                 }`}
               >
-                {publicPreview ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                {publicPreview ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 <span>{publicPreview ? 'Hidden View' : 'Preview Hidden'}</span>
               </button>
             )}
@@ -652,20 +627,20 @@ export const StatsView: React.FC<StatsViewProps> = ({
             <button
               type="button"
               onClick={() => (editingProfile ? setEditingProfile(false) : openEditor())}
-              className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium text-[#F5F7FA] hover:bg-white/[0.08] transition-colors whitespace-nowrap"
+              className="liquid-glass-subtle inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 text-xs font-medium text-[#F5F7FA] hover:bg-white/[0.08] transition-colors whitespace-nowrap"
             >
-              <Pencil className="h-3.5 w-3.5" />
+              <Pencil className="h-4 w-4" />
               <span>{editingProfile ? 'Close Edit' : 'Edit & Privacy'}</span>
             </button>
           </div>
         </div>
 
-        {/* Cloud Sign-In Bar (Email/Password, Anonymous Guest, Google, Apple / iCloud) */}
+        {/* Cloud Sign-In Bar (Google, Email/Password, Guest) */}
         <div className="flex flex-col gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-[#A1A1AA]">
+          <p className="text-[13px] text-[#A1A1AA]">
             {user
-              ? `Signed in as ${user.isAnonymous ? 'Anonymous Guest' : user.email || user.displayName || 'Cloud Account'} — cookies, chat, and bookmarks synced.`
-              : 'Sign in with Email, Anonymous Guest, Apple / iCloud, or Google to sync your profile, cookies, and Reader Chat.'}
+              ? `Signed in as ${user.isAnonymous ? 'Anonymous Guest' : user.email || user.displayName || 'Cloud Account'} — library, streaks, and cookies synced.`
+              : 'Sign in with Google or Email to sync your library, reading streaks, and supporter perks.'}
           </p>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -673,9 +648,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenShop('buy')}
-                className="liquid-glass-subtle inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border-amber-400/25 px-3.5 text-xs font-semibold hover:bg-amber-400/10 transition-colors whitespace-nowrap"
+                className="liquid-glass-subtle inline-flex min-h-[46px] items-center gap-2 rounded-2xl border-amber-400/25 px-4 text-xs font-semibold hover:bg-amber-400/10 transition-colors whitespace-nowrap"
               >
-                <Cookie className="h-3.5 w-3.5 text-amber-400 liquid-icon-glow-gold" />
+                <Cookie className="h-4 w-4 text-amber-400 liquid-icon-glow-gold" />
                 <span className="liquid-text-shimmer-gold">
                   {profile.isAdFree || profile.cookieSupporter ? 'Cookie Supporter' : 'Cookie'}
                 </span>
@@ -685,9 +660,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="liquid-glass-subtle inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] transition-colors whitespace-nowrap"
+                className="liquid-glass-subtle inline-flex min-h-[46px] items-center gap-2 rounded-2xl px-4 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] transition-colors whitespace-nowrap"
               >
-                <Settings className="h-3.5 w-3.5" />
+                <Settings className="h-4 w-4" />
                 <span>Settings</span>
               </button>
             )}
@@ -696,9 +671,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
               <button
                 type="button"
                 onClick={() => void signOutUser()}
-                className="liquid-glass-subtle inline-flex min-h-[42px] items-center gap-2 rounded-xl px-3.5 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] transition-colors whitespace-nowrap"
+                className="liquid-glass-subtle inline-flex min-h-[46px] items-center gap-2 rounded-2xl px-4 text-xs font-semibold text-[#F4F4F5] hover:bg-white/[0.08] transition-colors whitespace-nowrap"
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <LogOut className="h-4 w-4" />
                 <span>Sign Out</span>
               </button>
             ) : (
@@ -707,48 +682,23 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenAuth(false)}
-                    className="liquid-glass-accent inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 text-xs font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
+                    className="liquid-glass-accent inline-flex min-h-[46px] items-center gap-2 rounded-2xl px-4 text-xs font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
                   >
-                    <span>Email / Guest Sign In</span>
+                    <span>Email / Guest</span>
                   </button>
                 )}
                 <button
                   type="button"
-                  onClick={() => void signInWithApple()}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#F7F6F2] px-4 text-xs font-semibold text-[#0F1117] hover:bg-white transition-all active:scale-[0.98] whitespace-nowrap shadow-md"
-                >
-                  <AppleGlyph className="h-4 w-4" />
-                  <span>Apple / iCloud</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => void signInWithGoogle()}
-                  className="liquid-glass-subtle inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 text-xs font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-[#F4F4F5] px-4 text-xs font-semibold text-[#09090B] hover:bg-white transition-all active:scale-[0.98] whitespace-nowrap shadow-md"
                 >
-                  <GoogleGlyph className="h-3.5 w-3.5" />
+                  <GoogleGlyph className="h-4 w-4" />
                   <span>Google</span>
                 </button>
               </>
             )}
           </div>
         </div>
-
-        {/* Inline Firebase Console guide if Apple Sign-In isn't toggled on yet */}
-        {appleSetupNeeded && (
-          <div className="liquid-glass-subtle flex items-start justify-between gap-3 rounded-2xl border-white/18 px-4 py-3 text-xs text-[#D4D4D8]">
-            <p className="leading-relaxed">
-              <strong className="font-semibold text-white">One-time Firebase Console step:</strong> Open your Firebase project → <span className="font-mono text-white">Authentication → Sign-in method → Apple</span> and enable it to activate iCloud login. Google Sign-In works immediately.
-            </p>
-            <button
-              type="button"
-              onClick={dismissAppleSetupNotice}
-              aria-label="Dismiss notice"
-              className="p-1 text-[#A1A1AA] hover:text-white shrink-0"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
 
         {/* Inline Profile Editor & Privacy Controls */}
         <AnimatePresence initial={false}>

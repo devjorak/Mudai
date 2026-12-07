@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -17,6 +18,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.provider.Settings
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -25,12 +27,16 @@ import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,11 +48,22 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
+import androidx.lifecycle.lifecycleScope
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 class MainActivity : AppCompatActivity() {
 
@@ -331,15 +348,7 @@ class MainActivity : AppCompatActivity() {
                     return true
                 }
 
-                val isInternalHost =
-                    host.equals(LOCAL_HOST, ignoreCase = true) ||
-                        host == appHost ||
-                        host.endsWith(".firebaseapp.com") ||
-                        host.endsWith(".web.app") ||
-                        host.endsWith(".google.com") ||
-                        host.endsWith(".googleapis.com") ||
-                        host.endsWith(".gstatic.com") ||
-                        host.endsWith("appleid.apple.com")
+                val isInternalHost = isAllowedAuthOrAppHost(host)
 
                 if (!isInternalHost && (scheme == "https" || scheme == "http")) {
                     openExternal(uri)
@@ -365,13 +374,25 @@ class MainActivity : AppCompatActivity() {
                 resultMsg: Message?
             ): Boolean {
                 val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val density = resources.displayMetrics.density
+                fun dp(value: Int): Int = (value * density).toInt()
+
                 val popupWebView = WebView(this@MainActivity).apply {
+                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
                     setBackgroundColor(Color.BLACK)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        0,
+                        1f
+                    )
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.databaseEnabled = true
                     settings.javaScriptCanOpenWindowsAutomatically = true
                     settings.setSupportMultipleWindows(false)
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                     settings.userAgentString = chromeUserAgent
                 }
                 CookieManager.getInstance().apply {
@@ -381,8 +402,73 @@ class MainActivity : AppCompatActivity() {
 
                 authPopupDialog?.dismiss()
                 val dialog = Dialog(this@MainActivity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-                dialog.setContentView(popupWebView)
+
+                val container = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(Color.BLACK)
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+
+                val topBar = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundColor(Color.parseColor("#0B0C10"))
+                    setPadding(dp(16), dp(10), dp(12), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+
+                val titleView = TextView(this@MainActivity).apply {
+                    text = "Sign in to Mudai"
+                    setTextColor(Color.parseColor("#F4F4F5"))
+                    textSize = 15f
+                    typeface = Typeface.DEFAULT_BOLD
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+
+                val closeBtn = TextView(this@MainActivity).apply {
+                    text = "Close"
+                    setTextColor(Color.parseColor("#E4E4E7"))
+                    textSize = 13f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(dp(14), dp(8), dp(14), dp(8))
+                    setOnClickListener { dialog.dismiss() }
+                }
+
+                topBar.addView(titleView)
+                topBar.addView(closeBtn)
+
+                val progressBar = ProgressBar(
+                    this@MainActivity,
+                    null,
+                    android.R.attr.progressBarStyleHorizontal
+                ).apply {
+                    isIndeterminate = false
+                    max = 100
+                    progress = 15
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(3)
+                    )
+                }
+
+                container.addView(topBar)
+                container.addView(progressBar)
+                container.addView(popupWebView)
+
+                dialog.setContentView(container)
+                dialog.window?.apply {
+                    setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    statusBarColor = Color.parseColor("#0B0C10")
+                    navigationBarColor = Color.BLACK
+                }
                 dialog.setOnDismissListener {
+                    popupWebView.stopLoading()
                     popupWebView.destroy()
                     if (authPopupDialog == dialog) {
                         authPopupDialog = null
@@ -391,30 +477,58 @@ class MainActivity : AppCompatActivity() {
                 authPopupDialog = dialog
 
                 popupWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(
+                        popupView: WebView?,
+                        request: WebResourceRequest?
+                    ): WebResourceResponse? {
+                        val uri = request?.url ?: return null
+                        if (uri.host.equals(LOCAL_HOST, ignoreCase = true)) {
+                            return serveBundledAsset(uri.path.orEmpty())
+                        }
+                        return null
+                    }
+
                     override fun shouldOverrideUrlLoading(
                         popupView: WebView?,
                         request: WebResourceRequest?
                     ): Boolean {
                         val url = request?.url ?: return false
                         val host = url.host.orEmpty()
-                        val isAuthHost =
-                            host.equals(LOCAL_HOST, ignoreCase = true) ||
-                                host.endsWith(".firebaseapp.com") ||
-                                host.endsWith(".web.app") ||
-                                host.endsWith(".google.com") ||
-                                host.endsWith(".googleapis.com") ||
-                                host.endsWith(".gstatic.com") ||
-                                host.endsWith("appleid.apple.com")
-                        if (!isAuthHost && (url.scheme == "https" || url.scheme == "http")) {
+                        if (!isAllowedAuthOrAppHost(host) && (url.scheme == "https" || url.scheme == "http")) {
                             openExternal(url)
                             dialog.dismiss()
                             return true
                         }
                         return false
                     }
+
+                    override fun onReceivedError(
+                        popupView: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?
+                    ) {
+                        if (request?.isForMainFrame == true) {
+                            val errDesc = error?.description?.toString()?.ifBlank { "Unable to load sign-in page." }
+                                ?: "Unable to load sign-in page."
+                            val fallbackHtml = """
+                                <!doctype html><html><body style="margin:0;background:#000;color:#F4F4F5;font-family:-apple-system,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;box-sizing:border-box;">
+                                  <div style="max-width:340px;text-align:center;background:#111217;border:1px solid rgba(255,255,255,0.12);border-radius:20px;padding:20px;">
+                                    <h2 style="margin:0 0 8px;font-size:16px;">Sign-In Page Unavailable</h2>
+                                    <p style="margin:0;font-size:13px;color:#A1A1AA;line-height:1.5;">${errDesc}</p>
+                                  </div>
+                                </body></html>
+                            """.trimIndent()
+                            popupView?.loadDataWithBaseURL(null, fallbackHtml, "text/html", "utf-8", null)
+                        }
+                    }
                 }
 
                 popupWebView.webChromeClient = object : WebChromeClient() {
+                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                        progressBar.progress = newProgress
+                        progressBar.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+                    }
+
                     override fun onCloseWindow(window: WebView?) {
                         dialog.dismiss()
                     }
@@ -988,6 +1102,158 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isAllowedAuthOrAppHost(rawHost: String): Boolean {
+        val host = rawHost.lowercase()
+        return host.equals(LOCAL_HOST, ignoreCase = true) ||
+            host == appHost.lowercase() ||
+            host == "google.com" ||
+            host.endsWith(".google.com") ||
+            host == "googleapis.com" ||
+            host.endsWith(".googleapis.com") ||
+            host == "gstatic.com" ||
+            host.endsWith(".gstatic.com") ||
+            host == "accounts.youtube.com" ||
+            host.endsWith(".firebaseapp.com") ||
+            host.endsWith(".web.app") ||
+            host == "apple.com" ||
+            host.endsWith(".apple.com")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getAppSigningSha1(): String {
+        return try {
+            val certs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.GET_SIGNING_CERTIFICATES
+                )
+                val signingInfo = info.signingInfo
+                if (signingInfo != null) {
+                    if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners
+                    else signingInfo.signingCertificateHistory
+                } else {
+                    null
+                }
+            } else {
+                val info = packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.GET_SIGNATURES
+                )
+                info.signatures
+            }
+            val firstCert = certs?.firstOrNull()?.toByteArray() ?: return ""
+            val digest = MessageDigest.getInstance("SHA-1").digest(firstCert)
+            digest.joinToString(":") { byte -> "%02X".format(byte) }
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun dispatchNativeGoogleAuth(payload: JSONObject) {
+        webView.post {
+            val safePayload = JSONObject.quote(payload.toString())
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('mudai-native-google-auth', { detail: JSON.parse($safePayload) }));",
+                null
+            )
+        }
+    }
+
+    private fun launchNativeGoogleSignIn(serverClientId: String) {
+        val trimmedClientId = serverClientId.trim()
+        if (trimmedClientId.isEmpty()) {
+            dispatchNativeGoogleAuth(
+                JSONObject()
+                    .put("ok", false)
+                    .put("code", "missing_client_id")
+                    .put("message", "Google OAuth Web Client ID is missing.")
+            )
+            return
+        }
+
+        lifecycleScope.launch {
+            try {
+                val credentialManager = CredentialManager.create(this@MainActivity)
+                val googleOption = GetSignInWithGoogleOption.Builder(trimmedClientId).build()
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(googleOption)
+                    .build()
+                val result = credentialManager.getCredential(
+                    context = this@MainActivity,
+                    request = request
+                )
+                val credential = result.credential
+                if (credential is CustomCredential &&
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    val googleCred = GoogleIdTokenCredential.createFrom(credential.data)
+                    dispatchNativeGoogleAuth(
+                        JSONObject()
+                            .put("ok", true)
+                            .put("idToken", googleCred.idToken)
+                    )
+                } else {
+                    dispatchNativeGoogleAuth(
+                        JSONObject()
+                            .put("ok", false)
+                            .put("code", "unexpected_credential")
+                            .put("message", "Received an unsupported Google credential.")
+                    )
+                }
+            } catch (_: GetCredentialCancellationException) {
+                dispatchNativeGoogleAuth(
+                    JSONObject()
+                        .put("ok", false)
+                        .put("cancelled", true)
+                        .put("code", "cancelled")
+                        .put("message", "Google Sign-In was cancelled.")
+                )
+            } catch (e: NoCredentialException) {
+                dispatchNativeGoogleAuth(
+                    JSONObject()
+                        .put("ok", false)
+                        .put("code", "android_sha1_required")
+                        .put("packageName", packageName)
+                        .put("sha1", getAppSigningSha1())
+                        .put(
+                            "message",
+                            e.errorMessage?.toString()
+                                ?: "Register this Android app package and SHA-1 fingerprint in Firebase Console."
+                        )
+                )
+            } catch (e: GetCredentialException) {
+                val errMsg = e.errorMessage?.toString() ?: e.message ?: "Google Sign-In failed."
+                val lower = errMsg.lowercase()
+                val isConfigError =
+                    lower.contains("developer") ||
+                        lower.contains("10:") ||
+                        lower.contains("16:") ||
+                        lower.contains("reauth") ||
+                        lower.contains("cannot find") ||
+                        lower.contains("not found") ||
+                        lower.contains("configuration") ||
+                        lower.contains("caller") ||
+                        lower.contains("sha") ||
+                        lower.contains("client")
+                dispatchNativeGoogleAuth(
+                    JSONObject()
+                        .put("ok", false)
+                        .put("code", if (isConfigError) "android_sha1_required" else "credential_error")
+                        .put("packageName", packageName)
+                        .put("sha1", getAppSigningSha1())
+                        .put("message", errMsg)
+                )
+            } catch (e: Exception) {
+                dispatchNativeGoogleAuth(
+                    JSONObject()
+                        .put("ok", false)
+                        .put("code", "native_error")
+                        .put("message", e.message ?: "Unable to start Google Sign-In.")
+                )
+            }
+        }
+    }
+
     private fun checkOtaUpdates(forcePrompt: Boolean) {
         MudaiOtaUpdater.checkForOnlineUpdates(
             context = this,
@@ -999,6 +1265,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class MudaiNativeBridge {
+        @JavascriptInterface
+        fun signInWithGoogle(serverClientId: String) {
+            runOnUiThread {
+                launchNativeGoogleSignIn(serverClientId)
+            }
+        }
+
+        @JavascriptInterface
+        fun getAndroidPackageInfoJson(): String {
+            return JSONObject()
+                .put("packageName", packageName)
+                .put("sha1", getAppSigningSha1())
+                .toString()
+        }
         @JavascriptInterface
         fun setReaderActive(active: Boolean) {
             isReaderActive = active
