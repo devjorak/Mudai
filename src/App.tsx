@@ -1088,8 +1088,10 @@ const ReaderShell: React.FC = () => {
                     </span>
                     {item.id === 'downloads' && downloadedCount > 0 && (
                       <span
-                        className={`absolute top-1 right-2 z-10 font-mono text-[9.5px] font-bold tabular-nums ${
-                          active ? 'text-white' : 'text-[#D4D4D8]'
+                        className={`absolute top-1 right-1.5 z-10 inline-flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-bold leading-none tabular-nums ${
+                          active
+                            ? 'bg-white/22 text-white'
+                            : 'bg-white/12 text-[#E4E4E7]'
                         }`}
                       >
                         {downloadedCount}
@@ -1097,8 +1099,10 @@ const ReaderShell: React.FC = () => {
                     )}
                     {item.id === 'sources' && extensionUpdateCount > 0 && (
                       <span
-                        className={`absolute top-1 right-2 z-10 font-mono text-[9.5px] font-bold tabular-nums ${
-                          active ? 'text-white' : 'text-[#F4F4F5]'
+                        className={`absolute top-1 right-1.5 z-10 inline-flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-bold leading-none tabular-nums ${
+                          active
+                            ? 'bg-white/22 text-white'
+                            : 'bg-white/12 text-[#F4F4F5]'
                         }`}
                       >
                         {extensionUpdateCount}

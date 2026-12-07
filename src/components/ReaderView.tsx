@@ -1859,12 +1859,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   </p>
                 </div>
 
-                <div className="flex items-center justify-center gap-3">
+                <div className="flex flex-wrap items-center justify-center gap-3">
                   {hasPrevChapter && (
                     <button
                       type="button"
                       onClick={() => switchChapter(currentChapterIndex - 1)}
-                      className="liquid-glass-subtle min-h-[44px] rounded-xl px-4 text-sm font-medium text-[#F5F7FA] hover:bg-white/[0.10] transition-colors whitespace-nowrap"
+                      className="liquid-glass-subtle inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-[#F5F7FA] hover:bg-white/[0.10] transition-colors whitespace-nowrap"
                     >
                       Prev Chapter
                     </button>
@@ -1873,7 +1873,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     <button
                       type="button"
                       onClick={() => switchChapter(currentChapterIndex + 1)}
-                      className="liquid-glass-accent min-h-[44px] rounded-xl px-5 text-sm font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
+                      className="liquid-glass-accent inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 text-sm font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
                     >
                       Next Chapter
                     </button>
@@ -1881,7 +1881,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     <button
                       type="button"
                       onClick={onClose}
-                      className="liquid-glass-accent min-h-[44px] rounded-xl px-5 text-sm font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
+                      className="liquid-glass-accent inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 text-sm font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
                     >
                       Finish Reading
                     </button>
@@ -2972,7 +2972,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           {/* Transparent glass page scrubber shown in paged RTL/LTR modes */}
           {!isStripMode && (
             <div className="flex items-center gap-3 px-1">
-              <span className="font-mono text-xs font-semibold text-[#F4F4F5] tabular-nums whitespace-nowrap">
+              <span className="min-w-[2.75rem] font-mono text-xs font-semibold text-[#F4F4F5] tabular-nums whitespace-nowrap">
                 {pages.length ? `${currentPage + 1}/${pages.length}` : '0/0'}
               </span>
 
@@ -3017,7 +3017,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 />
               </div>
 
-              <span className="font-mono text-[11px] text-[#A1A1AA] tabular-nums whitespace-nowrap">
+              <span className="min-w-[2.5rem] text-right font-mono text-[11px] text-[#A1A1AA] tabular-nums whitespace-nowrap">
                 {pagePct}%
               </span>
             </div>
@@ -3030,7 +3030,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 type="button"
                 disabled={!hasPrevChapter}
                 onClick={() => switchChapter(currentChapterIndex - 1)}
-                className="liquid-hud-btn min-h-[38px] rounded-full px-3 text-xs font-medium text-[#F4F4F5] disabled:opacity-35 whitespace-nowrap"
+                className="liquid-hud-btn inline-flex min-h-[38px] items-center justify-center rounded-full px-3 text-xs font-medium text-[#F4F4F5] disabled:opacity-35 whitespace-nowrap"
               >
                 Prev Ch
               </button>
@@ -3038,7 +3038,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 type="button"
                 disabled={!hasNextChapter}
                 onClick={() => switchChapter(currentChapterIndex + 1)}
-                className="liquid-hud-btn min-h-[38px] rounded-full px-3 text-xs font-medium text-[#F4F4F5] disabled:opacity-35 whitespace-nowrap"
+                className="liquid-hud-btn inline-flex min-h-[38px] items-center justify-center rounded-full px-3 text-xs font-medium text-[#F4F4F5] disabled:opacity-35 whitespace-nowrap"
               >
                 Next Ch
               </button>
@@ -3064,7 +3064,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         handleSwitchMode('rtl', true, false);
                       }
                     }}
-                    className={`min-h-[32px] rounded-full px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    className={`inline-flex min-h-[32px] items-center justify-center rounded-full px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       mode === 'rtl'
                         ? 'bg-white/20 text-white shadow-[0_0_12px_rgba(255,255,255,0.2)]'
                         : 'text-[#A1A1AA] hover:text-white'
@@ -3079,7 +3079,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         handleSwitchMode('ltr', true, false);
                       }
                     }}
-                    className={`min-h-[32px] rounded-full px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    className={`inline-flex min-h-[32px] items-center justify-center rounded-full px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       mode === 'ltr'
                         ? 'bg-white/20 text-white shadow-[0_0_12px_rgba(255,255,255,0.2)]'
                         : 'text-[#A1A1AA] hover:text-white'

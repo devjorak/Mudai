@@ -248,13 +248,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {activeTab === 'buy' && !playState.formattedPrice && (
-                  <label className="liquid-glass-subtle inline-flex items-center rounded-xl px-2.5 py-1.5 text-xs border-amber-400/25">
+                  <label className="liquid-glass-subtle inline-flex min-h-[34px] items-center justify-center rounded-xl px-2.5 py-1 text-xs border-amber-400/25 cursor-pointer">
                     <span className="sr-only">Currency</span>
                     <select
                       aria-label="Cookie currency"
                       value={currencyCode}
                       onChange={(e) => handleCurrencyChange(e.target.value as CookieCurrencyCode)}
-                      className="bg-transparent font-mono text-xs font-semibold text-amber-200 focus:outline-none cursor-pointer"
+                      className="appearance-none bg-transparent text-center font-mono text-xs font-semibold text-amber-200 focus:outline-none cursor-pointer"
                     >
                       {COOKIE_CURRENCY_LIST.map((opt) => (
                         <option key={opt.code} value={opt.code} className="bg-[#0A0A0C] text-white">

@@ -852,17 +852,21 @@ export const StatsView: React.FC<StatsViewProps> = ({
               className="text-left liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5"
             >
               <p className="text-xs text-[#A1A1AA]">Chapters Read</p>
-              <p className="liquid-hover-glow mt-2 font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums">
+              <p className="liquid-hover-glow mt-2 font-mono text-xl sm:text-2xl font-semibold text-[#F4F4F5] tabular-nums leading-snug">
                 {metrics.totalChapters}
               </p>
             </button>
 
-            <div className="liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5">
+            <button
+              type="button"
+              onClick={() => setInsightsModal({open: true, tab: 'readlist', dateKey: null})}
+              className="text-left liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5"
+            >
               <p className="text-xs text-[#A1A1AA]">Mean Score</p>
-              <p className="liquid-hover-glow mt-2 font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums">
+              <p className="liquid-hover-glow mt-2 font-mono text-xl sm:text-2xl font-semibold text-[#F4F4F5] tabular-nums leading-snug">
                 {metrics.meanScore}
               </p>
-            </div>
+            </button>
 
             <button
               type="button"
@@ -870,18 +874,18 @@ export const StatsView: React.FC<StatsViewProps> = ({
               className={`text-left liquid-hover-group liquid-glass-interactive rounded-2xl p-4 sm:p-5 ${flame.cardTint}`}
             >
               <div className="flex items-center justify-between gap-1.5">
-                <p className="text-xs text-[#A1A1AA]">Day Streak</p>
-                <span className="font-mono text-[10px] text-[#71717A]">{flame.label}</span>
+                <p className="text-xs text-[#A1A1AA] truncate">Day Streak</p>
+                <span className="font-mono text-[10px] text-[#71717A] shrink-0">{flame.label}</span>
               </div>
-              <div className="mt-2 flex items-center gap-2">
+              <div className="mt-2 flex items-center gap-1.5 min-w-0">
                 <Flame
-                  className={`h-6 w-6 shrink-0 ${flame.colorClass}`}
+                  className={`h-5 w-5 sm:h-6 sm:w-6 shrink-0 ${flame.colorClass}`}
                   style={{filter: flame.glowStyle}}
                 />
                 <p
                   className={`${
                     metrics.streak > 0 ? 'liquid-hover-glow-gold' : 'liquid-hover-glow'
-                  } font-mono text-2xl sm:text-3xl font-semibold text-[#F4F4F5] tabular-nums`}
+                  } font-mono text-xl sm:text-2xl font-semibold text-[#F4F4F5] tabular-nums leading-snug whitespace-nowrap truncate`}
                 >
                   {metrics.streak} {metrics.streak === 1 ? 'day' : 'days'}
                 </p>
@@ -1157,7 +1161,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     type="button"
                     whileTap={{scale: 0.96}}
                     onClick={() => setListFilter(val)}
-                    className={`relative min-h-[34px] rounded-full px-3.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`relative inline-flex min-h-[34px] items-center justify-center rounded-full px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       active ? 'font-semibold text-white' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                     }`}
                   >
@@ -1221,9 +1225,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        <label className="liquid-glass-subtle inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs">
+                        <label className="liquid-glass-subtle inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-xs cursor-pointer">
                           <Star
-                            className={`h-3.5 w-3.5 ${
+                            className={`h-3.5 w-3.5 shrink-0 ${
                               (item.rating ?? 0) > 0
                                 ? 'text-white fill-white'
                                 : 'text-[#71717A]'
@@ -1233,7 +1237,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                             aria-label={`Score for ${item.title}`}
                             value={item.rating ?? 0}
                             onChange={(e) => void setSeriesRating(seriesObj, Number(e.target.value))}
-                            className="bg-transparent font-mono text-xs text-[#F5F7FA] focus:outline-none cursor-pointer"
+                            className="appearance-none bg-transparent min-w-[1.25rem] text-center font-mono text-xs text-[#F5F7FA] focus:outline-none cursor-pointer"
                           >
                             <option value={0} className="bg-[#0B0D12]">—</option>
                             {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
@@ -1247,9 +1251,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onQuickResume(item)}
-                          className="liquid-glass-accent inline-flex min-h-[36px] items-center gap-1 rounded-lg px-3 text-xs font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
+                          className="liquid-glass-accent inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-3 text-xs font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
                         >
-                          <Play className="h-3 w-3 fill-current" />
+                          <Play className="h-3 w-3 shrink-0 fill-current" />
                           <span>Read</span>
                         </button>
                       </div>

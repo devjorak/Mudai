@@ -443,7 +443,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                           type="button"
                           whileTap={{scale: 0.96}}
                           onClick={() => setSourceId(src.id)}
-                          className={`relative min-h-[34px] rounded-full px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          className={`relative inline-flex min-h-[34px] items-center justify-center rounded-full px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                             active ? 'text-white font-semibold' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                           }`}
                         >
@@ -511,7 +511,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                           type="button"
                           whileTap={{scale: 0.96}}
                           onClick={() => setFormat(val)}
-                          className={`relative flex-1 sm:flex-none min-h-[32px] rounded-full px-3.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                          className={`relative inline-flex flex-1 sm:flex-none min-h-[32px] items-center justify-center rounded-full px-3.5 text-xs font-medium transition-colors whitespace-nowrap ${
                             active ? 'text-white font-semibold' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                           }`}
                         >
@@ -568,7 +568,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                           type="button"
                           whileTap={{scale: 0.94}}
                           onClick={() => toggleGenre(genre)}
-                          className={`min-h-[32px] rounded-xl px-2.5 text-xs font-medium transition-all whitespace-nowrap ${
+                          className={`inline-flex min-h-[32px] items-center justify-center rounded-xl px-2.5 text-xs font-medium transition-all whitespace-nowrap ${
                             active
                               ? 'bg-white/[0.15] text-white shadow-[0_0_16px_-4px_rgba(255,255,255,0.42)]'
                               : 'bg-white/[0.04] text-[#94A3B8] hover:bg-white/[0.08] hover:text-white'
@@ -605,7 +605,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     type="button"
                     whileTap={{scale: 0.95}}
                     onClick={() => setSearchExpanded(false)}
-                    className="liquid-glass-accent min-h-[34px] rounded-xl px-4 text-xs font-semibold text-white"
+                    className="liquid-glass-accent inline-flex min-h-[34px] items-center justify-center rounded-xl px-4 text-xs font-semibold text-white"
                   >
                     Done
                   </motion.button>

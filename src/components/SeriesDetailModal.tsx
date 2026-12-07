@@ -683,10 +683,10 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                       libEntry?.lastChapterId === resumeChapter.id ? libEntry.lastPage : 0,
                     );
                   }}
-                  className="liquid-glass-accent inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-white disabled:opacity-40 whitespace-nowrap"
+                  className="liquid-glass-accent inline-flex min-h-[44px] max-w-full min-w-0 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-white disabled:opacity-40 whitespace-nowrap"
                 >
-                  <Play className="h-4 w-4 fill-current" />
-                  <span className="liquid-btn-glow">
+                  <Play className="h-4 w-4 shrink-0 fill-current" />
+                  <span className="liquid-btn-glow truncate">
                     {libEntry?.lastChapterNumber
                       ? `Continue Ch. ${libEntry.lastChapterNumber}`
                       : resumeChapter
@@ -706,16 +706,16 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                           totalChapters: visibleChaptersByScanlator.length,
                         })
                   }
-                  className={`liquid-glass-subtle inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-medium transition-colors whitespace-nowrap ${
+                  className={`liquid-glass-subtle inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium transition-colors whitespace-nowrap ${
                     inLibrary
                       ? 'border-white/30 text-white'
                       : 'text-[#F4F4F5]'
                   }`}
                 >
                   {inLibrary ? (
-                    <BookmarkCheck className="h-4 w-4" />
+                    <BookmarkCheck className="h-4 w-4 shrink-0" />
                   ) : (
-                    <Bookmark className="h-4 w-4" />
+                    <Bookmark className="h-4 w-4 shrink-0" />
                   )}
                   <span className="liquid-btn-glow">
                     {inLibrary ? 'In Library' : 'Add to Library'}
@@ -794,7 +794,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                         key={s.value}
                         type="button"
                         onClick={() => void setSeriesShelf(series, s.value)}
-                        className={`min-h-[36px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                        className={`inline-flex min-h-[36px] items-center justify-center rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap ${
                           libEntry?.shelf === s.value
                             ? 'liquid-glass-accent text-white font-semibold'
                             : 'liquid-glass-subtle text-[#A1A1AA] hover:text-white'
@@ -805,9 +805,9 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                     ))}
                   </div>
 
-                  <label className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-2.5 text-xs text-[#CBD5E1]">
+                  <label className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-xs text-[#CBD5E1] cursor-pointer">
                     <Star
-                      className={`h-3.5 w-3.5 ${
+                      className={`h-3.5 w-3.5 shrink-0 ${
                         (libEntry?.rating ?? 0) > 0
                           ? 'text-white fill-white'
                           : 'text-[#71717A]'
@@ -817,7 +817,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                       aria-label="My score out of 10"
                       value={libEntry?.rating ?? 0}
                       onChange={(e) => void setSeriesRating(series, Number(e.target.value))}
-                      className="bg-transparent font-mono text-xs text-[#F5F7FA] focus:outline-none cursor-pointer"
+                      className="appearance-none bg-transparent text-center font-mono text-xs text-[#F5F7FA] focus:outline-none cursor-pointer"
                     >
                       <option value={0} className="bg-[#0B0D12]">
                         Score —

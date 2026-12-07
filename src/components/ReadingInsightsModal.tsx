@@ -576,14 +576,19 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                   role="tab"
                   aria-selected={tab === 'readlist'}
                   onClick={() => setTab('readlist')}
-                  className={`min-h-[40px] rounded-xl px-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  className={`min-h-[40px] min-w-0 rounded-xl px-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                     tab === 'readlist'
                       ? 'bg-white/[0.14] text-white'
                       : 'text-[#A1A1AA] hover:text-white'
                   }`}
                 >
                   <ListChecks className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">Read List ({allLibraryItems.length})</span>
+                  <span className="truncate">Read List</span>
+                  {allLibraryItems.length > 0 && (
+                    <span className="hidden sm:inline font-mono text-[11px] opacity-75 tabular-nums">
+                      {allLibraryItems.length}
+                    </span>
+                  )}
                 </button>
               </div>
             </div>
@@ -634,7 +639,7 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                           key={val}
                           type="button"
                           onClick={() => setSortBy(val)}
-                          className={`min-h-[34px] rounded-lg px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                          className={`inline-flex min-h-[34px] items-center justify-center rounded-lg px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                             sortBy === val
                               ? 'bg-white text-black font-semibold'
                               : 'text-[#A1A1AA] hover:text-white'
@@ -1285,9 +1290,9 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
 
                             <div className="flex items-center gap-1.5 shrink-0">
                               {onRateSeries && (
-                                <label className="liquid-glass-subtle inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs">
+                                <label className="liquid-glass-subtle inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-xs cursor-pointer">
                                   <Star
-                                    className={`h-3.5 w-3.5 ${
+                                    className={`h-3.5 w-3.5 shrink-0 ${
                                       (item.rating ?? 0) > 0
                                         ? 'text-white fill-white'
                                         : 'text-[#71717A]'
@@ -1299,7 +1304,7 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                                     onChange={(e) =>
                                       void onRateSeries(seriesObj, Number(e.target.value))
                                     }
-                                    className="bg-transparent font-mono text-xs text-[#F5F7FA] focus:outline-none cursor-pointer"
+                                    className="appearance-none bg-transparent min-w-[1.25rem] text-center font-mono text-xs text-[#F5F7FA] focus:outline-none cursor-pointer"
                                   >
                                     <option value={0} className="bg-[#0B0D12]">—</option>
                                     {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
@@ -1318,9 +1323,9 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                                   onQuickResume(item);
                                 }}
                                 aria-label={`Read ${displayTitle}`}
-                                className="liquid-glass-accent inline-flex min-h-[36px] items-center gap-1 rounded-lg px-3 text-xs font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
+                                className="liquid-glass-accent inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-3 text-xs font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
                               >
-                                <Play className="h-3 w-3 fill-current" />
+                                <Play className="h-3 w-3 shrink-0 fill-current" />
                                 <span>Read</span>
                               </button>
                             </div>

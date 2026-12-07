@@ -360,30 +360,30 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     />
                   </div>
                 </div>
-
-                <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                  <motion.button
-                    type="button"
-                    whileTap={{scale: 0.97}}
-                    onClick={() => onQuickResume(continueItem)}
-                    className="liquid-glass-accent inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold text-white whitespace-nowrap"
-                  >
-                    <Play className="h-4 w-4 fill-current" />
-                    <span>
-                      {continueItem.lastChapterNumber
-                        ? `Resume Ch. ${continueItem.lastChapterNumber}`
-                        : 'Start Reading'}
-                    </span>
-                  </motion.button>
-                  <button
-                    type="button"
-                    onClick={() => onSelectSeries(libraryItemToSeries(continueItem))}
-                    className="liquid-glass-subtle inline-flex min-h-[48px] items-center justify-center rounded-2xl px-4 text-sm font-medium text-[#F5F7FA] hover:text-white transition-colors whitespace-nowrap"
-                  >
-                    <span>Info</span>
-                  </button>
-                </div>
               </div>
+            </div>
+
+            <div className="relative z-10 mt-4 flex items-center gap-2.5">
+              <motion.button
+                type="button"
+                whileTap={{scale: 0.97}}
+                onClick={() => onQuickResume(continueItem)}
+                className="liquid-glass-accent inline-flex min-h-[48px] flex-1 min-w-0 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold text-white whitespace-nowrap"
+              >
+                <Play className="h-4 w-4 shrink-0 fill-current" />
+                <span className="truncate">
+                  {continueItem.lastChapterNumber
+                    ? `Resume Ch. ${continueItem.lastChapterNumber}`
+                    : 'Start Reading'}
+                </span>
+              </motion.button>
+              <button
+                type="button"
+                onClick={() => onSelectSeries(libraryItemToSeries(continueItem))}
+                className="liquid-glass-subtle inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-2xl px-5 text-sm font-medium text-[#F5F7FA] hover:text-white transition-colors whitespace-nowrap"
+              >
+                <span>Info</span>
+              </button>
             </div>
           </div>
         </section>
@@ -401,7 +401,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   type="button"
                   whileTap={{scale: 0.96}}
                   onClick={() => setActiveFilter(tab.id)}
-                  className={`relative min-h-[44px] rounded-full px-4 text-[13.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`relative inline-flex min-h-[44px] items-center justify-center rounded-full px-4 text-[13.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                     active ? 'text-white font-semibold' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
                   }`}
                 >
@@ -669,7 +669,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         </span>
                       ) : (
                         unread > 0 && (
-                          <span className="absolute top-2.5 left-2.5 rounded-lg bg-black/82 border border-white/15 px-2.5 py-1 font-mono text-xs font-semibold text-white tabular-nums shadow-md">
+                          <span className="absolute top-2.5 left-2.5 inline-flex max-w-[calc(100%-5.25rem)] items-center justify-center truncate rounded-lg bg-black/82 border border-white/15 px-2.5 py-1 font-mono text-xs font-semibold leading-none text-white tabular-nums shadow-md">
                             {unread} left
                           </span>
                         )
@@ -824,10 +824,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   setActionItemId(null);
                   onQuickResume(target);
                 }}
-                className="liquid-glass-accent flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold text-white"
+                className="liquid-glass-accent flex min-h-[52px] w-full min-w-0 items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold text-white"
               >
-                <Play className="h-4 w-4 fill-current" />
-                <span>
+                <Play className="h-4 w-4 shrink-0 fill-current" />
+                <span className="truncate">
                   {actionItem.lastChapterNumber
                     ? `Resume Ch. ${actionItem.lastChapterNumber}`
                     : 'Start Reading'}
