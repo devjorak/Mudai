@@ -22,8 +22,7 @@ object MudaiOtaUpdater {
 
     fun checkForOnlineUpdates(
         context: Context,
-        forcePrompt: Boolean = false,
-        onWebPushUpdateAvailable: () -> Unit = {}
+        forcePrompt: Boolean = false
     ) {
         val activity = context as? Activity
         if (activity == null) {

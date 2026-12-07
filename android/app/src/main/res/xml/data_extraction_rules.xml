@@ -2,7 +2,6 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="mudai_play_billing_v1.xml" />
-        <exclude domain="sharedpref" path="mudai_ota_prefs.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="mudai_play_billing_v1.xml" />

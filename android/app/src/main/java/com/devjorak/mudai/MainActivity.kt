@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -18,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.provider.Settings
+import android.view.Display
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -134,22 +136,20 @@ class MainActivity : AppCompatActivity() {
         // Pure OLED black system bars + real Android 15 (API 35) safe-area inset handling
         // so the top header NEVER overlaps the status bar clock or camera cutout.
         window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
-        // Request the phone's highest refresh rate (90Hz/120Hz) so GPU animations feel native
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                val bestMode = display?.supportedModes?.maxByOrNull { it.refreshRate }
-                if (bestMode != null) {
-                    window.attributes = window.attributes.apply {
-                        preferredDisplayModeId = bestMode.modeId
-                    }
-                }
-            } catch (_: Throwable) {
-            }
-        }
+        applyNativeMaxRefreshRate()
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = Color.BLACK
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.BLACK
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -237,9 +237,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyNativeMaxRefreshRate()
         webView.onResume()
         updateCacheMode()
         MudaiPlayBillingManager.refreshPurchases()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyNativeMaxRefreshRate()
+        }
     }
 
     override fun onPause() {
@@ -253,7 +261,58 @@ class MainActivity : AppCompatActivity() {
         authPopupDialog?.dismiss()
         authPopupDialog = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (::webView.isInitialized) {
+            try {
+                webView.stopLoading()
+                webView.removeJavascriptInterface("MudaiNative")
+                (webView.parent as? ViewGroup)?.removeView(webView)
+                webView.destroy()
+            } catch (_: Throwable) {
+            }
+        }
         super.onDestroy()
+    }
+
+    /**
+     * Unlocks the phone's highest supported display refresh rate (90Hz / 120Hz / 144Hz+)
+     * at the display's active physical resolution so scrolling and animations match native Hz.
+     */
+    private fun resolveActiveDisplay(): Display? {
+        val direct = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        }
+        if (direct != null) return direct
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        return dm?.getDisplay(Display.DEFAULT_DISPLAY)
+    }
+
+    private fun applyNativeMaxRefreshRate() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                window.frameRateBoostOnTouchEnabled = true
+            }
+            val activeDisplay = resolveActiveDisplay() ?: return
+            val currentMode = activeDisplay.mode
+            val sameResModes = activeDisplay.supportedModes.filter { mode ->
+                mode.physicalWidth == currentMode.physicalWidth &&
+                    mode.physicalHeight == currentMode.physicalHeight
+            }
+            val bestMode = (if (sameResModes.isNotEmpty()) sameResModes else activeDisplay.supportedModes.toList())
+                .maxByOrNull { it.refreshRate } ?: return
+
+            val lp = window.attributes
+            if (lp.preferredDisplayModeId != bestMode.modeId ||
+                lp.preferredRefreshRate != bestMode.refreshRate
+            ) {
+                lp.preferredDisplayModeId = bestMode.modeId
+                lp.preferredRefreshRate = bestMode.refreshRate
+                window.attributes = lp
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -489,8 +548,12 @@ class MainActivity : AppCompatActivity() {
                 dialog.setContentView(container)
                 dialog.window?.apply {
                     setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    statusBarColor = Color.parseColor("#0B0C10")
-                    navigationBarColor = Color.BLACK
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                        @Suppress("DEPRECATION")
+                        statusBarColor = Color.parseColor("#0B0C10")
+                        @Suppress("DEPRECATION")
+                        navigationBarColor = Color.BLACK
+                    }
                 }
                 dialog.setOnDismissListener {
                     popupWebView.stopLoading()
@@ -1350,14 +1413,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkOtaUpdates(forcePrompt: Boolean) {
+    private fun checkPlayStoreUpdates(forcePrompt: Boolean) {
         MudaiOtaUpdater.checkForOnlineUpdates(
             context = this,
             forcePrompt = forcePrompt
-        ) {
-            webView.clearCache(true)
-            webView.loadUrl(BuildConfig.MUDAI_APP_URL)
-        }
+        )
     }
 
     inner class MudaiNativeBridge {
@@ -1398,19 +1458,22 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun checkForUpdates() {
             runOnUiThread {
-                checkOtaUpdates(forcePrompt = true)
+                checkPlayStoreUpdates(forcePrompt = true)
             }
         }
 
         @JavascriptInterface
         fun openPlayStoreUpdates() {
             runOnUiThread {
-                checkOtaUpdates(forcePrompt = true)
+                checkPlayStoreUpdates(forcePrompt = true)
             }
         }
 
         @JavascriptInterface
         fun getNativeVersion(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun getDisplayRefreshRate(): Float = resolveActiveDisplay()?.refreshRate ?: 60f
 
         @JavascriptInterface
         fun fetchUrl(rawUrl: String): String {

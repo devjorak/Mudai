@@ -1,3 +1,4 @@
+import {isAndroidStandaloneWebView} from './appearancePrefs';
 import {
   formatCurrencyAmount,
   getCookieCheckoutUrl,
@@ -172,7 +173,9 @@ export function restoreNativePlayBilling(): boolean {
  * - Web / TWA: Digital Goods API if present, otherwise Ko-fi web checkout
  */
 export function getActiveBillingProvider(): BillingProviderKind {
-  if (isNativePlayBillingAvailable()) return 'google_play_billing';
+  if (isAndroidStandaloneWebView() || isNativePlayBillingAvailable()) {
+    return 'google_play_billing';
+  }
   if (typeof window !== 'undefined' && typeof window.getDigitalGoodsService === 'function') {
     return 'google_play_billing';
   }
@@ -201,7 +204,7 @@ export async function triggerShopPayment(req: PaymentRequest): Promise<PaymentRe
   }
 
   // 1. Native Android Google Play Billing (Google Play Store / Google Pay)
-  if (isNativePlayBillingAvailable()) {
+  if (isAndroidStandaloneWebView() || isNativePlayBillingAvailable()) {
     const launched = launchNativePlayBilling(req.sku);
     if (launched) {
       return {
@@ -210,14 +213,19 @@ export async function triggerShopPayment(req: PaymentRequest): Promise<PaymentRe
         message: 'Opening Google Play checkout...',
       };
     }
+    return {
+      status: 'error',
+      provider: 'google_play_billing',
+      message: 'Google Play Billing is unavailable on this device right now. Please install Mudai from Google Play and try again.',
+    };
   }
 
-  // 2. Ko-fi Web Checkout fallback
+  // 2. Web checkout fallback (browser only — never reachable on Android)
   const checkoutUrl = getCookieCheckoutUrl();
   return {
     status: 'redirected',
     provider: 'kofi_checkout',
     checkoutUrl,
-    message: 'Complete checkout on Ko-fi, then enter the emailed MUDAI code in Redeem Code.',
+    message: 'Complete checkout on the web, then enter your emailed MUDAI code in Redeem Code.',
   };
 }

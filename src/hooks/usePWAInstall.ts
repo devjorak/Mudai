@@ -170,7 +170,37 @@ export function useAppUpdate() {
       }
 
       setUpdateSnapshot({checking: true});
-      await new Promise((r) => setTimeout(r, 220));
+      const nativeBridge =
+        typeof window !== 'undefined'
+          ? (
+              window as unknown as {
+                MudaiNative?: {
+                  openPlayStoreUpdates?: () => void;
+                  checkForUpdates?: () => void;
+                };
+              }
+            ).MudaiNative
+          : undefined;
+
+      if (nativeBridge?.openPlayStoreUpdates) {
+        try {
+          nativeBridge.openPlayStoreUpdates();
+          setUpdateSnapshot({checking: false, lastResult: 'opened_play_store'});
+          return 'opened_play_store';
+        } catch {
+          // Fall through to up_to_date check
+        }
+      } else if (nativeBridge?.checkForUpdates) {
+        try {
+          nativeBridge.checkForUpdates();
+          setUpdateSnapshot({checking: false, lastResult: 'opened_play_store'});
+          return 'opened_play_store';
+        } catch {
+          // Fall through to up_to_date check
+        }
+      }
+
+      await new Promise((r) => setTimeout(r, 200));
       setUpdateSnapshot({checking: false, lastResult: 'up_to_date'});
       return 'up_to_date';
     },

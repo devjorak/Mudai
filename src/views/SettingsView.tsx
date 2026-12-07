@@ -483,7 +483,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
             <div>
               <p className="text-sm font-medium text-[#F4F4F5]">Smooth Mode (Zero Lag · No Effects)</p>
               <p className="text-xs text-[#A1A1AA]">
-                Turns off glass blur, glows, shimmers, and motion animations for crisp, instant 60fps scrolling and longer battery life.
+                Turns off glass blur, glows, shimmers, and motion animations for crisp, instant native-refresh-rate scrolling (up to 120Hz+) and longer battery life.
               </p>
             </div>
           </div>
