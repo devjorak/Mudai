@@ -226,13 +226,6 @@ export function compareSemver(a?: string, b?: string): number {
   return 0;
 }
 
-function matchCatalogAdapter(
-  _name: string,
-  _endpointUrl: string,
-): StoreCatalogPackage | undefined {
-  return undefined;
-}
-
 interface MudaiNativeBridge {
   fetchUrl?: (url: string) => string;
   setReaderActive?: (active: boolean) => void;
@@ -661,8 +654,7 @@ export async function syncExtensionStoreRepo(
   // Ingest strictly the sources returned by the user's external repository manifest (no built-in fallback list)
   for (const item of remoteList) {
     if (isPlaceholderRepoEntry(item.name, item.endpointUrl || '')) continue;
-    const adapterMatch = matchCatalogAdapter(item.name, item.endpointUrl || '');
-    const id = adapterMatch ? adapterMatch.id : item.id;
+    const id = item.id;
     const existing = merged.get(id);
     if (existing && compareSemver(existing.version, item.version) >= 0) continue;
 
@@ -1441,7 +1433,7 @@ function createLiveProviderAdapter(config: {
       if (filters.query.trim()) params.set('q', filters.query.trim());
       if (filters.format !== 'all') params.set('format', filters.format);
       params.set('page', String(page));
-      params.set('limit', '120');
+      params.set('limit', '180');
 
       let liveError: Error | null = null;
       const liveResp = await tryBackendJson<{items?: RemoteLiveSeriesItem[]}>(
@@ -1452,25 +1444,36 @@ function createLiveProviderAdapter(config: {
       });
 
       if (liveResp && Array.isArray(liveResp.items) && liveResp.items.length > 0) {
+        const isBlendedHub =
+          config.id === 'mudai_all' ||
+          config.id === 'mudai_manhwa' ||
+          config.id === 'mudai_manga' ||
+          config.id === 'comix';
         const mapped: Series[] = liveResp.items.map((item) => {
+          const resolvedSourceId = isBlendedHub && item.sourceId ? item.sourceId : config.id;
+          const resolvedSourceName =
+            MUDAI_OFFICIAL_PACKAGES.find((p) => p.id === resolvedSourceId)?.name || config.name;
           const series: Series = {
             id: item.id,
-            sourceId: config.id,
+            sourceId: resolvedSourceId,
             title: item.title,
             englishTitle: item.englishTitle || item.title,
             originalTitle: item.originalTitle,
-            author: item.author || config.name,
+            author: item.author || resolvedSourceName,
             artist: item.artist,
             format: config.formatLock || item.format,
             status: item.status || 'ongoing',
             genres: item.genres?.length ? item.genres : ['Action'],
             coverUrl: buildProxyImageUrl(item.coverUrl, item.coverReferer),
-            synopsis: item.synopsis || `Read on ${config.name}.`,
+            synopsis: item.synopsis || `Read on ${resolvedSourceName}.`,
             chapterCount: item.chapterCount || 0,
             year: item.year,
             updatedAt: item.updatedAt || new Date().toISOString(),
           };
-          liveSeriesCache.set(`${config.id}:${series.id}`, series);
+          liveSeriesCache.set(`${resolvedSourceId}:${series.id}`, series);
+          if (resolvedSourceId !== config.id) {
+            liveSeriesCache.set(`${config.id}:${series.id}`, series);
+          }
           return series;
         });
 

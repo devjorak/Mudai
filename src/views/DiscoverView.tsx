@@ -22,6 +22,7 @@ import {
   getDisplayTitle,
   getSourceRelayUrl,
   isStaticGitHubHost,
+  MUDAI_OFFICIAL_PACKAGES,
   resolveAdapter,
   setSourceRelayUrl,
   testSourceRelayUrl,
@@ -155,27 +156,37 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       };
 
       if (activeSource === 'all') {
-        const BUILTIN_AGGREGATED_IDS = new Set([
-          'mudai_all',
-          'mudai_manhwa',
-          'mudai_manga',
-          'violet',
-          'asura',
-          'rizz',
-          'flame',
-          'manhuaplus',
-          'weebcentral',
-          'mangakatana',
-          'mangapill',
-        ]);
-        const hasMudaiHub = enabledExtensions.some((e) => e.id === 'mudai_all');
+        const HUB_ENGINE_COVERAGE: Record<string, readonly string[]> = {
+          mudai_all: [
+            'violet',
+            'asura',
+            'rizz',
+            'flame',
+            'manhuaplus',
+            'weebcentral',
+            'mangakatana',
+            'mangapill',
+          ],
+          mudai_manhwa: [
+            'violet',
+            'asura',
+            'rizz',
+            'flame',
+            'manhuaplus',
+            'weebcentral',
+            'mangakatana',
+          ],
+          mudai_manga: ['weebcentral', 'mangakatana', 'mangapill'],
+        };
+        const enabledIds = new Set(enabledExtensions.map((e) => e.id));
         const targets = enabledExtensions.filter((e) => {
           if (pageNum > 1 && (e.type === 'local' || e.id === 'local' || e.id === 'local_pack')) {
             return false;
           }
-          // When Mudai's unified hub is enabled, it already blends all 8 live engines
-          // in one parallel pass — skip redundant duplicate calls while All is active.
-          if (hasMudaiHub && e.id !== 'mudai_all' && BUILTIN_AGGREGATED_IDS.has(e.id)) {
+          // Skip a blended meta-hub only when every concrete engine it aggregates is already
+          // directly enabled, so we never duplicate work while guaranteeing every source runs.
+          const coveredEngines = HUB_ENGINE_COVERAGE[e.id];
+          if (coveredEngines && coveredEngines.every((engId) => enabledIds.has(engId))) {
             return false;
           }
           return true;
@@ -196,20 +207,16 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             }
           }
         }
-        // Interleave results round-robin across enabled sources so every provider is represented cleanly
+        // Interleave round-robin across every enabled source, keeping each source's own entry
+        // (deduplicating only exact same series IDs so multi-source versions of a title all appear).
         const merged: Series[] = [];
         const seenIds = new Set<string>();
-        const seenTitleKeys = new Set<string>();
         const maxLen = Math.max(0, ...lists.map((l) => l.length));
         for (let idx = 0; idx < maxLen; idx++) {
           for (const list of lists) {
             const item = list[idx];
-            if (!item) continue;
-            if (seenIds.has(item.id)) continue;
-            const normTitle = `${item.title.toLowerCase().replace(/[^a-z0-9]/g, '')}::${item.format}`;
-            if (normTitle.length > 6 && seenTitleKeys.has(normTitle)) continue;
+            if (!item || seenIds.has(item.id)) continue;
             seenIds.add(item.id);
-            if (normTitle.length > 6) seenTitleKeys.add(normTitle);
             merged.push(item);
           }
         }
@@ -274,16 +281,10 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       let addedCount = 0;
       setResults((prev) => {
         const seenIds = new Set(prev.map((x) => x.id));
-        const seenTitles = new Set(
-          prev.map((x) => `${x.title.toLowerCase().replace(/[^a-z0-9]/g, '')}::${x.format}`),
-        );
         const fresh: Series[] = [];
         for (const item of items) {
           if (seenIds.has(item.id)) continue;
-          const tKey = `${item.title.toLowerCase().replace(/[^a-z0-9]/g, '')}::${item.format}`;
-          if (sourceId === 'all' && tKey.length > 6 && seenTitles.has(tKey)) continue;
           seenIds.add(item.id);
-          if (tKey.length > 6) seenTitles.add(tKey);
           fresh.push(item);
         }
         addedCount = fresh.length;
@@ -300,7 +301,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         setLoadingMore(false);
       }
     }
-  }, [loading, loadingMore, hasMore, page, fetchCatalogPage, sourceId]);
+  }, [loading, loadingMore, hasMore, page, fetchCatalogPage]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -894,11 +895,16 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             {results.map((item) => {
               const inLib = Boolean(library[item.id]);
               const sourceLabel =
-                extensions.find((e) => e.id === item.sourceId)?.name || item.sourceId;
+                extensions.find((e) => e.id === item.sourceId)?.name ||
+                MUDAI_OFFICIAL_PACKAGES.find((p) => p.id === item.sourceId)?.name ||
+                item.sourceId;
               const displayTitle = getDisplayTitle(item, settings.preferEnglishTitles);
 
-              const cardBody = (
-                <>
+              return (
+                <div
+                  key={`${item.sourceId}_${item.id}`}
+                  className="liquid-hover-group group flex w-full min-w-0 flex-col"
+                >
                   <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden rounded-[22px] border border-white/14 bg-white/[0.04] shadow-[0_16px_34px_-12px_rgba(0,0,0,0.88)] group-hover:border-white/28 transition-colors">
                     <button
                       type="button"
@@ -947,15 +953,6 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                       {item.genres.length ? ` · ${item.genres.slice(0, 2).join(', ')}` : ''}
                     </p>
                   </button>
-                </>
-              );
-
-              return (
-                <div
-                  key={`${item.sourceId}_${item.id}`}
-                  className="liquid-hover-group group flex w-full min-w-0 flex-col"
-                >
-                  {cardBody}
                 </div>
               );
             })}

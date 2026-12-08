@@ -1187,7 +1187,7 @@ export async function searchMangaKatana(params: {
     const lists: LiveSeriesItem[][] = [];
     if (r1.status === 'fulfilled' && r1.value.length) lists.push(r1.value);
     if (r2.status === 'fulfilled' && r2.value.length) lists.push(r2.value);
-    if (lists.length) return dedupeSeriesByTitle(lists, limit);
+    if (lists.length) return interleaveUniqueById(lists, limit);
   }
   return fetchMangaKatanaSinglePage({
     query: q,
@@ -1820,18 +1820,17 @@ export async function getManhuaPlusPages(chapterId: string): Promise<LivePageIte
 // 10. UNIFIED DISPATCHER (including resilient Comix, Manhwa & Manga hubs!)
 // ============================================================================
 
-function dedupeSeriesByTitle(lists: LiveSeriesItem[][], limit: number): LiveSeriesItem[] {
+function interleaveUniqueById(lists: LiveSeriesItem[][], limit: number): LiveSeriesItem[] {
   const seen = new Set<string>();
   const merged: LiveSeriesItem[] = [];
   const maxLen = Math.max(0, ...lists.map((l) => l.length));
-  // Interleave results so every active source shines cleanly at the top
+  // Interleave results round-robin so every active source is represented without collapsing
+  // distinct sources that carry the same title.
   for (let idx = 0; idx < maxLen && merged.length < limit; idx++) {
     for (const list of lists) {
       const item = list[idx];
-      if (!item) continue;
-      const key = item.title.toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (key && seen.has(key)) continue;
-      if (key) seen.add(key);
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
       merged.push(item);
       if (merged.length >= limit) break;
     }
@@ -1846,7 +1845,7 @@ export async function searchLiveProvider(params: {
   page?: number;
   limit?: number;
 }): Promise<LiveSeriesItem[]> {
-  const limit = Math.max(1, Math.min(100, params.limit || 60));
+  const limit = Math.max(1, Math.min(200, params.limit || 60));
   const page = Math.max(1, Math.min(30, params.page || 1));
   switch (params.provider) {
     case 'asura':
@@ -1876,7 +1875,7 @@ export async function searchLiveProvider(params: {
         const lists = settled
           .filter((r): r is PromiseFulfilledResult<LiveSeriesItem[]> => r.status === 'fulfilled' && r.value.length > 0)
           .map((r) => r.value);
-        if (lists.length) return dedupeSeriesByTitle(lists, limit);
+        if (lists.length) return interleaveUniqueById(lists, limit);
       }
       return searchMangaKatana({
         query: params.query,
@@ -1892,24 +1891,24 @@ export async function searchLiveProvider(params: {
       const failoverCalls: Array<Promise<LiveSeriesItem[]>> =
         params.format === 'manhwa'
           ? [
-              searchVioletScans({query: params.query, page, limit: 36, sourceId: 'mudai_all'}),
-              searchAsura({query: params.query, page, limit: 40, sourceId: 'mudai_all'}),
-              searchRizzFables({query: params.query, page, limit: 36, sourceId: 'mudai_all'}),
+              searchVioletScans({query: params.query, page, limit: 36, sourceId: 'violet'}),
+              searchAsura({query: params.query, page, limit: 40, sourceId: 'asura'}),
+              searchRizzFables({query: params.query, page, limit: 36, sourceId: 'rizz'}),
               searchWeebCentral({
                 query: params.query,
                 format: 'manhwa',
                 limit: 32,
                 offset: weebBaseOffset,
-                sourceId: 'mudai_all',
+                sourceId: 'weebcentral',
               }),
-              searchFlame({query: params.query, page, limit: 36, sourceId: 'mudai_all'}),
-              searchManhuaPlus({query: params.query, page, limit: 32, sourceId: 'mudai_all'}),
+              searchFlame({query: params.query, page, limit: 36, sourceId: 'flame'}),
+              searchManhuaPlus({query: params.query, page, limit: 32, sourceId: 'manhuaplus'}),
               searchMangaKatana({
                 query: params.query,
                 format: 'manhwa',
                 page,
                 limit: 36,
-                sourceId: 'mudai_all',
+                sourceId: 'mangakatana',
               }),
             ]
           : params.format === 'manga'
@@ -1919,7 +1918,7 @@ export async function searchLiveProvider(params: {
                   format: 'manga',
                   limit: 32,
                   offset: weebBaseOffset,
-                  sourceId: 'mudai_all',
+                  sourceId: 'weebcentral',
                 }),
                 !params.query?.trim()
                   ? searchWeebCentral({
@@ -1927,7 +1926,7 @@ export async function searchLiveProvider(params: {
                       format: 'manga',
                       limit: 32,
                       offset: weebBaseOffset + 32,
-                      sourceId: 'mudai_all',
+                      sourceId: 'weebcentral',
                     })
                   : Promise.resolve([] as LiveSeriesItem[]),
                 searchMangaKatana({
@@ -1935,10 +1934,10 @@ export async function searchLiveProvider(params: {
                   format: 'manga',
                   page,
                   limit: 54,
-                  sourceId: 'mudai_all',
+                  sourceId: 'mangakatana',
                 }),
                 page === 1 || Boolean(params.query?.trim())
-                  ? searchMangaPill({query: params.query, limit: 32, sourceId: 'mudai_all'})
+                  ? searchMangaPill({query: params.query, limit: 32, sourceId: 'mangapill'})
                   : Promise.resolve([] as LiveSeriesItem[]),
               ]
             : [
@@ -1946,21 +1945,21 @@ export async function searchLiveProvider(params: {
                   query: params.query,
                   limit: 32,
                   offset: weebBaseOffset,
-                  sourceId: 'mudai_all',
+                  sourceId: 'weebcentral',
                 }),
-                searchVioletScans({query: params.query, page, limit: 32, sourceId: 'mudai_all'}),
-                searchAsura({query: params.query, page, limit: 36, sourceId: 'mudai_all'}),
-                searchRizzFables({query: params.query, page, limit: 32, sourceId: 'mudai_all'}),
+                searchVioletScans({query: params.query, page, limit: 32, sourceId: 'violet'}),
+                searchAsura({query: params.query, page, limit: 36, sourceId: 'asura'}),
+                searchRizzFables({query: params.query, page, limit: 32, sourceId: 'rizz'}),
                 searchMangaKatana({
                   query: params.query,
                   page,
                   limit: 36,
-                  sourceId: 'mudai_all',
+                  sourceId: 'mangakatana',
                 }),
-                searchFlame({query: params.query, page, limit: 32, sourceId: 'mudai_all'}),
-                searchManhuaPlus({query: params.query, page, limit: 28, sourceId: 'mudai_all'}),
+                searchFlame({query: params.query, page, limit: 32, sourceId: 'flame'}),
+                searchManhuaPlus({query: params.query, page, limit: 28, sourceId: 'manhuaplus'}),
                 page === 1 || Boolean(params.query?.trim())
-                  ? searchMangaPill({query: params.query, limit: 28, sourceId: 'mudai_all'})
+                  ? searchMangaPill({query: params.query, limit: 28, sourceId: 'mangapill'})
                   : Promise.resolve([] as LiveSeriesItem[]),
               ];
       const settled = await Promise.allSettled(failoverCalls);
@@ -1968,7 +1967,7 @@ export async function searchLiveProvider(params: {
         .filter((r): r is PromiseFulfilledResult<LiveSeriesItem[]> => r.status === 'fulfilled' && r.value.length > 0)
         .map((r) => r.value);
       if (lists.length === 0) throw new Error('Unable to reach Mudai catalog right now.');
-      return dedupeSeriesByTitle(lists, Math.max(limit, 120));
+      return interleaveUniqueById(lists, Math.max(limit, 180));
     }
     case 'weebcentral': {
       if (!params.query?.trim() && limit > 32) {
@@ -1992,7 +1991,7 @@ export async function searchLiveProvider(params: {
         const lists: LiveSeriesItem[][] = [];
         if (r1.status === 'fulfilled' && r1.value.length) lists.push(r1.value);
         if (r2.status === 'fulfilled' && r2.value.length) lists.push(r2.value);
-        if (lists.length) return dedupeSeriesByTitle(lists, Math.min(limit, 64));
+        if (lists.length) return interleaveUniqueById(lists, Math.min(limit, 64));
       }
       return searchWeebCentral({
         query: params.query,
@@ -2008,31 +2007,31 @@ export async function searchLiveProvider(params: {
       // Built-in Mudai Manhwa: latest-updated & top-popular Manhwa & Manhua across live scanlators
       const weebBaseOffset = (page - 1) * 64;
       const settled = await Promise.allSettled([
-        searchVioletScans({query: params.query, page, limit: 36, sourceId: 'mudai_manhwa'}),
-        searchAsura({query: params.query, page, limit: 40, sourceId: 'mudai_manhwa'}),
-        searchRizzFables({query: params.query, page, limit: 36, sourceId: 'mudai_manhwa'}),
+        searchVioletScans({query: params.query, page, limit: 36, sourceId: 'violet'}),
+        searchAsura({query: params.query, page, limit: 40, sourceId: 'asura'}),
+        searchRizzFables({query: params.query, page, limit: 36, sourceId: 'rizz'}),
         searchWeebCentral({
           query: params.query,
           format: 'manhwa',
           limit: 32,
           offset: weebBaseOffset,
-          sourceId: 'mudai_manhwa',
+          sourceId: 'weebcentral',
         }),
-        searchFlame({query: params.query, page, limit: 36, sourceId: 'mudai_manhwa'}),
-        searchManhuaPlus({query: params.query, page, limit: 32, sourceId: 'mudai_manhwa'}),
+        searchFlame({query: params.query, page, limit: 36, sourceId: 'flame'}),
+        searchManhuaPlus({query: params.query, page, limit: 32, sourceId: 'manhuaplus'}),
         searchMangaKatana({
           query: params.query,
           format: 'manhwa',
           page,
           limit: 36,
-          sourceId: 'mudai_manhwa',
+          sourceId: 'mangakatana',
         }),
       ]);
       const lists = settled
         .filter((r): r is PromiseFulfilledResult<LiveSeriesItem[]> => r.status === 'fulfilled' && r.value.length > 0)
         .map((r) => r.value);
       if (lists.length === 0) throw new Error('Unable to reach Manhwa providers right now.');
-      return dedupeSeriesByTitle(lists, Math.max(limit, 120));
+      return interleaveUniqueById(lists, Math.max(limit, 180));
     }
     case 'mudai_manga': {
       // Built-in Mudai Manga: top-popularity Manga across live engines
@@ -2043,7 +2042,7 @@ export async function searchLiveProvider(params: {
           format: 'manga',
           limit: 32,
           offset: weebBaseOffset,
-          sourceId: 'mudai_manga',
+          sourceId: 'weebcentral',
         }),
         !params.query?.trim()
           ? searchWeebCentral({
@@ -2051,7 +2050,7 @@ export async function searchLiveProvider(params: {
               format: 'manga',
               limit: 32,
               offset: weebBaseOffset + 32,
-              sourceId: 'mudai_manga',
+              sourceId: 'weebcentral',
             })
           : Promise.resolve([] as LiveSeriesItem[]),
         searchMangaKatana({
@@ -2059,13 +2058,13 @@ export async function searchLiveProvider(params: {
           format: 'manga',
           page,
           limit: 54,
-          sourceId: 'mudai_manga',
+          sourceId: 'mangakatana',
         }),
         page === 1 || Boolean(params.query?.trim())
           ? searchMangaPill({
               query: params.query,
               limit: 32,
-              sourceId: 'mudai_manga',
+              sourceId: 'mangapill',
             })
           : Promise.resolve([] as LiveSeriesItem[]),
       ]);
@@ -2075,7 +2074,7 @@ export async function searchLiveProvider(params: {
       if (mkRes.status === 'fulfilled' && mkRes.value.length) lists.push(mkRes.value);
       if (pillRes.status === 'fulfilled' && pillRes.value.length) lists.push(pillRes.value);
       if (lists.length === 0) throw new Error('Unable to reach Manga providers right now.');
-      return dedupeSeriesByTitle(lists, Math.max(limit, 120));
+      return interleaveUniqueById(lists, Math.max(limit, 160));
     }
   }
 }

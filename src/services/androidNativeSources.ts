@@ -149,10 +149,8 @@ function dedupeInterleave(lists: NativeLiveSeriesItem[][], limit: number): Nativ
   for (let i = 0; i < maxLen && out.length < limit; i++) {
     for (const list of lists) {
       const item = list[i];
-      if (!item) continue;
-      const key = item.title.toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (key && seen.has(key)) continue;
-      if (key) seen.add(key);
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
       out.push(item);
       if (out.length >= limit) break;
     }
@@ -1412,7 +1410,7 @@ export async function handleAndroidNativeApi<T>(
     const format: 'all' | 'manhwa' | 'manga' =
       formatParam === 'manhwa' ? 'manhwa' : formatParam === 'manga' ? 'manga' : 'all';
     const page = Math.max(1, Number(parsedUrl.searchParams.get('page') || 1));
-    const limit = Math.max(12, Math.min(140, Number(parsedUrl.searchParams.get('limit') || 120)));
+    const limit = Math.max(12, Math.min(200, Number(parsedUrl.searchParams.get('limit') || 180)));
 
     let items: NativeLiveSeriesItem[] = [];
     if (provider === 'asura') {
@@ -1433,46 +1431,46 @@ export async function handleAndroidNativeApi<T>(
       items = await searchMangaPillNative(q, Math.min(limit, 32), 'mangapill');
     } else if (provider === 'mudai_manhwa') {
       const settled = await Promise.allSettled([
-        searchVioletNative(q, page, 36, 'mudai_manhwa'),
-        searchAsuraNative(q, page, 40, 'mudai_manhwa'),
-        searchRizzNative(q, page, 36, 'mudai_manhwa'),
-        searchWeebCentralNative(q, 'manhwa', page, 48, 'mudai_manhwa'),
-        searchFlameNative(q, page, 36, 'mudai_manhwa'),
-        searchManhuaPlusNative(q, page, 32, 'mudai_manhwa'),
-        searchMangaKatanaNative(q, 'manhwa', page, 36, 'mudai_manhwa'),
+        searchVioletNative(q, page, 36, 'violet'),
+        searchAsuraNative(q, page, 40, 'asura'),
+        searchRizzNative(q, page, 36, 'rizz'),
+        searchWeebCentralNative(q, 'manhwa', page, 48, 'weebcentral'),
+        searchFlameNative(q, page, 36, 'flame'),
+        searchManhuaPlusNative(q, page, 32, 'manhuaplus'),
+        searchMangaKatanaNative(q, 'manhwa', page, 36, 'mangakatana'),
       ]);
       const lists = settled
         .filter((r): r is PromiseFulfilledResult<NativeLiveSeriesItem[]> => r.status === 'fulfilled')
         .map((r) => r.value);
-      items = dedupeInterleave(lists, limit);
+      items = dedupeInterleave(lists, Math.max(limit, 180));
     } else if (provider === 'mudai_manga') {
       const settled = await Promise.allSettled([
-        searchWeebCentralNative(q, 'manga', page, 64, 'mudai_manga'),
-        searchMangaKatanaNative(q, 'manga', page, 54, 'mudai_manga'),
-        page === 1 || Boolean(q) ? searchMangaPillNative(q, 32, 'mudai_manga') : Promise.resolve([]),
+        searchWeebCentralNative(q, 'manga', page, 64, 'weebcentral'),
+        searchMangaKatanaNative(q, 'manga', page, 54, 'mangakatana'),
+        page === 1 || Boolean(q) ? searchMangaPillNative(q, 32, 'mangapill') : Promise.resolve([]),
       ]);
       const lists = settled
         .filter((r): r is PromiseFulfilledResult<NativeLiveSeriesItem[]> => r.status === 'fulfilled')
         .map((r) => r.value);
-      items = dedupeInterleave(lists, limit);
+      items = dedupeInterleave(lists, Math.max(limit, 160));
     } else if (provider === 'comix') {
       // Unified Mudai Hub: blends ALL 8 live manhwa, manhua, webtoon & manga engines directly on-device
       const settled = await Promise.allSettled([
-        searchWeebCentralNative(q, format, page, 48, 'mudai_all'),
-        format === 'manga' ? Promise.resolve([]) : searchVioletNative(q, page, 32, 'mudai_all'),
-        format === 'manga' ? Promise.resolve([]) : searchAsuraNative(q, page, 36, 'mudai_all'),
-        format === 'manga' ? Promise.resolve([]) : searchRizzNative(q, page, 32, 'mudai_all'),
-        searchMangaKatanaNative(q, format, page, 36, 'mudai_all'),
-        format === 'manga' ? Promise.resolve([]) : searchFlameNative(q, page, 32, 'mudai_all'),
-        format === 'manga' ? Promise.resolve([]) : searchManhuaPlusNative(q, page, 28, 'mudai_all'),
+        searchWeebCentralNative(q, format, page, 48, 'weebcentral'),
+        format === 'manga' ? Promise.resolve([]) : searchVioletNative(q, page, 32, 'violet'),
+        format === 'manga' ? Promise.resolve([]) : searchAsuraNative(q, page, 36, 'asura'),
+        format === 'manga' ? Promise.resolve([]) : searchRizzNative(q, page, 32, 'rizz'),
+        searchMangaKatanaNative(q, format, page, 36, 'mangakatana'),
+        format === 'manga' ? Promise.resolve([]) : searchFlameNative(q, page, 32, 'flame'),
+        format === 'manga' ? Promise.resolve([]) : searchManhuaPlusNative(q, page, 28, 'manhuaplus'),
         format === 'manhwa' || (page > 1 && !q)
           ? Promise.resolve([])
-          : searchMangaPillNative(q, 28, 'mudai_all'),
+          : searchMangaPillNative(q, 28, 'mangapill'),
       ]);
       const lists = settled
         .filter((r): r is PromiseFulfilledResult<NativeLiveSeriesItem[]> => r.status === 'fulfilled')
         .map((r) => r.value);
-      items = dedupeInterleave(lists, limit);
+      items = dedupeInterleave(lists, Math.max(limit, 180));
     } else {
       return null;
     }

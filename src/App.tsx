@@ -83,12 +83,12 @@ const MOBILE_NAV_ITEMS: Array<{
 ];
 
 const VIEW_TITLES: Record<AppTab, string> = {
-  library: 'Library',
+  library: 'Mudai',
   discover: 'Discover',
   downloads: 'Downloads',
   updates: 'Updates',
-  sources: 'Extension stores',
-  stats: 'Profile & Stats',
+  sources: 'Sources',
+  stats: 'Profile',
   settings: 'Settings',
 };
 
@@ -96,9 +96,9 @@ const SPRING_NAV = {type: 'spring' as const, stiffness: 390, damping: 32, mass: 
 const SPRING_ICON = {type: 'spring' as const, stiffness: 460, damping: 28};
 const EASE_FLOW = [0.22, 1, 0.36, 1] as const;
 
-const MudaiLogoMark: React.FC<{compact?: boolean}> = ({compact = false}) => (
-  <span className="inline-flex items-center gap-3 min-w-0">
-    <span className="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-[#F7F6F2] ring-1 ring-white/35 shadow-[0_8px_22px_rgba(0,0,0,0.48)]">
+const MudaiLogoMark: React.FC = () => (
+  <span className="inline-flex items-center min-w-0">
+    <span className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 overflow-hidden rounded-full bg-[#F7F6F2] ring-1 ring-white/35 shadow-[0_8px_22px_rgba(0,0,0,0.48)]">
       <img
         src={mudaiLogoImg}
         alt="Mudai"
@@ -106,11 +106,6 @@ const MudaiLogoMark: React.FC<{compact?: boolean}> = ({compact = false}) => (
         className="h-full w-full object-cover"
       />
     </span>
-    {!compact && (
-      <span className="truncate text-[21px] font-bold tracking-[-0.025em] liquid-text-shimmer-silver">
-        Mudai
-      </span>
-    )}
   </span>
 );
 
@@ -708,19 +703,19 @@ const ReaderShell: React.FC = () => {
 
         {/* Full-Width Edge-to-Edge Apple-Grade Liquid Glass Top Header */}
         <header className="mudai-top-bar-shell mudai-dock-top sticky top-0 z-30 w-full pt-safe">
-          <div className="mx-auto flex min-h-[68px] sm:min-h-[72px] w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 py-2">
-            <div className="flex items-center gap-3.5 min-w-0">
+          <div className="mx-auto flex min-h-[68px] sm:min-h-[72px] w-full max-w-6xl items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-6 py-2">
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
               <motion.button
                 type="button"
                 whileTap={simpleMode ? undefined : {scale: 0.92}}
                 transition={SPRING_ICON}
                 onClick={() => setAboutOpen(true)}
                 aria-label="About Mudai"
-                className={`inline-flex items-center justify-center rounded-full focus-visible:outline-none ${
+                className={`inline-flex shrink-0 items-center justify-center rounded-full focus-visible:outline-none ${
                   aboutOpen ? 'ring-2 ring-white/60' : ''
                 }`}
               >
-                <MudaiLogoMark compact />
+                <MudaiLogoMark />
               </motion.button>
               <div className="relative flex min-h-[34px] items-center min-w-0">
                 <AnimatePresence mode="popLayout" initial={false}>
@@ -730,15 +725,15 @@ const ReaderShell: React.FC = () => {
                     animate={{opacity: 1, y: 0}}
                     exit={simpleMode ? undefined : {opacity: 0, y: -6}}
                     transition={{duration: simpleMode ? 0 : 0.16, ease: EASE_FLOW}}
-                    className="truncate text-[22px] sm:text-[23px] font-bold leading-tight tracking-[-0.025em] liquid-text-shimmer-silver"
+                    className="truncate whitespace-nowrap text-[21px] sm:text-[23px] font-bold leading-tight tracking-[-0.025em] liquid-text-shimmer-silver"
                   >
-                    {activeTab === 'library' ? 'Mudai' : VIEW_TITLES[activeTab]}
+                    {VIEW_TITLES[activeTab]}
                   </motion.h1>
                 </AnimatePresence>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               {incognitoActive && (
                 <motion.button
                   type="button"
@@ -750,10 +745,10 @@ const ReaderShell: React.FC = () => {
                   }}
                   aria-label="Turn off Incognito Mode"
                   title="Incognito active — tap to turn off"
-                  className="liquid-glass-subtle mr-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-white/20 px-3.5 text-xs font-semibold text-[#F4F4F5]"
+                  className="liquid-glass-subtle mr-0.5 sm:mr-1 inline-flex h-[40px] items-center justify-center gap-1.5 rounded-full border border-white/20 px-2.5 sm:px-3.5 text-xs font-semibold text-[#F4F4F5]"
                 >
                   <EyeOff className="h-3.5 w-3.5 shrink-0" />
-                  <span>Incognito</span>
+                  <span className="hidden sm:inline">Incognito</span>
                 </motion.button>
               )}
               {(() => {
@@ -771,7 +766,7 @@ const ReaderShell: React.FC = () => {
                       onClick={() => openShop('buy')}
                       aria-label="Buy Me a Cookie"
                       aria-pressed={cookieActive}
-                      className={`relative flex h-[46px] w-[46px] items-center justify-center rounded-full transition-colors ${
+                      className={`relative flex h-[44px] w-[44px] sm:h-[46px] sm:w-[46px] items-center justify-center rounded-full transition-colors ${
                         cookieActive
                           ? 'text-amber-300'
                           : 'text-amber-400 hover:bg-white/[0.08] hover:text-amber-300'
@@ -811,7 +806,7 @@ const ReaderShell: React.FC = () => {
                       onClick={() => handleSelectTab('updates')}
                       aria-label="Release updates"
                       aria-current={updatesActive ? 'page' : undefined}
-                      className={`relative flex h-[46px] w-[46px] items-center justify-center rounded-full transition-colors ${
+                      className={`relative flex h-[44px] w-[44px] sm:h-[46px] sm:w-[46px] items-center justify-center rounded-full transition-colors ${
                         updatesActive
                           ? 'text-white'
                           : 'text-[#A1A1AA] hover:bg-white/[0.08] hover:text-white'
@@ -870,7 +865,7 @@ const ReaderShell: React.FC = () => {
                       onClick={() => handleSelectTab('settings')}
                       aria-label="Settings"
                       aria-current={settingsActive ? 'page' : undefined}
-                      className={`relative flex h-[46px] w-[46px] items-center justify-center rounded-full transition-colors ${
+                      className={`relative flex h-[44px] w-[44px] sm:h-[46px] sm:w-[46px] items-center justify-center rounded-full transition-colors ${
                         settingsActive
                           ? 'text-white'
                           : 'text-[#A1A1AA] hover:bg-white/[0.08] hover:text-white'
