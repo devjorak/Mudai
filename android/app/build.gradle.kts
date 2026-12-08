@@ -31,13 +31,13 @@ val admobInterstitialDebugId = "ca-app-pub-3940256099942544/1033173712"
 
 android {
     namespace = "com.devjorak.mudai"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.devjorak.mudai"
         minSdk = 24
-        targetSdk = 35
-        versionCode = 1
+        targetSdk = 36
+        versionCode = 5
         versionName = "1.0.0"
 
         manifestPlaceholders["admobAppId"] = admobAppId
@@ -182,7 +182,7 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.google.android.material:material:1.12.0")
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
+    implementation("com.android.billingclient:billing:8.3.0")
     implementation("com.google.android.play:app-update-ktx:2.1.0")
     implementation("com.google.android.gms:play-services-ads:23.6.0")
 }

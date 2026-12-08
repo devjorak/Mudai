@@ -24,11 +24,12 @@ To activate the in-app **Buy with Google Play / GPay** button:
 
 ## 3. Google Play Console App Content Declarations
 - **Privacy Policy URL**: Host `public/privacy.html` (available at `https://<your-domain>/privacy.html`) and paste the URL in **App content → Privacy policy**.
-- **Advertising ID**: Select **No** (no third-party ad SDKs and no `AD_ID` permission in `AndroidManifest.xml`).
-- **Contains Ads**: Select **No, my app does not contain ads**.
+- **Advertising ID**: Select **Yes** (uses Google AdMob `com.google.android.gms:play-services-ads` and declares `com.google.android.gms.permission.AD_ID` in `AndroidManifest.xml`).
+- **Contains Ads**: Select **Yes, my app contains ads** (interstitials shown to free users; disabled for Golden Cookie Ad-Free buyers).
 - **Account Deletion**: Already built directly into **Settings → Account & Privacy → Delete Account** (deletes both Firestore cloud data and Firebase Auth account).
 - **Data Safety**:
   - Account info (Email address, User ID) — Optional, used for app functionality / cloud sync / Global Chat, encrypted in transit, user can request deletion in-app.
   - Purchase history — Managed by Google Play Billing for supporter unlock.
-- **Target SDK**: API 35 (Android 15) — already set in `android/app/build.gradle.kts`.
-- **Version**: `versionCode = 1`, `versionName = "1.0.0"`.
+  - Device or other IDs (Advertising ID) — Used by Google Mobile Ads (AdMob) for ad serving.
+- **Target SDK**: API 36 (Android 16) — set in `android/app/build.gradle.kts`.
+- **Version**: `versionCode = 5`, `versionName = "1.0.0"`.

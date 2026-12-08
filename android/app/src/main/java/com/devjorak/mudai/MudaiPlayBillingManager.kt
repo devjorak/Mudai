@@ -294,8 +294,16 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
             .setProductList(productList)
             .build()
 
-        client.queryProductDetailsAsync(params) { billingResult, productDetailsList ->
+        client.queryProductDetailsAsync(params) { billingResult, queryProductDetailsResult ->
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                val productDetailsList = queryProductDetailsResult.productDetailsList.orEmpty()
+                val unfetchedList = queryProductDetailsResult.unfetchedProductList.orEmpty()
+                if (unfetchedList.isNotEmpty()) {
+                    Log.w(
+                        TAG,
+                        "Unfetched Play products: ${unfetchedList.joinToString { "${it.productId} (status ${it.statusCode})" }}"
+                    )
+                }
                 adFreeProductDetails = productDetailsList.firstOrNull {
                     it.productId == BuildConfig.PLAY_PRODUCT_AD_FREE
                 }

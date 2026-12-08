@@ -1,5 +1,5 @@
-import React from 'react';
-import {motion} from 'motion/react';
+import React, {useCallback, useRef, useState} from 'react';
+import {AnimatePresence, motion} from 'motion/react';
 import {useSimpleMode} from '../services/appearancePrefs';
 import {triggerFeedback} from '../services/feedbackService';
 
@@ -50,7 +50,6 @@ export function LiquidSegmentedControl<T extends string>({
   gridClassName = 'grid-cols-2',
 }: LiquidSegmentedControlProps<T>) {
   const [simpleMode] = useSimpleMode();
-  const isNativeFast = simpleMode;
 
   const isPill = variant === 'pill';
   const trackRadius = isPill ? 'rounded-full' : 'rounded-2xl';
@@ -77,7 +76,7 @@ export function LiquidSegmentedControl<T extends string>({
         const inner = (
           <>
             {active &&
-              (isNativeFast ? (
+              (simpleMode ? (
                 <span
                   aria-hidden="true"
                   className={`liquid-segment-thumb inset-0 ${thumbRadius}`}
@@ -114,7 +113,7 @@ export function LiquidSegmentedControl<T extends string>({
           active ? 'font-semibold text-white' : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
         }`;
 
-        if (isNativeFast) {
+        if (simpleMode) {
           return (
             <button
               key={opt.value}
@@ -165,9 +164,8 @@ interface LiquidSwitchProps {
 
 export const LiquidSwitch: React.FC<LiquidSwitchProps> = ({checked, onChange, ariaLabel}) => {
   const [simpleMode] = useSimpleMode();
-  const isNativeFast = simpleMode;
 
-  if (isNativeFast) {
+  if (simpleMode) {
     return (
       <button
         type="button"
@@ -214,3 +212,206 @@ export const LiquidSwitch: React.FC<LiquidSwitchProps> = ({checked, onChange, ar
     </motion.button>
   );
 };
+
+const SLIDER_THUMB_SIZE = 20;
+const SLIDER_THUMB_HALF = SLIDER_THUMB_SIZE / 2;
+
+export interface LiquidSliderProps {
+  min: number;
+  max: number;
+  step?: number;
+  value: number;
+  onChange: (value: number) => void;
+  ariaLabel: string;
+  formatValueText?: (value: number) => string;
+  renderTooltip?: (value: number, pct: number) => React.ReactNode;
+  variant?: 'prism' | 'scrubber';
+  haptic?: boolean;
+  className?: string;
+}
+
+/**
+ * Precision pointer-captured horizontal slider with exact 1:1 finger-to-thumb centering.
+ * Eliminates browser native `<input type="range">` vertical/horizontal drift across WebView & Safari.
+ */
+export const LiquidSlider: React.FC<LiquidSliderProps> = ({
+  min,
+  max,
+  step = 1,
+  value,
+  onChange,
+  ariaLabel,
+  formatValueText,
+  renderTooltip,
+  variant = 'prism',
+  haptic = true,
+  className = '',
+}) => {
+  const [simpleMode] = useSimpleMode();
+  const [dragging, setDragging] = useState(false);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const rectRef = useRef<DOMRect | null>(null);
+  const draggingRef = useRef(false);
+  const lastValueRef = useRef(value);
+  lastValueRef.current = value;
+
+  const span = Math.max(0, max - min);
+  const clampedValue = Math.min(max, Math.max(min, value));
+  const ratio = span > 0 ? (clampedValue - min) / span : 0;
+  const pct = Math.round(ratio * 100);
+  const disabled = span <= 0;
+
+  const commitValue = useCallback(
+    (next: number) => {
+      const clamped = Math.min(max, Math.max(min, next));
+      if (clamped === lastValueRef.current) return;
+      lastValueRef.current = clamped;
+      if (haptic) triggerFeedback('scrub');
+      onChange(clamped);
+    },
+    [haptic, max, min, onChange],
+  );
+
+  const updateFromClientX = useCallback(
+    (clientX: number) => {
+      if (disabled) return;
+      const rect = rectRef.current ?? trackRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const usableLeft = rect.left + SLIDER_THUMB_HALF;
+      const usableWidth = Math.max(1, rect.width - SLIDER_THUMB_SIZE);
+      const rawRatio = Math.min(1, Math.max(0, (clientX - usableLeft) / usableWidth));
+      const stepped = step > 0 ? Math.round((rawRatio * span) / step) * step : rawRatio * span;
+      commitValue(min + stepped);
+    },
+    [commitValue, disabled, min, span, step],
+  );
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    e.preventDefault();
+    e.stopPropagation();
+    rectRef.current = trackRef.current?.getBoundingClientRect() ?? null;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without pointer capture
+    }
+    draggingRef.current = true;
+    setDragging(true);
+    updateFromClientX(e.clientX);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    updateFromClientX(e.clientX);
+  };
+
+  const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+    draggingRef.current = false;
+    rectRef.current = null;
+    setDragging(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    const delta = step > 0 ? step : 1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      commitValue(clampedValue + delta);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      commitValue(clampedValue - delta);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      commitValue(min);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      commitValue(max);
+    }
+  };
+
+  const thumbCenterCss = `calc(${SLIDER_THUMB_HALF}px + (100% - ${SLIDER_THUMB_SIZE}px) * ${ratio.toFixed(5)})`;
+  const fillWidthCss = ratio <= 0 ? '0px' : ratio >= 1 ? '100%' : thumbCenterCss;
+
+  return (
+    <div
+      ref={trackRef}
+      role="slider"
+      tabIndex={disabled ? -1 : 0}
+      aria-label={ariaLabel}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={clampedValue}
+      aria-valuetext={formatValueText ? formatValueText(clampedValue) : undefined}
+      aria-disabled={disabled || undefined}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      onKeyDown={handleKeyDown}
+      className={`relative flex h-8 w-full touch-none select-none items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/45 ${
+        disabled ? 'opacity-45 cursor-default' : 'cursor-pointer'
+      } ${className}`}
+    >
+      {/* Floating Callout centered directly above the thumb while dragging */}
+      {renderTooltip && (
+        <AnimatePresence>
+          {dragging && !disabled && (
+            <motion.div
+              initial={simpleMode ? {opacity: 1} : {opacity: 0, y: 6, scale: 0.94}}
+              animate={{opacity: 1, y: 0, scale: 1}}
+              exit={simpleMode ? {opacity: 0} : {opacity: 0, y: 4, scale: 0.95}}
+              transition={{duration: 0.12}}
+              style={{
+                left: `clamp(48px, ${thumbCenterCss}, calc(100% - 48px))`,
+              }}
+              className="liquid-scrub-callout pointer-events-none absolute -top-9 z-20 -translate-x-1/2 rounded-full px-3 py-1 font-mono text-xs font-semibold text-white whitespace-nowrap tabular-nums"
+            >
+              {renderTooltip(clampedValue, pct)}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      )}
+
+      {/* Recessed Glass Track centered vertically */}
+      <div
+        className={`liquid-slider-track pointer-events-none relative w-full overflow-hidden rounded-full ${
+          variant === 'scrubber' ? 'h-[6px]' : 'h-[7px]'
+        }`}
+      >
+        <div
+          className={`h-full rounded-full ${
+            variant === 'scrubber' ? 'bg-white/45' : 'liquid-prism-fill'
+          }`}
+          style={{width: fillWidthCss}}
+        />
+      </div>
+
+      {/* Exact-Center Thumb Anchor (decoupled from active scale so thumb NEVER shifts off-center) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 flex h-[20px] w-[20px] -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+        style={{left: thumbCenterCss}}
+      >
+        <span
+          className={`liquid-slider-thumb block h-[20px] w-[20px] rounded-full origin-center transition-transform duration-140 ease-out ${
+            dragging ? 'liquid-slider-thumb-active scale-[1.18]' : 'scale-100'
+          }`}
+        />
+      </div>
+    </div>
+  );
+};
+

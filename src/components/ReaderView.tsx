@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {AnimatePresence, motion} from 'motion/react';
 import {
   ArrowLeft,
@@ -34,7 +34,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {useApp} from '../context/AppContext';
-import {LiquidSegmentedControl, LiquidSwitch} from './LiquidControls';
+import {LiquidSegmentedControl, LiquidSlider, LiquidSwitch} from './LiquidControls';
 import {triggerFeedback, useFeedbackPrefs} from '../services/feedbackService';
 import {notifyNativeChapterCompleted} from '../services/adMobBridge';
 import {getOfflineChapterPages} from '../services/offlineStore';
@@ -80,6 +80,12 @@ const AUTO_SCROLL_PX_PER_SEC: Record<AutoScrollSpeed, number> = {
 
 const READER_PREFS_KEY = 'mudai_reader_comfort_v1';
 const GUIDE_SEEN_KEY = 'mudai_reader_guide_seen_v1';
+
+// Exact integer geometry for the vertical Long Strip side scrubber (120fps pure GPU compositing)
+const SIDE_TRACK_PAD = 3;
+const SIDE_THUMB_H = 38;
+const SIDE_THUMB_HALF = SIDE_THUMB_H / 2;
+const SIDE_EDGE_INSET = SIDE_TRACK_PAD + SIDE_THUMB_HALF;
 
 type GuideGroup = 'rtl' | 'ltr' | 'strip';
 
@@ -327,16 +333,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const lastStripScrollAtRef = useRef<number>(0);
   const touchHaltedScrollRef = useRef<boolean>(false);
 
-  // Smooth Long Strip side-scrubber, bottom scrubber, & auto-scroll state
+  // Smooth Long Strip side-scrubber & auto-scroll state
   const [scrollProgress, setScrollProgress] = useState(0);
+  const scrollProgressRef = useRef(0);
+  scrollProgressRef.current = scrollProgress;
   const [sideScrubbing, setSideScrubbing] = useState(false);
-  const [bottomScrubbing, setBottomScrubbing] = useState(false);
   const [autoScrollSpeed, setAutoScrollSpeed] = useState<AutoScrollSpeed>(0);
   const [undoJumpPage, setUndoJumpPage] = useState<number | null>(null);
 
   const stripContainerRef = useRef<HTMLDivElement | null>(null);
   const pagedStageRef = useRef<HTMLDivElement | null>(null);
-  const sideRailRef = useRef<HTMLDivElement | null>(null);
+  const sideTrackRef = useRef<HTMLDivElement | null>(null);
   const sideFillRef = useRef<HTMLDivElement | null>(null);
   const sideThumbRef = useRef<HTMLDivElement | null>(null);
   const sideBubbleRef = useRef<HTMLDivElement | null>(null);
@@ -770,17 +777,37 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   // Smooth rAF-throttled scroll tracker for Long Strip & Long Strip (Gaps)
   const syncScrollVisuals = useCallback((pct: number) => {
     const clamped = Math.min(1, Math.max(0, pct));
+    const trackH =
+      sideRailRectRef.current?.height || sideTrackRef.current?.clientHeight || 256;
+    const travel = Math.max(1, trackH - SIDE_EDGE_INSET * 2);
+    const thumbTopPx = SIDE_TRACK_PAD + clamped * travel;
+    const thumbCenterY = thumbTopPx + SIDE_THUMB_HALF;
+    const fillSpan = Math.max(1, trackH - SIDE_TRACK_PAD * 2);
+    const fillScale =
+      clamped <= 0.001 ? 0 : Math.min(1, Math.max(0, (thumbCenterY - SIDE_TRACK_PAD) / fillSpan));
+
     if (sideFillRef.current) {
-      sideFillRef.current.style.height = `calc(${(clamped * 100).toFixed(2)}% - 4px)`;
+      sideFillRef.current.style.transform = `scaleY(${fillScale.toFixed(4)})`;
     }
-    const thumbTop = Math.min(91, Math.max(9, clamped * 100));
     if (sideThumbRef.current) {
-      sideThumbRef.current.style.top = `${thumbTop.toFixed(2)}%`;
+      sideThumbRef.current.style.transform = `translate3d(0, ${thumbTopPx.toFixed(2)}px, 0)`;
     }
     if (sideBubbleRef.current) {
-      sideBubbleRef.current.style.top = `${thumbTop.toFixed(2)}%`;
+      sideBubbleRef.current.style.transform = `translate3d(0, ${thumbCenterY.toFixed(2)}px, 0)`;
     }
   }, []);
+
+  // Keep side scrubber GPU transforms synced immediately when HUD mounts or viewport rotates/resizes
+  useLayoutEffect(() => {
+    if (!isStripMode || pages.length <= 1 || (!hudVisible && !sideScrubbing)) return;
+    syncScrollVisuals(scrollProgressRef.current);
+    const onResize = () => {
+      sideRailRectRef.current = null;
+      syncScrollVisuals(scrollProgressRef.current);
+    };
+    window.addEventListener('resize', onResize, {passive: true});
+    return () => window.removeEventListener('resize', onResize);
+  }, [isStripMode, pages.length, hudVisible, sideScrubbing, syncScrollVisuals]);
 
   const syncScrollMetrics = useCallback(() => {
     const container = stripContainerRef.current;
@@ -906,11 +933,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   const scheduleSideRailPointer = useCallback(
     (clientY: number) => {
-      const rect = sideRailRectRef.current ?? sideRailRef.current?.getBoundingClientRect();
+      const rect = sideRailRectRef.current ?? sideTrackRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const ratio = Math.min(1, Math.max(0, (clientY - rect.top) / Math.max(1, rect.height)));
+      const usableTop = rect.top + SIDE_EDGE_INSET;
+      const usableSpan = Math.max(1, rect.height - SIDE_EDGE_INSET * 2);
+      const ratio = Math.min(1, Math.max(0, (clientY - usableTop) / usableSpan));
       scrubTargetRatioRef.current = ratio;
-      // Immediate visual thumb update for zero-latency tracking
+      // Immediate pure-GPU thumb & callout tracking locked 1:1 to finger center
       syncScrollVisuals(ratio);
       if (!scrubRafRef.current) {
         scrubRafRef.current = requestAnimationFrame(flushSideRailScrub);
@@ -968,9 +997,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const handleSideRailPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    const rail = sideRailRef.current;
-    if (rail) {
-      sideRailRectRef.current = rail.getBoundingClientRect();
+    const track = sideTrackRef.current;
+    if (track) {
+      sideRailRectRef.current = track.getBoundingClientRect();
     }
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -983,6 +1012,23 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setAutoScrollSpeed(0);
     setSideScrubbing(true);
     scheduleSideRailPointer(e.clientY);
+  };
+
+  const handleSideRailKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (pages.length <= 1) return;
+    if (e.key === 'ArrowDown' || e.key === 'PageDown') {
+      e.preventDefault();
+      jumpToStripPage(currentPage + 1, false);
+    } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
+      e.preventDefault();
+      jumpToStripPage(currentPage - 1, false);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      jumpToStripPage(0, false);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      jumpToStripPage(pages.length - 1, false);
+    }
   };
 
   const handleSideRailPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1511,17 +1557,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setSwipeDragging(false);
   };
 
-  const handleScrub = (nextPage: number) => {
-    setCurrentPage(nextPage);
-    triggerFeedback('scrub');
-    if (isStripMode) {
-      const target = pageRefs.current[nextPage];
-      if (target) {
-        target.scrollIntoView({behavior: 'auto', block: 'start'});
-        syncScrollMetrics();
+  const handleScrub = useCallback(
+    (nextPage: number) => {
+      const clamped = Math.min(Math.max(0, pages.length - 1), Math.max(0, nextPage));
+      if (clamped === currentPage) return;
+      setCurrentPage(clamped);
+      if (zoomRef.current > 1.01) {
+        setZoom(1);
+        setPan({x: 0, y: 0});
       }
-    }
-  };
+    },
+    [currentPage, pages.length],
+  );
 
   const hasPrevChapter = currentChapterIndex > 0;
   const hasNextChapter = currentChapterIndex >= 0 && currentChapterIndex < orderedChapters.length - 1;
@@ -1532,11 +1579,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     if (isStripMode) return Math.round(scrollProgress * 100);
     return Math.round((currentPage / (pages.length - 1)) * 100);
   }, [pages.length, isStripMode, scrollProgress, currentPage]);
-
-  const scrubberRatio = useMemo(() => {
-    if (pages.length <= 1) return 0;
-    return Math.min(1, Math.max(0, currentPage / (pages.length - 1)));
-  }, [currentPage, pages.length]);
 
   const displayedDrawerChapters = useMemo(() => {
     const base = chapterListDesc ? [...orderedChapters].reverse() : orderedChapters;
@@ -1926,7 +1968,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           </div>
 
-          {/* Unified Liquid Glass Vertical Scroller (stacked fraction + percentage glides beside thumb only while sliding) */}
+          {/* Precision Centered Liquid Glass Vertical Scroller (pure 120fps GPU, exact 1:1 finger center lock) */}
           <AnimatePresence>
             {pages.length > 1 && (hudVisible || sideScrubbing) && (
               <motion.div
@@ -1937,76 +1979,83 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
                 onTouchMove={(e) => e.stopPropagation()}
-                className="fixed right-2.5 top-1/2 -translate-y-1/2 z-30 flex flex-col items-end gap-2.5 select-none"
+                className="fixed right-1.5 sm:right-2.5 top-1/2 -translate-y-1/2 z-30 select-none"
               >
-                {/* Generous 56px Touch Hit-Area wrapping the precision Liquid Glass vertical rail */}
+                {/* Generous 48px centered touch hit-area wrapping the 14px precision Liquid Glass rail */}
                 <div
-                  ref={sideRailRef}
                   role="slider"
+                  tabIndex={0}
                   aria-label="Fast vertical side scroll"
+                  aria-orientation="vertical"
                   aria-valuemin={1}
                   aria-valuemax={pages.length}
                   aria-valuenow={currentPage + 1}
+                  aria-valuetext={`Page ${currentPage + 1} of ${pages.length}`}
                   onPointerDown={handleSideRailPointerDown}
                   onPointerMove={handleSideRailPointerMove}
                   onPointerUp={handleSideRailPointerUp}
                   onPointerCancel={handleSideRailPointerUp}
-                  className="relative flex h-[252px] sm:h-[292px] w-14 touch-none cursor-ns-resize items-center justify-end pr-1.5"
+                  onKeyDown={handleSideRailKeyDown}
+                  className="relative flex h-[256px] sm:h-[296px] w-12 touch-none cursor-ns-resize items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
                 >
-                  {/* Classic Clean Horizontal Page & Percentage Pill (glides beside thumb while scrubbing) */}
-                  <div
-                    ref={sideBubbleRef}
-                    style={{
-                      top: `${Math.min(91, Math.max(9, scrollProgress * 100)).toFixed(2)}%`,
-                    }}
-                    className={`pointer-events-none absolute right-8 sm:right-9 -translate-y-1/2 transition-[opacity,transform] duration-140 ease-out ${
-                      sideScrubbing
-                        ? 'opacity-100 scale-100 translate-x-0'
-                        : 'opacity-0 scale-95 translate-x-1.5'
-                    }`}
-                  >
-                    <div className="liquid-scrub-callout inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-xs tabular-nums whitespace-nowrap">
-                      <span className="font-semibold text-white">
-                        {currentPage + 1}
-                      </span>
-                      <span className="text-white/40">/</span>
-                      <span className="text-white/75">{pages.length}</span>
-                      <span className="text-white/30">·</span>
-                      <span className="text-[11px] font-medium text-white/65">
-                        {Math.round(scrollProgress * 100)}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Precision Crystal Channel matching Reader HUD Liquid Glass DNA */}
-                  <div
-                    className={`liquid-scroll-track relative h-full w-3 overflow-hidden rounded-full transition-transform duration-150 ${
-                      sideScrubbing ? 'scale-x-[1.15] border-white/30' : 'scale-x-100'
-                    }`}
-                  >
-                    {/* Inset luminous progress stream inside the glass channel */}
+                  {/* Fixed-width 14px precision channel assembly (zero horizontal distortion when sliding) */}
+                  <div ref={sideTrackRef} className="relative h-full w-[14px]">
+                    {/* Gliding Page & Percentage Pill locked to exact vertical center of thumb */}
                     <div
-                      ref={sideFillRef}
-                      className="liquid-prism-fill-vertical pointer-events-none absolute inset-x-[2px] top-[2px] rounded-full opacity-75"
-                      style={{
-                        height: `calc(${(scrollProgress * 100).toFixed(2)}% - 4px)`,
-                        minHeight: '4px',
-                      }}
-                    />
-                    {/* Sculpted Floating Crystal Pill Thumb nested cleanly inside the channel */}
+                      ref={sideBubbleRef}
+                      className="pointer-events-none absolute top-0 right-[calc(100%+14px)] will-change-transform"
+                    >
+                      <div
+                        className={`-translate-y-1/2 transition-[opacity,transform] duration-140 ease-out ${
+                          sideScrubbing
+                            ? 'opacity-100 scale-100 translate-x-0'
+                            : 'opacity-0 scale-95 translate-x-1.5'
+                        }`}
+                      >
+                        <div className="liquid-scrub-callout inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-xs tabular-nums whitespace-nowrap">
+                          <span className="font-semibold text-white">
+                            {currentPage + 1}
+                          </span>
+                          <span className="text-white/40">/</span>
+                          <span className="text-white/75">{pages.length}</span>
+                          <span className="text-white/30">·</span>
+                          <span className="text-[11px] font-medium text-white/65">
+                            {Math.round(scrollProgress * 100)}%
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Recessed Crystal Channel & GPU scaleY Progress Stream */}
+                    <div
+                      className={`liquid-scroll-track absolute inset-0 overflow-hidden rounded-full ${
+                        sideScrubbing ? 'liquid-scroll-track-active' : ''
+                      }`}
+                    >
+                      <div
+                        ref={sideFillRef}
+                        className="liquid-prism-fill-vertical pointer-events-none absolute inset-x-[2px] top-[3px] bottom-[3px] origin-top rounded-full opacity-80 will-change-transform"
+                        style={{transform: 'scaleY(0)'}}
+                      />
+                    </div>
+
+                    {/* Pixel-Centered Floating Crystal Pill Thumb (exact 3px left/right symmetry, decoupled active scale) */}
                     <div
                       ref={sideThumbRef}
-                      className={`pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 h-9 w-[6px] rounded-full transition-transform duration-150 ${
-                        sideScrubbing
-                          ? 'liquid-scroll-thumb liquid-scroll-thumb-active scale-x-[1.35] scale-y-[1.18]'
-                          : 'liquid-scroll-thumb'
-                      }`}
-                      style={{top: `${Math.min(91, Math.max(9, scrollProgress * 100)).toFixed(2)}%`}}
-                    />
+                      className="pointer-events-none absolute top-0 left-1/2 -ml-[4px] h-[38px] w-[8px] will-change-transform"
+                    >
+                      <span
+                        className={`block h-full w-full rounded-full origin-center transition-transform duration-140 ease-out ${
+                          sideScrubbing
+                            ? 'liquid-scroll-thumb liquid-scroll-thumb-active scale-x-[1.25] scale-y-[1.12]'
+                            : 'liquid-scroll-thumb scale-100'
+                        }`}
+                      />
+                    </div>
                   </div>
                 </div>
 
-                {/* Accidental-Scrub / Big-Jump One-Tap Undo Pill */}
+                {/* Accidental-Scrub / Big-Jump One-Tap Undo Pill (anchored below rail so rail stays dead-center) */}
                 <AnimatePresence>
                   {undoJumpPage !== null && !sideScrubbing && (
                     <motion.button
@@ -2024,7 +2073,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         }
                         jumpToStripPage(restore, false);
                       }}
-                      className="liquid-glass-lens mudai-squircle inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10.5px] font-semibold text-white transition-transform active:scale-95 whitespace-nowrap"
+                      className="liquid-glass-lens mudai-squircle absolute top-full right-1 mt-2.5 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10.5px] font-semibold text-white transition-transform active:scale-95 whitespace-nowrap"
                     >
                       <RotateCcw className="h-3 w-3 text-white/75" />
                       <span>Pg {undoJumpPage + 1}</span>
@@ -2711,89 +2760,69 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                       {comfort.brightness}%
                     </span>
                   </div>
-                  <div className="relative flex items-center h-6">
-                    <div className="h-2 w-full rounded-full bg-white/12 overflow-hidden">
-                      <div
-                        className="liquid-prism-fill h-full rounded-full"
-                        style={{width: `${((comfort.brightness - 40) / 60) * 100}%`}}
-                      />
-                    </div>
-                    <input
-                      type="range"
-                      min={40}
-                      max={100}
-                      step={5}
-                      value={comfort.brightness}
-                      onChange={(e) => updateComfort({brightness: Number(e.target.value)})}
-                      aria-label="Page brightness"
-                      className="liquid-range absolute inset-0 w-full cursor-pointer"
-                    />
-                  </div>
+                  <LiquidSlider
+                    min={40}
+                    max={100}
+                    step={5}
+                    value={comfort.brightness}
+                    onChange={(v) => updateComfort({brightness: v})}
+                    ariaLabel="Page brightness"
+                    formatValueText={(v) => `${v}%`}
+                  />
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium text-[#F4F4F5]">Page Contrast</span>
                     <span className="font-mono text-xs text-[#94A3B8] tabular-nums">
                       {proPrefs.contrast}%
                     </span>
                   </div>
-                  <div className="relative flex items-center h-6">
-                    <div className="h-2 w-full rounded-full bg-white/12 overflow-hidden">
-                      <div
-                        className="liquid-prism-fill h-full rounded-full"
-                        style={{width: `${((proPrefs.contrast - 75) / 60) * 100}%`}}
-                      />
-                    </div>
-                    <input
-                      type="range"
-                      min={75}
-                      max={135}
-                      step={5}
-                      value={proPrefs.contrast}
-                      onChange={(e) => updateProPrefs({contrast: Number(e.target.value)})}
-                      aria-label="Page contrast"
-                      className="liquid-range absolute inset-0 w-full cursor-pointer"
-                    />
-                  </div>
+                  <LiquidSlider
+                    min={75}
+                    max={135}
+                    step={5}
+                    value={proPrefs.contrast}
+                    onChange={(v) => updateProPrefs({contrast: v})}
+                    ariaLabel="Page contrast"
+                    formatValueText={(v) => `${v}%`}
+                  />
                 </div>
 
                 {isStripMode && (
-                  <div className="grid grid-cols-2 gap-3 pt-1">
-                    <div className="space-y-1.5">
+                  <div className="grid grid-cols-2 gap-3.5 pt-1">
+                    <div className="space-y-1">
                       <div className="flex items-center justify-between">
                         <span className="text-xs text-[#A1A1AA]">Panel Gap</span>
                         <span className="font-mono text-[11px] text-[#E4E4E7] tabular-nums">
                           {effectiveStripGapPx}px
                         </span>
                       </div>
-                      <input
-                        type="range"
+                      <LiquidSlider
                         min={0}
                         max={48}
                         step={4}
                         value={proPrefs.pageGapPx}
-                        onChange={(e) => updateProPrefs({pageGapPx: Number(e.target.value)})}
-                        aria-label="Strip panel gap"
-                        className="w-full accent-white cursor-pointer"
+                        onChange={(v) => updateProPrefs({pageGapPx: v})}
+                        ariaLabel="Strip panel gap"
+                        formatValueText={(v) => `${v}px`}
                       />
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <div className="flex items-center justify-between">
                         <span className="text-xs text-[#A1A1AA]">Side Padding</span>
                         <span className="font-mono text-[11px] text-[#E4E4E7] tabular-nums">
                           {proPrefs.sidePaddingPx}px
                         </span>
                       </div>
-                      <input
-                        type="range"
+                      <LiquidSlider
                         min={0}
                         max={80}
                         step={8}
                         value={proPrefs.sidePaddingPx}
-                        onChange={(e) => updateProPrefs({sidePaddingPx: Number(e.target.value)})}
-                        aria-label="Strip side padding"
-                        className="w-full accent-white cursor-pointer"
+                        onChange={(v) => updateProPrefs({sidePaddingPx: v})}
+                        ariaLabel="Strip side padding"
+                        formatValueText={(v) => `${v}px`}
                       />
                     </div>
                   </div>
@@ -3004,53 +3033,30 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         }`}
       >
         <div className="liquid-glass-lens pointer-events-auto mx-auto max-w-4xl rounded-3xl px-3 sm:px-4 py-2.5 space-y-2">
-          {/* Transparent glass page scrubber shown in paged RTL/LTR modes */}
+          {/* Precision centered glass page scrubber shown in paged RTL/LTR modes */}
           {!isStripMode && (
             <div className="flex items-center gap-3 px-1">
               <span className="min-w-[2.75rem] font-mono text-xs font-semibold text-[#F4F4F5] tabular-nums whitespace-nowrap">
                 {pages.length ? `${currentPage + 1}/${pages.length}` : '0/0'}
               </span>
 
-              <div className="relative flex flex-1 items-center h-6">
-                <AnimatePresence>
-                  {bottomScrubbing && pages.length > 0 && (
-                    <motion.div
-                      initial={{opacity: 0, y: 6, scale: 0.92}}
-                      animate={{opacity: 1, y: 0, scale: 1}}
-                      exit={{opacity: 0, y: 4, scale: 0.94}}
-                      transition={{duration: 0.14}}
-                      style={{
-                        left: `${Math.min(92, Math.max(8, scrubberRatio * 100))}%`,
-                      }}
-                      className="liquid-glass-lens pointer-events-none absolute -top-10 -translate-x-1/2 rounded-full px-3 py-1 font-mono text-xs font-semibold text-white whitespace-nowrap tabular-nums"
-                    >
-                      Page {currentPage + 1} of {pages.length}
-                      <span className="ml-1.5 text-[#A1A1AA]">{pagePct}%</span>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                <div className="pointer-events-none relative h-1.5 w-full rounded-full bg-white/10 overflow-hidden border border-white/12">
-                  <div
-                    className="h-full rounded-full bg-white/35 transition-[width] duration-75"
-                    style={{width: `${scrubberRatio * 100}%`}}
-                  />
-                </div>
-
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(0, pages.length - 1)}
-                  value={Math.min(currentPage, Math.max(0, pages.length - 1))}
-                  onChange={(e) => handleScrub(Number(e.target.value))}
-                  onPointerDown={() => setBottomScrubbing(true)}
-                  onPointerUp={() => setBottomScrubbing(false)}
-                  onPointerCancel={() => setBottomScrubbing(false)}
-                  onBlur={() => setBottomScrubbing(false)}
-                  aria-label="Page progress scrubber"
-                  className="liquid-range absolute inset-0 w-full cursor-pointer"
-                />
-              </div>
+              <LiquidSlider
+                min={0}
+                max={Math.max(0, pages.length - 1)}
+                step={1}
+                value={Math.min(currentPage, Math.max(0, pages.length - 1))}
+                onChange={handleScrub}
+                ariaLabel="Page progress scrubber"
+                formatValueText={(v) => `Page ${v + 1} of ${pages.length}`}
+                variant="scrubber"
+                className="flex-1"
+                renderTooltip={(val, pct) => (
+                  <>
+                    Page {val + 1} of {pages.length}
+                    <span className="ml-1.5 text-[#A1A1AA]">{pct}%</span>
+                  </>
+                )}
+              />
 
               <span className="min-w-[2.5rem] text-right font-mono text-[11px] text-[#A1A1AA] tabular-nums whitespace-nowrap">
                 {pagePct}%

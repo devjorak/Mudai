@@ -23,7 +23,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Mudai"
         android:usesCleartextTraffic="false"
-        tools:targetApi="35">
+        tools:targetApi="36">
 
         <!-- Google AdMob App ID (configured via android/app/build.gradle.kts) -->
         <meta-data

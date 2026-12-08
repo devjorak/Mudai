@@ -920,13 +920,23 @@ button.liquid-glass-subtle:hover:not(:disabled) .liquid-hover-glow-gold {
     inset 0 1px 0.5px rgba(255, 255, 255, 0.26),
     inset 0 -1px 2px rgba(0, 0, 0, 0.52),
     0 10px 24px -6px rgba(0, 0, 0, 0.74);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.liquid-scroll-track-active {
+  border-color: rgba(255, 255, 255, 0.36);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.34),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.50),
+    0 10px 26px -6px rgba(0, 0, 0, 0.80),
+    0 0 16px -4px rgba(255, 255, 255, 0.22);
 }
 
 .liquid-scroll-thumb {
   background: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.96) 0%,
-    rgba(228, 228, 231, 0.84) 100%
+    rgba(228, 228, 231, 0.86) 100%
   );
   border: none;
   box-shadow:
@@ -939,7 +949,7 @@ button.liquid-glass-subtle:hover:not(:disabled) .liquid-hover-glow-gold {
   background: #ffffff;
   box-shadow:
     0 2px 10px rgba(0, 0, 0, 0.58),
-    0 0 14px rgba(255, 255, 255, 0.45);
+    0 0 16px rgba(255, 255, 255, 0.52);
 }
 
 /* Cohesive Liquid Glass Scrub Callout (tuned 12px GPU blur for instant tracking) */
@@ -947,8 +957,8 @@ button.liquid-glass-subtle:hover:not(:disabled) .liquid-hover-glow-gold {
   background: linear-gradient(
     158deg,
     rgba(255, 255, 255, 0.14) 0%,
-    rgba(18, 18, 24, 0.74) 50%,
-    rgba(9, 9, 12, 0.84) 100%
+    rgba(18, 18, 24, 0.78) 50%,
+    rgba(9, 9, 12, 0.88) 100%
   );
   -webkit-backdrop-filter: blur(12px) saturate(160%);
   backdrop-filter: blur(12px) saturate(160%);
@@ -958,52 +968,35 @@ button.liquid-glass-subtle:hover:not(:disabled) .liquid-hover-glow-gold {
     0 12px 26px -8px rgba(0, 0, 0, 0.82);
 }
 
-/* Transparent Monochrome Crystal Range Slider Thumb */
-.liquid-range {
-  -webkit-appearance: none;
-  appearance: none;
-  background: transparent;
+/* Precision Centered Liquid Glass Horizontal Slider */
+.liquid-slider-track {
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
-.liquid-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 18px;
-  width: 18px;
-  border-radius: 9999px;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.62) 0%, rgba(161, 161, 170, 0.36) 100%);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.65);
+.liquid-slider-thumb {
+  background: radial-gradient(
+    circle at 36% 28%,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(232, 232, 240, 0.90) 56%,
+    rgba(188, 188, 202, 0.86) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.78);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.22),
     0 3px 10px rgba(0, 0, 0, 0.65),
     0 0 10px rgba(255, 255, 255, 0.24);
-  cursor: grab;
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms ease;
 }
 
-.liquid-range:active::-webkit-slider-thumb {
-  cursor: grabbing;
-  transform: scale(1.18);
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.82) 0%, rgba(212, 212, 216, 0.50) 100%);
+.liquid-slider-thumb-active {
+  background: #ffffff;
+  border-color: rgba(255, 255, 255, 0.96);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 5px 14px rgba(0, 0, 0, 0.78),
-    0 0 18px rgba(255, 255, 255, 0.45);
-}
-
-.liquid-range::-moz-range-thumb {
-  height: 18px;
-  width: 18px;
-  border-radius: 9999px;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.62) 0%, rgba(161, 161, 170, 0.36) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 3px 10px rgba(0, 0, 0, 0.65),
-    0 0 10px rgba(255, 255, 255, 0.24);
-  cursor: grab;
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    0 4px 14px rgba(0, 0, 0, 0.78),
+    0 0 18px rgba(255, 255, 255, 0.52);
 }
 
 .tabular-nums {
@@ -1706,24 +1699,34 @@ html.mudai-simple-mode .liquid-glass-accent {
 }
 
 /* Sleek, cohesive minimal reader vertical scrubber (matches .liquid-glass-lens in Zero-Lag Mode) */
-html.mudai-simple-mode .liquid-scroll-track {
+html.mudai-simple-mode .liquid-scroll-track,
+html.mudai-simple-mode .liquid-scroll-track-active {
   background: #131317 !important;
   background-image: none !important;
-  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
   box-shadow: none !important;
   transform: none;
 }
 
-html.mudai-simple-mode .liquid-scroll-thumb {
+html.mudai-simple-mode .liquid-scroll-thumb,
+html.mudai-simple-mode .liquid-slider-thumb {
   background: #F4F4F5 !important;
   background-image: none !important;
   border: none !important;
   box-shadow: none !important;
 }
 
-html.mudai-simple-mode .liquid-scroll-thumb-active {
+html.mudai-simple-mode .liquid-scroll-thumb-active,
+html.mudai-simple-mode .liquid-slider-thumb-active {
   background: #FFFFFF !important;
   border: none !important;
+  box-shadow: none !important;
+}
+
+html.mudai-simple-mode .liquid-slider-track {
+  background: #232329 !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow: none !important;
 }
 
 html.mudai-simple-mode .liquid-scrub-callout {

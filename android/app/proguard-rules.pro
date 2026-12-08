@@ -7,7 +7,7 @@
 -keep class com.devjorak.mudai.MudaiPlayBillingManager { *; }
 -dontwarn android.webkit.JavascriptInterface
 
-# Google Play Billing Library 7.x keep rules
+# Google Play Billing Library 8.x keep rules
 -keep class com.android.billingclient.api.** { *; }
 -keep class com.android.vending.billing.** { *; }
 -dontwarn com.android.billingclient.**
