@@ -196,7 +196,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({onOpenAuth, onOpenDow
   };
 
   return (
-    <div className="space-y-6 w-full">
+    <div className="mx-auto space-y-6 w-full max-w-4xl">
       {/* 1. Account & Cloud Sync */}
       <section className="liquid-glass rounded-3xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">

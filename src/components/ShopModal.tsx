@@ -6,6 +6,7 @@ import {
   Cookie,
   CreditCard,
   ExternalLink,
+  Gift,
   KeyRound,
   RefreshCw,
   ShieldCheck,
@@ -13,7 +14,6 @@ import {
   X,
 } from 'lucide-react';
 import {useApp} from '../context/AppContext';
-import {isAndroidStandaloneWebView} from '../services/appearancePrefs';
 import {createMacAppMotion, MAC_BACKDROP_TRANSITION} from '../services/macMotion';
 import {
   SHOP_PRODUCTS,
@@ -67,7 +67,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     null,
   );
 
-  const isAndroidNative = useMemo(() => isAndroidStandaloneWebView(), []);
   const hasPlayBilling = playState.available || isNativePlayBillingAvailable();
 
   useEffect(() => {
@@ -241,9 +240,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   <span className="liquid-text-shimmer-gold">Mudai Shop</span>
                 </h2>
                 <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                  {isAndroidNative
-                    ? 'Unlock Ad-Free with Google Play & Google Pay or redeem a gift code.'
-                    : 'Unlock Ad-Free with Google Play / Google Pay or redeem an activation code.'}
+                  Unlock Ad-Free with Google Play / Google Pay, Ko-fi with a code, or send as a gift.
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -384,7 +381,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     <p className="flex items-start gap-2">
                       <CreditCard className="h-3.5 w-3.5 mt-0.5 text-amber-300 shrink-0" />
                       <span>
-                        Pay right inside Mudai via Google Play checkout with instant activation.
+                        Instant unlock via Google Play / Google Pay, or get a redeemable code on Ko-fi for yourself or as a gift.
                       </span>
                     </p>
                   </div>
@@ -434,18 +431,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         <Check className="h-4 w-4 shrink-0 text-amber-300" />
                         <span>Golden Cookie Ad-Free is active on your account.</span>
                       </div>
-                      {!isAndroidNative && (
-                        <a
-                          href={koFiCheckoutUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="liquid-glass-subtle min-h-[42px] w-full rounded-xl px-4 text-xs font-semibold text-[#FEF3C7] hover:bg-amber-400/15 transition-colors inline-flex items-center justify-center gap-2"
-                        >
-                          <Cookie className="h-4 w-4 text-amber-300" />
-                          <span>Gift a Cookie Code on Web</span>
-                          <ExternalLink className="h-3.5 w-3.5 text-amber-200/80" />
-                        </a>
-                      )}
+                      <a
+                        href={koFiCheckoutUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="liquid-glass-subtle min-h-[44px] w-full rounded-xl px-4 text-xs font-semibold text-[#FEF3C7] hover:bg-amber-400/15 transition-colors inline-flex items-center justify-center gap-2"
+                      >
+                        <Gift className="h-4 w-4 text-amber-300" />
+                        <span>Buy as a Gift (Ko-fi)</span>
+                        <ExternalLink className="h-3.5 w-3.5 text-amber-200/80" />
+                      </a>
                     </div>
                   ) : (
                     <div className="space-y-2 pt-1">
@@ -479,28 +474,39 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         </motion.button>
                       )}
 
-                      {/* Web Checkout fallback (only outside Play Store Android app to comply with Play Billing policy) */}
-                      {!isAndroidNative && (
+                      {/* Ko-fi with Code + Buy as a Gift (both direct to Ko-fi) */}
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <a
                           href={koFiCheckoutUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="liquid-glass-subtle min-h-[40px] w-full rounded-xl px-4 text-xs font-semibold text-amber-100 hover:bg-white/[0.08] transition-colors inline-flex items-center justify-center gap-1.5"
+                          className="liquid-glass-subtle min-h-[44px] w-full rounded-xl px-3.5 text-xs font-semibold text-amber-100 hover:bg-white/[0.08] transition-colors inline-flex items-center justify-center gap-1.5 text-center"
                         >
-                          <Cookie className="h-3.5 w-3.5 text-amber-300" />
-                          <span>Web Checkout (Ko-fi) · {priceLabel}</span>
-                          <ExternalLink className="h-3.5 w-3.5 text-amber-200/80" />
+                          <Cookie className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                          <span>Ko-fi (With Code)</span>
+                          <ExternalLink className="h-3 w-3 shrink-0 text-amber-200/80" />
                         </a>
-                      )}
+
+                        <a
+                          href={koFiCheckoutUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="liquid-glass-subtle min-h-[44px] w-full rounded-xl border-amber-400/25 px-3.5 text-xs font-semibold text-[#FEF3C7] hover:bg-amber-400/15 transition-colors inline-flex items-center justify-center gap-1.5 text-center"
+                        >
+                          <Gift className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                          <span>Buy as a Gift</span>
+                          <ExternalLink className="h-3 w-3 shrink-0 text-amber-200/80" />
+                        </a>
+                      </div>
 
                       <motion.button
                         type="button"
                         whileTap={{scale: 0.98}}
                         onClick={() => setActiveTab('redeem')}
-                        className="liquid-glass-subtle min-h-[38px] w-full rounded-xl px-4 text-xs font-medium text-[#D4D4D8] hover:text-white hover:bg-white/[0.08] transition-colors inline-flex items-center justify-center gap-1.5"
+                        className="liquid-glass-subtle min-h-[40px] w-full rounded-xl px-4 text-xs font-medium text-[#D4D4D8] hover:text-white hover:bg-white/[0.08] transition-colors inline-flex items-center justify-center gap-1.5"
                       >
                         <KeyRound className="h-3.5 w-3.5 text-amber-300" />
-                        <span>Have an activation code? Redeem here</span>
+                        <span>Have a Ko-fi or Gift code? Redeem here</span>
                       </motion.button>
                     </div>
                   )}
@@ -618,6 +624,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         <Cookie className="h-4 w-4" />
                         <span>{redeeming ? 'Verifying Code...' : 'Redeem Cookie Code'}</span>
                       </motion.button>
+                      <a
+                        href={koFiCheckoutUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-[11px] font-medium text-amber-200/85 hover:bg-amber-400/10 hover:text-amber-100 transition-colors"
+                      >
+                        <Gift className="h-3.5 w-3.5 text-amber-300" />
+                        <span>Get a code or buy as a gift on Ko-fi</span>
+                        <ExternalLink className="h-3 w-3 opacity-80" />
+                      </a>
                     </form>
                   )}
                 </motion.section>
@@ -628,11 +644,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             <div className="flex items-center justify-between gap-2 text-[11px] text-[#71717A]">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-amber-300/70" />
-                <span>
-                  {hasPlayBilling || isAndroidNative
-                    ? 'Secured by Google Play & Google Pay'
-                    : 'Google Play Billing · Web Code'}
-                </span>
+                <span>Google Play / GPay · Ko-fi Code &amp; Gift</span>
               </span>
               {!user && onRequestAuth && (
                 <button

@@ -155,9 +155,31 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       };
 
       if (activeSource === 'all') {
-        const targets = enabledExtensions.filter((e) =>
-          pageNum > 1 ? e.type !== 'local' && e.id !== 'local_pack' : true,
-        );
+        const BUILTIN_AGGREGATED_IDS = new Set([
+          'mudai_all',
+          'mudai_manhwa',
+          'mudai_manga',
+          'violet',
+          'asura',
+          'rizz',
+          'flame',
+          'manhuaplus',
+          'weebcentral',
+          'mangakatana',
+          'mangapill',
+        ]);
+        const hasMudaiHub = enabledExtensions.some((e) => e.id === 'mudai_all');
+        const targets = enabledExtensions.filter((e) => {
+          if (pageNum > 1 && (e.type === 'local' || e.id === 'local' || e.id === 'local_pack')) {
+            return false;
+          }
+          // When Mudai's unified hub is enabled, it already blends all 8 live engines
+          // in one parallel pass — skip redundant duplicate calls while All is active.
+          if (hasMudaiHub && e.id !== 'mudai_all' && BUILTIN_AGGREGATED_IDS.has(e.id)) {
+            return false;
+          }
+          return true;
+        });
         const settled = await Promise.allSettled(
           targets.map((ext) => resolveAdapter(ext.id, extensions).search(filters)),
         );
@@ -321,7 +343,8 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Minimal Single-Bar Search with Animated Liquid Glass Pop-Up Controls */}
-      <div ref={searchContainerRef} className="relative z-20 space-y-2.5">
+      {enabledExtensions.length > 0 && (
+        <div ref={searchContainerRef} className="relative z-20 space-y-2.5">
         <div
           className={`liquid-search-bar liquid-hover-group flex items-center gap-2.5 rounded-[22px] px-3.5 ${
             searchExpanded
@@ -397,6 +420,60 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             </motion.button>
           </div>
         </div>
+
+        {/* Quick 1-Tap Format & Extra-Source Strip */}
+        {!searchExpanded && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -mx-0.5 px-0.5">
+            {(
+              [
+                ['all', 'All'],
+                ['manhwa', 'Manhwa'],
+                ['manga', 'Manga'],
+              ] as const
+            ).map(([fmtKey, label]) => {
+              const active = sourceId === 'all' && format === fmtKey;
+              return (
+                <button
+                  key={fmtKey}
+                  type="button"
+                  onClick={() => {
+                    setSourceId('all');
+                    setFormat(fmtKey);
+                  }}
+                  className={`inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl px-3.5 text-xs transition-colors whitespace-nowrap ${
+                    active
+                      ? 'liquid-glass-accent text-white font-semibold'
+                      : 'liquid-glass-subtle text-[#A1A1AA] hover:text-white font-medium'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+            {enabledExtensions
+              .filter((ext) => ext.id !== 'mudai_all')
+              .map((ext) => {
+                const active = sourceId === ext.id;
+                return (
+                  <button
+                    key={ext.id}
+                    type="button"
+                    onClick={() => {
+                      setSourceId(ext.id);
+                      setFormat('all');
+                    }}
+                    className={`inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl px-3.5 text-xs transition-colors whitespace-nowrap ${
+                      active
+                        ? 'liquid-glass-accent text-white font-semibold'
+                        : 'liquid-glass-subtle text-[#A1A1AA] hover:text-white font-medium'
+                    }`}
+                  >
+                    {ext.name}
+                  </button>
+                );
+              })}
+          </div>
+        )}
 
         {/* Animated Liquid Glass Pop-Up Search & Filter Tray (appears only when search is tapped) */}
         <AnimatePresence initial={false}>
@@ -667,6 +744,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* Results Grid */}
       {enabledExtensions.length === 0 ? (
@@ -677,7 +755,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           <div className="space-y-1.5 max-w-md mx-auto">
             <p className="text-base font-semibold text-[#F5F7FA]">No sources installed yet</p>
             <p className="text-sm text-[#94A3B8] leading-relaxed">
-              Add an extension repository in Sources and install the extensions you want to browse manhwa and manga here.
+              Open Sources and click Install on Mudai to unlock manhwa and manga here, or add your own repository.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
@@ -705,7 +783,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
           </div>
         </div>
       ) : loading ? (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
           {Array.from({length: 10}).map((_, i) => (
             <div key={i} className="space-y-2.5">
               <div className="flex aspect-[3/4] w-full items-center justify-center rounded-2xl bg-white/[0.04]">
@@ -812,7 +890,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         </div>
       ) : (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {results.map((item) => {
               const inLib = Boolean(library[item.id]);
               const sourceLabel =

@@ -2,7 +2,9 @@ import React from 'react';
 import {
   Check,
   Cookie,
+  ExternalLink,
   FileText,
+  Gift,
   KeyRound,
   RefreshCw,
   Smartphone,
@@ -10,6 +12,7 @@ import {
 } from 'lucide-react';
 import {useApp} from '../context/AppContext';
 import {useAppUpdate} from '../hooks/usePWAInstall';
+import {getCookieCheckoutUrl} from '../services/supportService';
 
 interface SupportAndAppPanelProps {
   onOpenShop?: (initialTab?: 'buy' | 'redeem') => void;
@@ -55,8 +58,7 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
               <span>Support Mudai</span>
             </h3>
             <p className="mt-0.5 text-xs text-[#A1A1AA]">
-              Support development via Google Play &amp; Google Pay and unlock the Golden Cookie
-              supporter badge.
+              Support development via Google Play / Google Pay, Ko-fi with code, or send a gift.
             </p>
           </div>
           {isSupporter && (
@@ -106,20 +108,32 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
                 <span className="liquid-text-shimmer-gold">Golden Cookie Pass</span>
               </p>
               <p className="text-xs text-amber-100/80 leading-relaxed">
-                One-time supporter upgrade via Google Play &amp; Google Pay, or redeem a gift code.
+                One-time Ad-Free unlock via Google Play &amp; Google Pay, Ko-fi with code, or buy as a gift.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {isSupporter ? (
-                <button
-                  type="button"
-                  onClick={() => onOpenShop?.('buy')}
-                  className="liquid-glass-subtle min-h-[42px] w-full rounded-xl border-amber-400/35 bg-amber-400/15 px-3.5 text-xs font-semibold hover:bg-amber-400/20 transition-colors inline-flex items-center justify-center gap-2"
-                >
-                  <Check className="h-3.5 w-3.5 text-amber-300 liquid-icon-glow-gold" />
-                  <span className="liquid-text-shimmer-gold">Cookie Supporter · Active</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenShop?.('buy')}
+                    className="liquid-glass-subtle min-h-[42px] flex-1 rounded-xl border-amber-400/35 bg-amber-400/15 px-3.5 text-xs font-semibold hover:bg-amber-400/20 transition-colors inline-flex items-center justify-center gap-2"
+                  >
+                    <Check className="h-3.5 w-3.5 text-amber-300 liquid-icon-glow-gold" />
+                    <span className="liquid-text-shimmer-gold">Cookie Supporter · Active</span>
+                  </button>
+                  <a
+                    href={getCookieCheckoutUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="liquid-glass-subtle min-h-[42px] rounded-xl border-amber-400/30 px-3.5 text-xs font-semibold text-amber-100 hover:bg-amber-400/15 transition-colors inline-flex items-center justify-center gap-1.5 shrink-0"
+                  >
+                    <Gift className="h-3.5 w-3.5 text-amber-300" />
+                    <span>Gift</span>
+                    <ExternalLink className="h-3 w-3 opacity-80" />
+                  </a>
+                </>
               ) : (
                 <>
                   <button
@@ -128,12 +142,21 @@ export const SupportAndAppPanel: React.FC<SupportAndAppPanelProps> = ({
                     className="liquid-cookie-btn min-h-[42px] flex-1 rounded-xl px-3.5 text-xs font-bold transition-all active:scale-[0.98] inline-flex items-center justify-center gap-1.5"
                   >
                     <Cookie className="h-3.5 w-3.5" />
-                    <span>Open Google Play Shop</span>
+                    <span>Open Mudai Shop</span>
                   </button>
+                  <a
+                    href={getCookieCheckoutUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="liquid-glass-subtle min-h-[42px] rounded-xl border-amber-400/30 px-3 text-xs font-semibold text-amber-100 hover:bg-amber-400/15 transition-colors inline-flex items-center justify-center gap-1.5 shrink-0"
+                  >
+                    <Gift className="h-3.5 w-3.5 text-amber-300" />
+                    <span>Gift</span>
+                  </a>
                   <button
                     type="button"
                     onClick={() => onOpenShop?.('redeem')}
-                    className="liquid-glass-subtle min-h-[42px] rounded-xl border-amber-400/30 px-3.5 text-xs font-semibold text-amber-100 hover:bg-amber-400/15 transition-colors inline-flex items-center justify-center gap-1.5 shrink-0"
+                    className="liquid-glass-subtle min-h-[42px] rounded-xl border-amber-400/30 px-3 text-xs font-semibold text-amber-100 hover:bg-amber-400/15 transition-colors inline-flex items-center justify-center gap-1.5 shrink-0"
                   >
                     <KeyRound className="h-3.5 w-3.5 text-amber-300" />
                     <span>Redeem</span>

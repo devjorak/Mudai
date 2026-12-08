@@ -300,11 +300,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }}
               />
             )}
-            <div className="relative z-10 flex items-start gap-4">
+            <div className="relative z-10 flex items-start gap-3.5 sm:gap-4">
               <button
                 type="button"
                 onClick={() => onSelectSeries(libraryItemToSeries(continueItem))}
-                className="relative block w-[104px] sm:w-[118px] shrink-0 overflow-hidden rounded-[20px] text-left group shadow-[0_16px_32px_-8px_rgba(0,0,0,0.85)]"
+                className="relative block w-[92px] sm:w-[116px] shrink-0 overflow-hidden rounded-[20px] text-left group shadow-[0_16px_32px_-8px_rgba(0,0,0,0.85)]"
               >
                 <CoverImage
                   src={continueItem.coverUrl}
@@ -318,7 +318,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <p className="text-xs font-medium text-indigo-200/80 truncate">
                   Continue reading · {continueItem.format === 'manhwa' ? 'Long Strip' : 'Manga'}
                 </p>
-                <h2 className="mt-1 line-clamp-2 text-[19px] sm:text-[21px] font-bold leading-snug tracking-tight text-white break-words">
+                <h2 className="mt-1 line-clamp-2 text-[18px] sm:text-[21px] font-bold leading-snug tracking-tight text-white break-words">
                   {getDisplayTitle(continueItem, settings.preferEnglishTitles)}
                 </h2>
                 <p className="mt-0.5 truncate text-[13px] text-[#B4BCD0]">
@@ -327,9 +327,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </p>
 
                 {/* Progress Bar & Numeric Readout */}
-                <div className="mt-3.5">
-                  <div className="flex items-center justify-between text-xs text-[#B4BCD0] mb-1.5">
-                    <span className="font-mono tabular-nums truncate">
+                <div className="mt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11.5px] sm:text-xs text-[#B4BCD0] mb-1.5">
+                    <span className="font-mono tabular-nums whitespace-nowrap">
                       {continueItem.lastChapterNumber
                         ? `Ch. ${continueItem.lastChapterNumber}`
                         : 'Not started'}
@@ -337,7 +337,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         ? ` · Pg ${continueItem.lastPage + 1}/${continueItem.totalPages}`
                         : ''}
                     </span>
-                    <span className="font-mono tabular-nums shrink-0 ml-2">
+                    <span className="font-mono tabular-nums whitespace-nowrap text-[#9CA3AF]">
                       {continueItem.readChapterIds.length}/
                       {Math.max(continueItem.totalChapters, continueItem.readChapterIds.length)} ch
                     </span>
@@ -629,7 +629,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-6 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {filteredItems.map((item) => {
                 const unread = Math.max(0, item.totalChapters - item.readChapterIds.length);
                 const isOffline = downloadedSeriesIds.has(item.seriesId);

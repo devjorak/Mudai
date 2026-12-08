@@ -717,7 +717,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                   return (
                     <div
                       key={store.id}
-                      className={`liquid-glass-interactive overflow-hidden rounded-3xl ${
+                      className={`liquid-glass overflow-hidden rounded-3xl ${
                         isBuiltInStore
                           ? 'border border-white/22 shadow-[0_22px_48px_-20px_rgba(255,255,255,0.14)]'
                           : ''
@@ -765,17 +765,20 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
 
                           <button
                             type="button"
-                            onClick={() =>
-                              setExpandedStoreId((prev) => (prev === store.id ? null : store.id))
-                            }
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpandedStoreId((prev) => (prev === store.id ? null : store.id));
+                            }}
                             aria-label={
                               isExpanded ? 'Collapse store extensions' : 'Expand store extensions'
                             }
-                            className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#94A3B8] hover:bg-white/8 hover:text-white transition-colors"
+                            aria-expanded={isExpanded}
+                            className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.05] text-[#CBD5E1] hover:border-white/20 hover:bg-white/12 hover:text-white active:scale-95 transition-colors"
                           >
                             <motion.span
                               animate={{rotate: isExpanded ? 180 : 0}}
-                              transition={{duration: 0.2, ease: EASE_FLOW}}
+                              transition={{duration: 0.18, ease: EASE_FLOW}}
+                              className="inline-flex items-center justify-center"
                             >
                               <ChevronDown className="h-4 w-4" />
                             </motion.span>
@@ -783,11 +786,11 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                         </div>
 
                         {/* Store Action Strip */}
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <div className="mt-3 flex flex-col gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                           <p className="min-w-0 flex-1 text-xs text-[#94A3B8] leading-relaxed">
                             {store.description}
                           </p>
-                          <div className="ml-auto flex items-center gap-1.5 shrink-0">
+                          <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto shrink-0">
                             {isBuiltInStore ? (
                               <>
                                 {onBrowseSource && installedInStore > 0 && (
@@ -813,13 +816,15 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                                     <span>
                                       {isBatchInstalling
                                         ? 'Installing...'
-                                        : `Install All (${remainingOnlineCount})`}
+                                        : remainingOnlineCount === 1
+                                          ? 'Install Mudai'
+                                          : `Install All (${remainingOnlineCount})`}
                                     </span>
                                   </motion.button>
                                 ) : (
                                   <span className="inline-flex min-h-[38px] items-center gap-1.5 px-2 text-xs font-medium text-[#D4D4D8] whitespace-nowrap">
                                     <Check className="h-3.5 w-3.5 text-white" />
-                                    <span>All active</span>
+                                    <span>Active</span>
                                   </span>
                                 )}
                               </>
@@ -883,69 +888,71 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                             transition={{duration: 0.26, ease: EASE_FLOW}}
                             className="overflow-hidden border-t border-white/10 bg-black/35"
                           >
-                            {/* Per-Store Search & Category Filters */}
-                            <div className="flex flex-col gap-2.5 border-b border-white/8 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                              <div className="relative flex-1 max-w-sm">
-                                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
-                                <input
-                                  type="text"
-                                  value={storeSearch}
-                                  onChange={(e) =>
-                                    setStoreSearchById((prev) => ({
-                                      ...prev,
-                                      [store.id]: e.target.value,
-                                    }))
-                                  }
-                                  placeholder={`Search inside ${store.name}...`}
-                                  className="min-h-[38px] w-full rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-8 text-xs text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
-                                />
-                                {storeSearch && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setStoreSearchById((prev) => ({...prev, [store.id]: ''}))
+                            {/* Per-Store Search & Category Filters (only for larger external repos) */}
+                            {allStorePackages.length > 3 && (
+                              <div className="flex flex-col gap-2.5 border-b border-white/8 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                                <div className="relative flex-1 max-w-sm">
+                                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
+                                  <input
+                                    type="text"
+                                    value={storeSearch}
+                                    onChange={(e) =>
+                                      setStoreSearchById((prev) => ({
+                                        ...prev,
+                                        [store.id]: e.target.value,
+                                      }))
                                     }
-                                    aria-label="Clear store search"
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-white"
-                                  >
-                                    <X className="h-3.5 w-3.5" />
-                                  </button>
-                                )}
-                              </div>
-
-                              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-                                {(
-                                  [
-                                    ['all', 'All'],
-                                    ['available', 'Available'],
-                                    ['installed', 'Installed'],
-                                    ['manhwa', 'Manhwa'],
-                                    ['manga', 'Manga'],
-                                  ] as const
-                                ).map(([cat, label]) => {
-                                  const active = storeCategory === cat;
-                                  return (
+                                    placeholder={`Search inside ${store.name}...`}
+                                    className="min-h-[38px] w-full rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-8 text-xs text-[#F4F4F5] placeholder-[#71717A] focus:border-white/30 focus:outline-none"
+                                  />
+                                  {storeSearch && (
                                     <button
-                                      key={cat}
                                       type="button"
                                       onClick={() =>
-                                        setStoreCategoryById((prev) => ({
-                                          ...prev,
-                                          [store.id]: cat,
-                                        }))
+                                        setStoreSearchById((prev) => ({...prev, [store.id]: ''}))
                                       }
-                                      className={`min-h-[34px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                                        active
-                                          ? 'bg-white text-black'
-                                          : 'bg-white/[0.04] text-[#94A3B8] hover:bg-white/[0.08] hover:text-white'
-                                      }`}
+                                      aria-label="Clear store search"
+                                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-white"
                                     >
-                                      {label}
+                                      <X className="h-3.5 w-3.5" />
                                     </button>
-                                  );
-                                })}
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                                  {(
+                                    [
+                                      ['all', 'All'],
+                                      ['available', 'Available'],
+                                      ['installed', 'Installed'],
+                                      ['manhwa', 'Manhwa'],
+                                      ['manga', 'Manga'],
+                                    ] as const
+                                  ).map(([cat, label]) => {
+                                    const active = storeCategory === cat;
+                                    return (
+                                      <button
+                                        key={cat}
+                                        type="button"
+                                        onClick={() =>
+                                          setStoreCategoryById((prev) => ({
+                                            ...prev,
+                                            [store.id]: cat,
+                                          }))
+                                        }
+                                        className={`min-h-[34px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                                          active
+                                            ? 'bg-white text-black'
+                                            : 'bg-white/[0.04] text-[#94A3B8] hover:bg-white/[0.08] hover:text-white'
+                                        }`}
+                                      >
+                                        {label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
                               </div>
-                            </div>
+                            )}
 
                             {/* Store Extensions Rows */}
                             {filteredPackages.length === 0 ? (

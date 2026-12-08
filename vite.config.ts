@@ -25,27 +25,20 @@ export default defineConfig(({command}) => {
             return;
           }
 
-          // 1. Copy src/assets into dist/ as a safety fallback for any static asset lookups.
-          const srcAssets = path.resolve(rootDir, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
-          }
-
-          // 2. Ensure GitHub Pages SPA fallback (404.html) and .nojekyll exist in dist/
+          // 1. Ensure GitHub Pages SPA fallback (404.html) and .nojekyll exist in dist/
           const indexHtml = path.join(distDir, 'index.html');
           if (fs.existsSync(indexHtml)) {
             fs.copyFileSync(indexHtml, path.join(distDir, '404.html'));
           }
           fs.writeFileSync(path.join(distDir, '.nojekyll'), '');
 
-          // 3. Remove any AI Studio preview attachments from dist/ so production bundles stay clean
+          // 2. Remove any AI Studio preview attachments from dist/ so production bundles stay clean
           const previewAttachmentsDir = path.join(distDir, 'assets', 'aistudio');
           if (fs.existsSync(previewAttachmentsDir)) {
             fs.rmSync(previewAttachmentsDir, {recursive: true, force: true});
           }
 
-          // 4. Mirror dist/ into docs/ so GitHub Pages branch deployment (main -> /docs) also works immediately
+          // 3. Mirror dist/ into docs/ so GitHub Pages branch deployment (main -> /docs) also works immediately
           try {
             const docsDir = path.resolve(rootDir, 'docs');
             fs.rmSync(docsDir, {recursive: true, force: true});
@@ -59,7 +52,7 @@ export default defineConfig(({command}) => {
             // Optional mirror skipped in read-only or container build environments
           }
 
-          // 5. Mirror dist/ into android/app/src/main/assets/www/ so Android Studio builds a 100% standalone APK
+          // 4. Mirror dist/ into android/app/src/main/assets/www/ so Android Studio builds a 100% standalone AAB/APK
           try {
             const androidMainDir = path.resolve(rootDir, 'android/app/src/main');
             if (fs.existsSync(androidMainDir)) {
@@ -78,6 +71,27 @@ export default defineConfig(({command}) => {
         },
       },
     ],
+    build: {
+      target: 'es2020',
+      cssMinify: true,
+      reportCompressedSize: false,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return;
+            if (id.includes('firebase')) return 'vendor-firebase';
+            if (id.includes('motion') || id.includes('framer-motion')) return 'vendor-motion';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('react-dom') || id.includes('/react/') || id.includes('scheduler')) {
+              return 'vendor-react';
+            }
+          },
+        },
+      },
+    },
+    esbuild: {
+      drop: command === 'build' ? ['debugger'] : [],
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),

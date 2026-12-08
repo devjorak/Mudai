@@ -7,17 +7,12 @@ export const CURRENT_RELEASE_CHANGES: string[] = [
   'Cloud library sync with Google Sign-In, reading stats, and Smooth Mode',
   'Google Play Billing (Google Pay) support for Golden Cookie supporter perks',
 ];
-export const MAX_DAILY_ADS = 3;
-export const SIGNED_IN_MAX_DAILY_ADS = 3;
-export const GUEST_MAX_DAILY_ADS = 10;
 export const USERNAME_MIN_LENGTH = 3;
 export const USERNAME_MAX_LENGTH = 15;
 export const USERNAME_COOLDOWN_DAYS = 7;
 export const USERNAME_COOLDOWN_MS = USERNAME_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
 
-const AD_STORAGE_KEY = 'mudai_daily_ads_v1';
 const CURRENCY_STORAGE_KEY = 'mudai_cookie_currency_v1';
-const AD_COOLDOWN_MS = 3 * 60 * 1000; // Calm spacing so ads are never consecutive or spammy
 
 // Basic profanity & reserved handles filter for usernames
 const BLOCKED_USERNAME_TERMS = [
@@ -103,161 +98,6 @@ export function formatCurrencyAmount(code: CookieCurrencyCode, multiplier: numbe
     return `${opt.symbol}${Math.round(raw).toLocaleString()}`;
   }
   return `${opt.symbol}${raw.toFixed(2)}`;
-}
-
-export interface DailyAdState {
-  dateKey: string;
-  count: number;
-  max: number;
-  remaining: number;
-  isCapped: boolean;
-  lastShownAt: number;
-}
-
-export interface SupportAdCreative {
-  id: string;
-  sponsor: string;
-  headline: string;
-  body: string;
-  tag: string;
-}
-
-export const SUPPORT_AD_SLOTS: SupportAdCreative[] = [
-  {
-    id: 'slot_1',
-    sponsor: 'Mudai Indie Support',
-    headline: 'Keeping Mudai fast, dark, and distraction-free',
-    body: 'Ads are capped daily (3/day for signed-in accounts, 10/day for guests) and never interrupt mid-chapter. Once you hit your cap, you read ad-free until tomorrow.',
-    tag: 'Ad · Firebase Network',
-  },
-  {
-    id: 'slot_2',
-    sponsor: 'Mudai Cloud & Sync',
-    headline: 'Built for late-night manhwa & manga sessions',
-    body: 'Sign in for free to drop your daily ad cap from 10 down to 3, sync your bookmarks across devices, and connect with reader friends.',
-    tag: 'Ad · Firebase Network',
-  },
-  {
-    id: 'slot_3',
-    sponsor: 'Mudai Supporter',
-    headline: 'Prefer zero ads every day?',
-    body: 'Buy Me a Cookie once to permanently disable all ads across Mudai and unlock the Cookie Supporter badge.',
-    tag: 'Ad · Firebase Network',
-  },
-];
-
-const adListeners = new Set<() => void>();
-
-export function subscribeDailyAds(listener: () => void): () => void {
-  adListeners.add(listener);
-  return () => adListeners.delete(listener);
-}
-
-function emitAdChange() {
-  for (const fn of adListeners) fn();
-}
-
-export function getLocalDateKey(now = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-export function getTimeUntilDailyReset(now = new Date()): string {
-  const midnight = new Date(now);
-  midnight.setHours(24, 0, 0, 0);
-  const diffMs = Math.max(60_000, midnight.getTime() - now.getTime());
-  const totalMins = Math.floor(diffMs / 60_000);
-  const hours = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
-  if (hours > 0) return `Resets in ${hours}h ${mins}m`;
-  return `Resets in ${mins}m`;
-}
-
-export function getDailyAdState(maxAds = SIGNED_IN_MAX_DAILY_ADS): DailyAdState {
-  const safeMax = Math.max(0, Math.floor(maxAds));
-  const today = getLocalDateKey();
-  try {
-    const raw = localStorage.getItem(AD_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as {
-        dateKey?: string;
-        count?: number;
-        lastShownAt?: number;
-      };
-      if (parsed.dateKey === today) {
-        const rawCount = Math.max(0, Math.floor(Number(parsed.count) || 0));
-        const count = safeMax === 0 ? 0 : Math.min(safeMax, rawCount);
-        return {
-          dateKey: today,
-          count,
-          max: safeMax,
-          remaining: Math.max(0, safeMax - count),
-          isCapped: safeMax === 0 || count >= safeMax,
-          lastShownAt: Number(parsed.lastShownAt) || 0,
-        };
-      }
-    }
-  } catch {
-    // Ignore storage errors
-  }
-
-  return {
-    dateKey: today,
-    count: 0,
-    max: safeMax,
-    remaining: safeMax,
-    isCapped: safeMax === 0,
-    lastShownAt: 0,
-  };
-}
-
-export function canShowChapterSupportAd(
-  isAdFreeOrSupporter?: boolean,
-  maxAds = SIGNED_IN_MAX_DAILY_ADS,
-): boolean {
-  if (isAdFreeOrSupporter || maxAds <= 0) return false;
-  const state = getDailyAdState(maxAds);
-  if (state.isCapped) return false;
-  if (state.lastShownAt > 0 && Date.now() - state.lastShownAt < AD_COOLDOWN_MS) {
-    return false;
-  }
-  return true;
-}
-
-export function recordDailyAdView(maxAds = SIGNED_IN_MAX_DAILY_ADS): DailyAdState {
-  const safeMax = Math.max(0, Math.floor(maxAds));
-  const current = getDailyAdState(safeMax);
-  if (current.isCapped) return current;
-  const nextCount = Math.min(safeMax, current.count + 1);
-  const next: DailyAdState = {
-    dateKey: current.dateKey,
-    count: nextCount,
-    max: safeMax,
-    remaining: Math.max(0, safeMax - nextCount),
-    isCapped: nextCount >= safeMax,
-    lastShownAt: Date.now(),
-  };
-  try {
-    localStorage.setItem(
-      AD_STORAGE_KEY,
-      JSON.stringify({
-        dateKey: next.dateKey,
-        count: next.count,
-        lastShownAt: next.lastShownAt,
-      }),
-    );
-  } catch {
-    // Ignore quota errors
-  }
-  emitAdChange();
-  return next;
-}
-
-export function getSupportCreativeForCount(count: number): SupportAdCreative {
-  const idx = Math.max(0, Math.min(SUPPORT_AD_SLOTS.length - 1, Math.abs(count) % SUPPORT_AD_SLOTS.length));
-  return SUPPORT_AD_SLOTS[idx];
 }
 
 export function detectDefaultCurrency(): CookieCurrencyCode {

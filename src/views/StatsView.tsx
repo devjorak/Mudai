@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
 import {AnimatePresence, motion} from 'motion/react';
 import {
   AtSign,
@@ -22,9 +22,13 @@ import {
 } from 'lucide-react';
 import {CoverImage} from '../components/CoverImage';
 import {PWAInstallButton} from '../components/PWAInstallButton';
-import {ReadingInsightsModal, type InsightsTab} from '../components/ReadingInsightsModal';
+import type {InsightsTab} from '../components/ReadingInsightsModal';
 import {SupportAndAppPanel} from '../components/SupportAndAppPanel';
 import {useApp} from '../context/AppContext';
+
+const ReadingInsightsModal = lazy(() =>
+  import('../components/ReadingInsightsModal').then((m) => ({default: m.ReadingInsightsModal})),
+);
 import {formatBytes} from '../services/offlineStore';
 import {getDisplayTitle} from '../services/sourceRegistry';
 import {
@@ -531,6 +535,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   src={displayAvatar}
                   alt={profile.displayName}
                   referrerPolicy="no-referrer"
+                  decoding="async"
                   className="h-full w-full object-cover"
                 />
               ) : (
@@ -1193,9 +1198,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   return (
                     <div
                       key={item.seriesId}
-                      className="liquid-hover-group flex items-center justify-between gap-3 py-3"
+                      className="liquid-hover-group flex items-center justify-between gap-2.5 sm:gap-3 py-3"
                     >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                         <button
                           type="button"
                           onClick={() => onSelectSeries(seriesObj)}
@@ -1208,7 +1213,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                           />
                         </button>
 
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <button
                             type="button"
                             onClick={() => onSelectSeries(seriesObj)}
@@ -1216,15 +1221,21 @@ export const StatsView: React.FC<StatsViewProps> = ({
                           >
                             {getDisplayTitle(item, settings.preferEnglishTitles)}
                           </button>
-                          <p className="mt-0.5 truncate text-xs text-[#A1A1AA] font-mono tabular-nums">
-                            {item.lastChapterNumber ? `Ch. ${item.lastChapterNumber}` : 'Not started'}
-                            {item.totalChapters > 0 ? `/${item.totalChapters}` : ''}
-                            {hrs > 0 ? ` · ${formatReadingDuration(hrs)}` : ''}
+                          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-[#A1A1AA] font-mono tabular-nums">
+                            <span className="whitespace-nowrap">
+                              {item.lastChapterNumber ? `Ch. ${item.lastChapterNumber}` : 'Not started'}
+                              {item.totalChapters > 0 ? `/${item.totalChapters}` : ''}
+                            </span>
+                            {hrs > 0 && (
+                              <span className="whitespace-nowrap text-[#71717A]">
+                                · {formatReadingDuration(hrs)}
+                              </span>
+                            )}
                           </p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                         <label className="liquid-glass-subtle inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-xs cursor-pointer">
                           <Star
                             className={`h-3.5 w-3.5 shrink-0 ${
@@ -1358,24 +1369,28 @@ export const StatsView: React.FC<StatsViewProps> = ({
       />
 
       {/* Full Expanded Leaderboard, Weekly Reading Hours & Reading List Modal */}
-      <ReadingInsightsModal
-        open={insightsModal.open}
-        initialTab={insightsModal.tab}
-        initialDateKey={insightsModal.dateKey}
-        initialShelfFilter={listFilter}
-        onClose={() => setInsightsModal((prev) => ({...prev, open: false}))}
-        leaderboard={leaderboard}
-        readingLogs={readingLogs}
-        library={library}
-        preferEnglishTitles={settings.preferEnglishTitles}
-        totalSeconds={metrics.totalSeconds}
-        totalChapters={metrics.totalChapters}
-        totalPages={metrics.totalPages}
-        currentStreak={metrics.streak}
-        onSelectSeries={onSelectSeries}
-        onQuickResume={onQuickResume}
-        onRateSeries={setSeriesRating}
-      />
+      {insightsModal.open && (
+        <Suspense fallback={null}>
+          <ReadingInsightsModal
+            open={insightsModal.open}
+            initialTab={insightsModal.tab}
+            initialDateKey={insightsModal.dateKey}
+            initialShelfFilter={listFilter}
+            onClose={() => setInsightsModal((prev) => ({...prev, open: false}))}
+            leaderboard={leaderboard}
+            readingLogs={readingLogs}
+            library={library}
+            preferEnglishTitles={settings.preferEnglishTitles}
+            totalSeconds={metrics.totalSeconds}
+            totalChapters={metrics.totalChapters}
+            totalPages={metrics.totalPages}
+            currentStreak={metrics.streak}
+            onSelectSeries={onSelectSeries}
+            onQuickResume={onQuickResume}
+            onRateSeries={setSeriesRating}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

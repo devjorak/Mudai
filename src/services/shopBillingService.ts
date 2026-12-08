@@ -1,9 +1,4 @@
-import {isAndroidStandaloneWebView} from './appearancePrefs';
-import {
-  formatCurrencyAmount,
-  getCookieCheckoutUrl,
-  type CookieCurrencyCode,
-} from './supportService';
+import {formatCurrencyAmount, type CookieCurrencyCode} from './supportService';
 
 export type ShopProductSku = 'vip_remove_ads';
 
@@ -28,8 +23,6 @@ export const SHOP_PRODUCTS: ShopProduct[] = [
   },
 ];
 
-export type BillingProviderKind = 'google_play_billing' | 'kofi_checkout';
-
 export interface PlayBillingState {
   available: boolean;
   ready: boolean;
@@ -47,35 +40,11 @@ export interface PlayBillingEvent extends PlayBillingState {
   orderId?: string;
 }
 
-export interface PaymentRequest {
-  sku: ShopProductSku;
-  currency: CookieCurrencyCode;
-  userId?: string;
-}
-
-export interface PaymentResult {
-  status: 'completed' | 'pending' | 'redirected' | 'cancelled' | 'error';
-  provider: BillingProviderKind;
-  checkoutUrl?: string;
-  transactionId?: string;
-  message: string;
-}
-
 interface MudaiNativeBillingBridge {
   isPlayBillingAvailable?: () => boolean;
   getPlayBillingStateJson?: () => string;
   launchPlayBillingPurchase?: (productId: string) => void;
   restorePlayBillingPurchases?: () => void;
-}
-
-interface DigitalGoodsServiceLike {
-  getDetails?: (itemIds: string[]) => Promise<unknown[]>;
-}
-
-declare global {
-  interface Window {
-    getDigitalGoodsService?: (serviceProvider: string) => Promise<DigitalGoodsServiceLike>;
-  }
 }
 
 const DEFAULT_PLAY_STATE: PlayBillingState = {
@@ -167,21 +136,6 @@ export function restoreNativePlayBilling(): boolean {
   }
 }
 
-/**
- * Resolves the active billing provider:
- * - Android app: Native Google Play Billing (Google Play Store & Google Pay)
- * - Web / TWA: Digital Goods API if present, otherwise Ko-fi web checkout
- */
-export function getActiveBillingProvider(): BillingProviderKind {
-  if (isAndroidStandaloneWebView() || isNativePlayBillingAvailable()) {
-    return 'google_play_billing';
-  }
-  if (typeof window !== 'undefined' && typeof window.getDigitalGoodsService === 'function') {
-    return 'google_play_billing';
-  }
-  return 'kofi_checkout';
-}
-
 export function getFormattedProductPrice(
   product: ShopProduct,
   currency: CookieCurrencyCode,
@@ -191,41 +145,4 @@ export function getFormattedProductPrice(
     return playState.formattedPrice;
   }
   return formatCurrencyAmount(currency, product.priceMultiplier);
-}
-
-export async function triggerShopPayment(req: PaymentRequest): Promise<PaymentResult> {
-  const product = SHOP_PRODUCTS.find((p) => p.sku === req.sku);
-  if (!product) {
-    return {
-      status: 'error',
-      provider: 'kofi_checkout',
-      message: 'Unknown support item.',
-    };
-  }
-
-  // 1. Native Android Google Play Billing (Google Play Store / Google Pay)
-  if (isAndroidStandaloneWebView() || isNativePlayBillingAvailable()) {
-    const launched = launchNativePlayBilling(req.sku);
-    if (launched) {
-      return {
-        status: 'pending',
-        provider: 'google_play_billing',
-        message: 'Opening Google Play checkout...',
-      };
-    }
-    return {
-      status: 'error',
-      provider: 'google_play_billing',
-      message: 'Google Play Billing is unavailable on this device right now. Please install Mudai from Google Play and try again.',
-    };
-  }
-
-  // 2. Web checkout fallback (browser only — never reachable on Android)
-  const checkoutUrl = getCookieCheckoutUrl();
-  return {
-    status: 'redirected',
-    provider: 'kofi_checkout',
-    checkoutUrl,
-    message: 'Complete checkout on the web, then enter your emailed MUDAI code in Redeem Code.',
-  };
 }

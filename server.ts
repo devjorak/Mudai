@@ -145,12 +145,17 @@ async function fetchWithSafeRedirects(
       throw new Error('Only HTTPS URLs are permitted.');
     }
 
+    const isImageReq = accept.startsWith('image/');
     const headers: Record<string, string> = {
       'User-Agent':
-        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36 MudaiReader/1.0',
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
       Accept: accept,
       'Accept-Language': 'en-US,en;q=0.9',
     };
+    if (isImageReq) {
+      headers['Sec-Fetch-Dest'] = 'image';
+      headers['Sec-Fetch-Mode'] = 'no-cors';
+    }
     if (referer) {
       headers.Referer = referer;
     }
@@ -568,6 +573,9 @@ async function startServer() {
 
   const LIVE_PROVIDERS = new Set<LiveProviderId>([
     'asura',
+    'violet',
+    'rizz',
+    'manhuaplus',
     'comix',
     'weebcentral',
     'flame',
@@ -603,7 +611,7 @@ async function startServer() {
     const seriesId = String(req.params.seriesId || '').trim();
     const sourceId =
       typeof req.query.sourceId === 'string' ? req.query.sourceId.slice(0, 64) : undefined;
-    if (!seriesId || seriesId.length > 140) {
+    if (!seriesId || seriesId.length > 200) {
       res.status(400).json({error: 'Invalid series ID.'});
       return;
     }
@@ -620,7 +628,7 @@ async function startServer() {
 
   app.get('/api/sources/live/pages/:chapterId', async (req: Request, res: Response) => {
     const chapterId = String(req.params.chapterId || '').trim();
-    if (!chapterId || chapterId.length > 140) {
+    if (!chapterId || chapterId.length > 200) {
       res.status(400).json({error: 'Invalid chapter ID.'});
       return;
     }
@@ -803,19 +811,35 @@ async function startServer() {
         parsedImg = null;
       }
 
-      const upstream =
-        parsedImg && MANGADEX_IMAGE_HOST_REGEX.test(parsedImg.hostname)
-          ? await fetch(parsedImg.toString(), {
-              headers: {'User-Agent': 'MudaiReaderPWA/1.3'},
-              signal: AbortSignal.timeout(15000),
-            })
-          : (
-              await fetchWithSafeRedirects(rawUrl, {
-                timeoutMs: 15000,
-                accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-                referer: safeReferer,
-              })
-            ).response;
+      let upstream: globalThis.Response;
+      if (parsedImg && MANGADEX_IMAGE_HOST_REGEX.test(parsedImg.hostname)) {
+        upstream = await fetch(parsedImg.toString(), {
+          headers: {'User-Agent': 'MudaiReaderPWA/1.3'},
+          signal: AbortSignal.timeout(15000),
+        });
+      } else {
+        const imgAccept = 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8';
+        upstream = (
+          await fetchWithSafeRedirects(rawUrl, {
+            timeoutMs: 15000,
+            accept: imgAccept,
+            referer: safeReferer,
+          })
+        ).response;
+        if (!upstream.ok && (upstream.status === 403 || upstream.status === 401 || upstream.status === 404)) {
+          const altRef = safeReferer ? undefined : parsedImg ? `${parsedImg.origin}/` : undefined;
+          if (altRef !== safeReferer) {
+            const retry = await fetchWithSafeRedirects(rawUrl, {
+              timeoutMs: 12000,
+              accept: imgAccept,
+              referer: altRef,
+            });
+            if (retry.response.ok) {
+              upstream = retry.response;
+            }
+          }
+        }
+      }
       if (!upstream.ok) {
         res.status(upstream.status).end();
         return;

@@ -65,10 +65,18 @@ interface ReaderViewProps {
   initialChapterId: string;
   initialPage?: number;
   onClose: () => void;
-  onOpenSupport?: () => void;
 }
 
-type AutoScrollSpeed = 0 | 1 | 2 | 3;
+type AutoScrollSpeed = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+const AUTO_SCROLL_PX_PER_SEC: Record<AutoScrollSpeed, number> = {
+  0: 0,
+  1: 65,
+  2: 130,
+  3: 210,
+  4: 315,
+  5: 445,
+  6: 620,
+};
 
 const READER_PREFS_KEY = 'mudai_reader_comfort_v1';
 const GUIDE_SEEN_KEY = 'mudai_reader_guide_seen_v1';
@@ -131,7 +139,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   initialChapterId,
   initialPage = 0,
   onClose,
-  onOpenSupport,
 }) => {
   const {
     library,
@@ -814,16 +821,16 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     });
   }, [syncScrollMetrics]);
 
-  // Smooth rAF auto-scroll for Long Strip modes (0.7x relaxed, 1x normal, 2x brisk)
+  // Smooth subpixel-accurate rAF auto-scroll for Long Strip modes (1x up to 6x at native 60-144Hz)
   useEffect(() => {
     if (!isStripMode || autoScrollSpeed === 0 || loading) return;
     let frameId = 0;
     let lastTs = performance.now();
-    const pixelsPerSecond =
-      autoScrollSpeed === 1 ? 48 : autoScrollSpeed === 2 ? 96 : 195;
+    let subpixelAccum = 0;
+    const pixelsPerSecond = AUTO_SCROLL_PX_PER_SEC[autoScrollSpeed];
 
     const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
       lastTs = now;
       const container = stripContainerRef.current;
       if (container) {
@@ -832,7 +839,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           setAutoScrollSpeed(0);
           return;
         }
-        container.scrollTop += pixelsPerSecond * dt;
+        subpixelAccum += pixelsPerSecond * dt;
+        const step = Math.trunc(subpixelAccum);
+        if (step >= 1) {
+          container.scrollTop += step;
+          subpixelAccum -= step;
+        }
       }
       frameId = requestAnimationFrame(tick);
     };
@@ -1194,16 +1206,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       else if (detail === 'prev') goPrevPage();
     };
 
-    const nativeBridge = (
-      window as unknown as {MudaiNative?: {setReaderActive?: (active: boolean) => void}}
-    ).MudaiNative;
-    nativeBridge?.setReaderActive?.(true);
-
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('mudai-volume-key', onVolumeKey);
     return () => {
-      nativeBridge?.setReaderActive?.(false);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('mudai-volume-key', onVolumeKey);
@@ -1221,6 +1227,35 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     goNextPage,
     goPrevPage,
   ]);
+
+  // True fullscreen immersive mode on mount/unmount (hides battery/clock/nav bar while reading)
+  useEffect(() => {
+    const nativeBridge = (
+      window as unknown as {
+        MudaiNative?: {
+          setReaderActive?: (active: boolean) => void;
+          setReaderHudVisible?: (visible: boolean) => void;
+        };
+      }
+    ).MudaiNative;
+    document.documentElement.classList.add('mudai-reader-fullscreen');
+    nativeBridge?.setReaderActive?.(true);
+    return () => {
+      document.documentElement.classList.remove('mudai-reader-fullscreen');
+      nativeBridge?.setReaderHudVisible?.(false);
+      nativeBridge?.setReaderActive?.(false);
+    };
+  }, []);
+
+  // Reveal Android status & navigation bars ONLY when user taps the middle (HUD or modal open)
+  useEffect(() => {
+    const nativeBridge = (
+      window as unknown as {
+        MudaiNative?: {setReaderHudVisible?: (visible: boolean) => void};
+      }
+    ).MudaiNative;
+    nativeBridge?.setReaderHudVisible?.(Boolean(hudVisible || settingsOpen || chapterListOpen));
+  }, [hudVisible, settingsOpen, chapterListOpen]);
 
   // Double tap & tap zones (with scroll-stop tap guard + swipe suppression)
   const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -1597,11 +1632,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     >
       {/* Top Auto-Hiding Apple 3D Liquid Glass HUD */}
       <header
-        className={`fixed top-0 left-0 right-0 z-30 px-2.5 sm:px-5 pt-2 pt-safe pointer-events-none transition-all duration-250 ease-out ${
+        className={`fixed top-0 left-0 right-0 z-30 px-2.5 sm:px-5 pt-safe-2 pointer-events-none transition-all duration-250 ease-out ${
           hudVisible ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
         }`}
       >
-        <div className="liquid-glass-lens pointer-events-auto mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-1.5 sm:gap-2 rounded-2xl px-1.5 sm:px-3 overflow-hidden">
+        <div className="liquid-glass-lens pointer-events-auto mx-auto flex h-[58px] sm:h-14 w-full max-w-5xl items-center justify-between gap-1.5 sm:gap-2 rounded-2xl px-2 sm:px-3 overflow-hidden">
           <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
             <button
               type="button"
@@ -1772,10 +1807,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             className={`h-full w-full overflow-y-auto overflow-x-auto ${canvasBgClass} overscroll-contain overscroll-x-contain no-scrollbar`}
           >
             <div
-              className="mx-auto flex flex-col items-center pt-16 pb-28"
+              className="mx-auto flex flex-col items-center pt-0 pb-16"
               style={{
                 width: `${Math.round(100 * zoom)}%`,
-                maxWidth: zoom === 1 ? '820px' : `${Math.round(820 * zoom)}px`,
+                maxWidth: zoom === 1 ? '860px' : `${Math.round(860 * zoom)}px`,
                 gap: `${effectiveStripGapPx}px`,
                 paddingLeft: `${proPrefs.sidePaddingPx}px`,
                 paddingRight: `${proPrefs.sidePaddingPx}px`,
@@ -1838,7 +1873,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         onError={() =>
                           setFailedPages((prev) => ({...prev, [idx]: true}))
                         }
-                        className="block w-full h-auto select-none"
+                        className="mudai-hd-image block w-full h-auto select-none"
                       />
                     )}
                   </div>
@@ -2100,7 +2135,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     onError={() =>
                       setFailedPages((prev) => ({...prev, [pageIdx]: true}))
                     }
-                    className={`block select-none ${
+                    className={`mudai-hd-image block select-none ${
                       isDualPairActive
                         ? 'max-h-full max-w-[calc(50%-3px)] w-auto h-auto object-contain'
                         : zoomFit === 'fit_height'
@@ -3118,33 +3153,42 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               )}
 
               {isStripMode && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setAutoScrollSpeed((prev) => ((prev + 1) % 4) as AutoScrollSpeed)
-                  }
-                  aria-label="Toggle smooth auto scroll"
-                  className={`liquid-hud-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap ${
-                    autoScrollSpeed > 0
-                      ? 'liquid-hud-btn-active'
-                      : 'text-[#CBD5E1] hover:text-white'
-                  }`}
-                >
-                  {autoScrollSpeed > 0 ? (
-                    <Pause className="h-3.5 w-3.5" />
-                  ) : (
+                autoScrollSpeed === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setAutoScrollSpeed(1)}
+                    aria-label="Start smooth auto scroll"
+                    className="liquid-hud-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap text-[#CBD5E1] hover:text-white"
+                  >
                     <Play className="h-3.5 w-3.5" />
-                  )}
-                  <span className="tabular-nums">
-                    {autoScrollSpeed === 0
-                      ? 'Auto'
-                      : autoScrollSpeed === 1
-                        ? '0.7x'
-                        : autoScrollSpeed === 2
-                          ? '1x'
-                          : '2x'}
-                  </span>
-                </button>
+                    <span>Auto</span>
+                  </button>
+                ) : (
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAutoScrollSpeed((prev) =>
+                          prev >= 6 ? 1 : ((prev + 1) as AutoScrollSpeed),
+                        )
+                      }
+                      aria-label={`Auto scroll speed ${autoScrollSpeed}x, tap to increase up to 6x`}
+                      title="Tap to step speed (1x to 6x)"
+                      className="liquid-hud-btn liquid-hud-btn-active inline-flex min-h-[38px] items-center gap-1 rounded-full px-3 text-xs font-semibold tabular-nums whitespace-nowrap"
+                    >
+                      <span>{autoScrollSpeed}x</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAutoScrollSpeed(0)}
+                      aria-label="Stop auto scroll"
+                      title="Stop auto scroll"
+                      className="liquid-hud-btn inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full text-[#E4E4E7] hover:text-white"
+                    >
+                      <Pause className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )
               )}
 
               <button

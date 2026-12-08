@@ -14,7 +14,7 @@ import {
 import {useAppUpdate, useOnlineStatus, usePWAInstall} from '../hooks/usePWAInstall';
 import {MAC_BACKDROP_TRANSITION} from '../services/macMotion';
 
-export const InstallGuideModal: React.FC<{
+const InstallGuideModal: React.FC<{
   open: boolean;
   onClose: () => void;
   defaultTab?: 'android' | 'desktop' | 'ios';

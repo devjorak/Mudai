@@ -178,9 +178,24 @@ const DEPRECATED_MUDAI_EXT_IDS = new Set([
   'mudai_isekai',
   'mudai_romance',
   'mudai_scifi',
+  'comix',
 ]);
 
-const BUILTIN_SEED_FLAG_KEY = 'mudai_builtin_sources_v2';
+const BUILTIN_MANUAL_MIGRATION_KEY = 'mudai_manual_install_v1';
+const AUTO_SEEDED_BUILTIN_IDS = new Set([
+  'mudai_all',
+  'mudai_manhwa',
+  'mudai_manga',
+  'violet',
+  'asura',
+  'rizz',
+  'flame',
+  'manhuaplus',
+  'weebcentral',
+  'mangakatana',
+  'mangapill',
+  'local',
+]);
 
 function withBuiltInMudaiStore(stores: ExtensionStoreRepo[]): ExtensionStoreRepo[] {
   const withoutBuiltIn = stores.filter((s) => s.id !== BUILTIN_MUDAI_STORE_ID && !s.isBuiltIn);
@@ -196,12 +211,12 @@ function withBuiltInMudaiCatalog(
   };
 }
 
-function ensureBuiltInMudaiExtensions(list: SourceExtension[]): SourceExtension[] {
-  let alreadySeeded = false;
+function sanitizeExtensionsList(list: SourceExtension[], fromCloud = false): SourceExtension[] {
+  let migratedToManual = false;
   try {
-    alreadySeeded = localStorage.getItem(BUILTIN_SEED_FLAG_KEY) === '1';
+    migratedToManual = localStorage.getItem(BUILTIN_MANUAL_MIGRATION_KEY) === '1';
   } catch {
-    alreadySeeded = false;
+    migratedToManual = true;
   }
 
   const cleaned = list.filter((ext) => {
@@ -209,22 +224,20 @@ function ensureBuiltInMudaiExtensions(list: SourceExtension[]): SourceExtension[
     return ext.type === 'local' || !isPlaceholderRepoEntry(ext.name, ext.endpointUrl);
   });
 
-  if (alreadySeeded && cleaned.length > 0) {
-    return cleaned;
+  // One-time clean migration from earlier auto-seeded builds: start with nothing pre-installed
+  // so users explicitly click Install inside Sources before Discover populates.
+  if (!fromCloud && !migratedToManual) {
+    try {
+      localStorage.setItem(BUILTIN_MANUAL_MIGRATION_KEY, '1');
+    } catch {
+      // Ignore storage error
+    }
+    return cleaned.filter(
+      (ext) => !(ext.storeId === BUILTIN_MUDAI_STORE_ID && AUTO_SEEDED_BUILTIN_IDS.has(ext.id)),
+    );
   }
 
-  const byId = new Map(cleaned.map((e) => [e.id, e]));
-  for (const def of DEFAULT_EXTENSIONS) {
-    if (!byId.has(def.id)) {
-      byId.set(def.id, def);
-    }
-  }
-  try {
-    localStorage.setItem(BUILTIN_SEED_FLAG_KEY, '1');
-  } catch {
-    // Ignore storage error
-  }
-  return Array.from(byId.values());
+  return cleaned;
 }
 
 export interface ToastItem {
@@ -419,7 +432,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     loadJson(STORAGE_KEYS.logs, createInitialLogs()),
   );
   const [extensions, setExtensions] = useState<SourceExtension[]>(() =>
-    ensureBuiltInMudaiExtensions(loadJson(STORAGE_KEYS.extensions, DEFAULT_EXTENSIONS)),
+    sanitizeExtensionsList(loadJson(STORAGE_KEYS.extensions, DEFAULT_EXTENSIONS), false),
   );
   const [extensionStores, setExtensionStores] = useState<ExtensionStoreRepo[]>(() =>
     withBuiltInMudaiStore(loadJson(STORAGE_KEYS.stores, DEFAULT_EXTENSION_STORES)),
@@ -1115,7 +1128,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
                     addedAt: d.createdAt?.toMillis?.() ?? Date.now(),
                   });
                 });
-                setExtensions(ensureBuiltInMudaiExtensions(Array.from(cloudMap.values())));
+                setExtensions(sanitizeExtensionsList(Array.from(cloudMap.values()), true));
               }
             },
             (err) => {

@@ -23,14 +23,6 @@ export function syncNativeAdPolicy(isAdFree: boolean, isGuest: boolean): void {
   }
 }
 
-export function syncNativeAdFreeStatus(isAdFree: boolean): void {
-  try {
-    getNativeAdsBridge()?.setAdFreeStatus?.(Boolean(isAdFree));
-  } catch {
-    // Ignore outside Android standalone app
-  }
-}
-
 export interface AdCapReachedDetail {
   shown: number;
   cap: number;

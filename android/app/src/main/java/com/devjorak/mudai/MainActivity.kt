@@ -83,6 +83,7 @@ class MainActivity : AppCompatActivity() {
             Regex("^(uploads\\.mangadex\\.org|[a-z0-9-]+\\.mangadex\\.network)$", RegexOption.IGNORE_CASE)
     }
 
+    private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
     private var authPopupDialog: Dialog? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -90,6 +91,13 @@ class MainActivity : AppCompatActivity() {
 
     @Volatile
     private var isReaderActive: Boolean = false
+    @Volatile
+    private var isReaderHudVisible: Boolean = false
+    private var lastSystemBarLeftPx: Int = 0
+    private var lastSystemBarTopPx: Int = 0
+    private var lastSystemBarRightPx: Int = 0
+    private var lastSystemBarBottomPx: Int = 0
+    private var lastImeBottomPx: Int = 0
     private var lastBackPressAt: Long = 0L
 
     @Volatile
@@ -133,16 +141,20 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Pure OLED black system bars + real Android 15 (API 35) safe-area inset handling
-        // so the top header NEVER overlaps the status bar clock or camera cutout.
+        // True edge-to-edge transparent system bars so the Apple-style top header and bottom dock
+        // flow seamlessly behind the status bar, camera cutout, and gesture navigation bar.
         window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
         applyNativeMaxRefreshRate()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             @Suppress("DEPRECATION")
-            window.statusBarColor = Color.BLACK
+            window.statusBarColor = Color.TRANSPARENT
             @Suppress("DEPRECATION")
-            window.navigationBarColor = Color.BLACK
+            window.navigationBarColor = Color.TRANSPARENT
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.attributes = window.attributes.apply {
@@ -160,7 +172,7 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightNavigationBars = false
         }
 
-        val rootContainer = FrameLayout(this).apply {
+        rootContainer = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -191,13 +203,19 @@ class MainActivity : AppCompatActivity() {
         rootContainer.addView(webView)
         setContentView(rootContainer)
 
-        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, windowInsets ->
-            val insets = windowInsets.getInsets(
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, windowInsets ->
+            val sysBars = windowInsets.getInsetsIgnoringVisibility(
                 WindowInsetsCompat.Type.systemBars() or
-                    WindowInsetsCompat.Type.displayCutout() or
-                    WindowInsetsCompat.Type.ime()
+                    WindowInsetsCompat.Type.displayCutout()
             )
-            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            lastSystemBarLeftPx = sysBars.left
+            lastSystemBarTopPx = sysBars.top
+            lastSystemBarRightPx = sysBars.right
+            lastSystemBarBottomPx = sysBars.bottom
+            lastImeBottomPx = ime.bottom
+            applyRootInsetsPadding()
+            pushSafeInsetsToWebView()
             WindowInsetsCompat.CONSUMED
         }
 
@@ -238,6 +256,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         applyNativeMaxRefreshRate()
+        applyReaderImmersiveState()
         webView.onResume()
         updateCacheMode()
         MudaiPlayBillingManager.refreshPurchases()
@@ -247,6 +266,7 @@ class MainActivity : AppCompatActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             applyNativeMaxRefreshRate()
+            applyReaderImmersiveState()
         }
     }
 
@@ -310,6 +330,48 @@ class MainActivity : AppCompatActivity() {
                 lp.preferredDisplayModeId = bestMode.modeId
                 lp.preferredRefreshRate = bestMode.refreshRate
                 window.attributes = lp
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun applyRootInsetsPadding() {
+        if (!::rootContainer.isInitialized) return
+        // WebView always spans full edge-to-edge behind translucent status & gesture bars;
+        // only lift bottom when the soft keyboard (IME) is open outside the fullscreen reader.
+        val imePad = if (isReaderActive) 0 else lastImeBottomPx
+        rootContainer.setPadding(0, 0, 0, imePad)
+    }
+
+    private fun pushSafeInsetsToWebView() {
+        if (!::webView.isInitialized) return
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val topDp = (lastSystemBarTopPx / density).toInt()
+        val bottomDp = (lastSystemBarBottomPx / density).toInt()
+        val leftDp = (lastSystemBarLeftPx / density).toInt()
+        val rightDp = (lastSystemBarRightPx / density).toInt()
+        webView.post {
+            webView.evaluateJavascript(
+                "(function(){var s=document.documentElement.style;s.setProperty('--mudai-safe-top','${topDp}px');s.setProperty('--mudai-safe-bottom','${bottomDp}px');s.setProperty('--mudai-safe-left','${leftDp}px');s.setProperty('--mudai-safe-right','${rightDp}px');})();",
+                null
+            )
+        }
+    }
+
+    private fun applyReaderImmersiveState() {
+        try {
+            applyRootInsetsPadding()
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (isReaderActive) {
+                if (isReaderHudVisible) {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
             }
         } catch (_: Throwable) {
         }
@@ -446,6 +508,7 @@ class MainActivity : AppCompatActivity() {
                     "document.documentElement.classList.add('mudai-android');",
                     null
                 )
+                pushSafeInsetsToWebView()
             }
         }
 
@@ -596,13 +659,14 @@ class MainActivity : AppCompatActivity() {
                         error: WebResourceError?
                     ) {
                         if (request?.isForMainFrame == true) {
-                            val errDesc = error?.description?.toString()?.ifBlank { "Unable to load sign-in page." }
+                            val rawDesc = error?.description?.toString()?.ifBlank { "Unable to load sign-in page." }
                                 ?: "Unable to load sign-in page."
+                            val safeErrDesc = android.text.TextUtils.htmlEncode(rawDesc)
                             val fallbackHtml = """
                                 <!doctype html><html><body style="margin:0;background:#000;color:#F4F4F5;font-family:-apple-system,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;box-sizing:border-box;">
                                   <div style="max-width:340px;text-align:center;background:#111217;border:1px solid rgba(255,255,255,0.12);border-radius:20px;padding:20px;">
                                     <h2 style="margin:0 0 8px;font-size:16px;">Sign-In Page Unavailable</h2>
-                                    <p style="margin:0;font-size:13px;color:#A1A1AA;line-height:1.5;">${errDesc}</p>
+                                    <p style="margin:0;font-size:13px;color:#A1A1AA;line-height:1.5;">${safeErrDesc}</p>
                                   </div>
                                 </body></html>
                             """.trimIndent()
@@ -882,9 +946,14 @@ class MainActivity : AppCompatActivity() {
             } else {
                 null
             }
+            val cacheControl = if (resolvedPath.startsWith("assets/")) {
+                "public, max-age=31536000, immutable"
+            } else {
+                "no-cache"
+            }
             val headers = mapOf(
                 "Access-Control-Allow-Origin" to "*",
-                "Cache-Control" to "no-cache"
+                "Cache-Control" to cacheControl
             )
             return WebResourceResponse(mimeType, encoding, 200, "OK", headers, stream)
         }
@@ -997,14 +1066,36 @@ class MainActivity : AppCompatActivity() {
         }
         var conn: HttpURLConnection? = null
         return try {
-            val (opened, _) = openFollowedConnection(
+            val imgAccept = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+            var (opened, _) = openFollowedConnection(
                 rawUrl = rawUrl,
                 referer = rawRef,
-                accept = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                accept = imgAccept,
                 isImage = true
             )
             conn = opened
-            val code = conn.responseCode
+            var code = conn.responseCode
+            if (code == 401 || code == 403 || code == 404) {
+                val altRef = if (rawRef.isNotBlank()) "" else {
+                    try {
+                        val u = URL(rawUrl)
+                        "${u.protocol}://${u.host}/"
+                    } catch (_: Exception) {
+                        ""
+                    }
+                }
+                if (altRef != rawRef) {
+                    conn.disconnect()
+                    val retry = openFollowedConnection(
+                        rawUrl = rawUrl,
+                        referer = altRef,
+                        accept = imgAccept,
+                        isImage = true
+                    )
+                    conn = retry.first
+                    code = conn.responseCode
+                }
+            }
             if (code !in 200..299) {
                 return WebResourceResponse("text/plain", "utf-8", code, "Upstream Error", emptyMap(), ByteArrayInputStream(ByteArray(0)))
             }
@@ -1437,13 +1528,23 @@ class MainActivity : AppCompatActivity() {
         }
         @JavascriptInterface
         fun setReaderActive(active: Boolean) {
-            isReaderActive = active
             runOnUiThread {
+                isReaderActive = active
+                isReaderHudVisible = false
                 if (active) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 } else {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
+                applyReaderImmersiveState()
+            }
+        }
+
+        @JavascriptInterface
+        fun setReaderHudVisible(visible: Boolean) {
+            runOnUiThread {
+                isReaderHudVisible = visible
+                applyReaderImmersiveState()
             }
         }
 

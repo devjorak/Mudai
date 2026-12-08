@@ -107,7 +107,7 @@ export function buildCoverCandidates(rawSrc: string): string[] {
     }`;
     // 1. Current host's active proxy (re-normalizes any saved Library cover from another host!)
     push(`${apiOrigin}/api/proxy/image?${qs}`);
-    // 2. Direct CDN fallback with no-referrer (Flame, WeebCentral, Asura, Comix CDNs often serve directly!)
+    // 2. Direct CDN fallback with no-referrer (Flame, WeebCentral, Asura, Violet, Rizz CDNs often serve directly!)
     push(innerUrl);
     // 3. Fallback to official Vercel relay if current host proxy fails
     if (apiOrigin !== DEFAULT_GITHUB_PAGES_RELAY && !isAndroidAssetRuntime()) {
@@ -129,6 +129,8 @@ export const CoverImage: React.FC<CoverImageProps> = ({
   const candidates = useMemo(() => buildCoverCandidates(src), [src]);
   const [attemptIdx, setAttemptIdx] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [inView, setInView] = useState(priority);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
@@ -136,11 +138,31 @@ export const CoverImage: React.FC<CoverImageProps> = ({
     setLoaded(false);
   }, [src]);
 
+  useEffect(() => {
+    if (priority || inView) return;
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      {rootMargin: '420px 0px'},
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [priority, inView]);
+
   const activeSrc = candidates[attemptIdx] || '';
 
-  // Handle already-cached images immediately + prevent infinite pulsing if a proxy hangs
+  // Handle already-cached images immediately + stall recovery ONLY once near/in viewport
   useEffect(() => {
-    if (!activeSrc) return;
+    if (!activeSrc || !inView) return;
     const img = imgRef.current;
     if (img && img.complete) {
       if (img.naturalWidth > 0) {
@@ -159,7 +181,7 @@ export const CoverImage: React.FC<CoverImageProps> = ({
     }, LOAD_TIMEOUT_MS);
 
     return () => window.clearTimeout(timer);
-  }, [activeSrc, loaded]);
+  }, [activeSrc, loaded, inView]);
 
   if (!activeSrc) {
     return (
@@ -174,7 +196,10 @@ export const CoverImage: React.FC<CoverImageProps> = ({
   }
 
   return (
-    <div className={`relative overflow-hidden bg-[#0B0D12] [contain:layout_paint] ${className}`}>
+    <div
+      ref={containerRef}
+      className={`relative overflow-hidden bg-[#0B0D12] ring-1 ring-inset ring-white/[0.06] [contain:layout_paint] ${className}`}
+    >
       {!loaded && (
         <div
           className="absolute inset-0 flex items-center justify-center bg-[#12151E]"
@@ -183,23 +208,25 @@ export const CoverImage: React.FC<CoverImageProps> = ({
           <BookOpen className="h-7 w-7 text-[#64748B]/60" strokeWidth={1.5} />
         </div>
       )}
-      <img
-        ref={imgRef}
-        key={activeSrc}
-        src={activeSrc}
-        alt={alt}
-        referrerPolicy="no-referrer"
-        loading={priority ? 'eager' : 'lazy'}
-        decoding="async"
-        onLoad={() => setLoaded(true)}
-        onError={() => {
-          setLoaded(false);
-          setAttemptIdx((prev) => prev + 1);
-        }}
-        className={`h-full w-full object-cover transition-opacity duration-150 ${
-          loaded ? 'opacity-100' : 'opacity-0'
-        }`}
-      />
+      {inView && (
+        <img
+          ref={imgRef}
+          key={activeSrc}
+          src={activeSrc}
+          alt={alt}
+          referrerPolicy="no-referrer"
+          loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
+          onLoad={() => setLoaded(true)}
+          onError={() => {
+            setLoaded(false);
+            setAttemptIdx((prev) => prev + 1);
+          }}
+          className={`mudai-hd-image h-full w-full object-cover transition-opacity duration-150 ${
+            loaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      )}
     </div>
   );
 };

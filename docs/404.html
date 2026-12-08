@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Mudai</title>
+    <meta name="description" content="Mudai — A manhwa and manga reader with a dark mode, offline chapters, and sync." />
+    <meta property="og:title" content="Mudai" />
+    <meta property="og:description" content="Mudai — A manhwa and manga reader with a dark mode, offline chapters, and sync." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Mudai" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
+    <link rel="shortcut icon" type="image/png" href="./icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      html, body {
+        background-color: #000000;
+        color: #F5F7FA;
+        margin: 0;
+      }
+    </style>
+    <script>
+      (function () {
+        try {
+          var root = document.documentElement;
+          var host = (window.location && window.location.hostname) || '';
+          if (
+            host === 'appassets.androidplatform.net' ||
+            typeof window.MudaiNative !== 'undefined' ||
+            /android/i.test(navigator.userAgent || '')
+          ) {
+            root.classList.add('mudai-android');
+          }
+          if (localStorage.getItem('mudai_simple_mode_v1') === '1') {
+            root.classList.add('mudai-simple-mode');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        (function () {
+          var host = (window.location && window.location.hostname) || '';
+          var isPreviewHost =
+            host === 'localhost' ||
+            host === '127.0.0.1' ||
+            host === 'appassets.androidplatform.net' ||
+            host.indexOf('ais-dev-') === 0 ||
+            host.indexOf('ais-pre-') === 0;
+
+          if (isPreviewHost) {
+            var hadController = Boolean(navigator.serviceWorker.controller);
+            navigator.serviceWorker
+              .getRegistrations()
+              .then(function (regs) {
+                return Promise.all(
+                  regs.map(function (reg) {
+                    return reg.unregister();
+                  }),
+                );
+              })
+              .then(function () {
+                if ('caches' in window) {
+                  return caches.keys().then(function (keys) {
+                    return Promise.all(
+                      keys.map(function (key) {
+                        return caches.delete(key);
+                      }),
+                    );
+                  });
+                }
+              })
+              .then(function () {
+                if (hadController) {
+                  try {
+                    if (sessionStorage.getItem('mudai_sw_reset_v3') !== '1') {
+                      sessionStorage.setItem('mudai_sw_reset_v3', '1');
+                      window.location.reload();
+                    }
+                  } catch (e) {}
+                }
+              })
+              .catch(function () {});
+            return;
+          }
+
+          window.addEventListener('load', function () {
+            navigator.serviceWorker
+              .getRegistrations()
+              .then(function (regs) {
+                var cleanups = regs
+                  .filter(function (reg) {
+                    var scriptUrl =
+                      (reg.active && reg.active.scriptURL) ||
+                      (reg.installing && reg.installing.scriptURL) ||
+                      '';
+                    return scriptUrl.indexOf('dev-sw.js') !== -1;
+                  })
+                  .map(function (reg) {
+                    return reg.unregister();
+                  });
+                return Promise.all(cleanups);
+              })
+              .catch(function () {})
+              .finally(function () {
+                navigator.serviceWorker.register('./sw.js').catch(function () {
+                  /* Service worker registration skipped in unsupported environments */
+                });
+              });
+          });
+        })();
+      }
+    </script>
+    <script type="module" crossorigin src="./assets/index-BpT7kbbj.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BCcGOm1b.css">
+  </head>
+  <body class="bg-black text-[#F5F7FA] antialiased selection:bg-white/25 selection:text-white">
+    <div id="root"></div>
+  </body>
+</html>

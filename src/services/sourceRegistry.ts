@@ -35,7 +35,7 @@ export const BUILTIN_MUDAI_STORE: ExtensionStoreRepo = {
   repoUrl: 'https://mudai.app/builtin',
   websiteUrl: 'https://mudai.app',
   communityUrl: 'https://mudai.app',
-  description: 'Built-in Mudai sources, ready to read immediately.',
+  description: 'Built-in Mudai catalog with all manhwa and manga sources. Click Install All or pick sources to unlock Discover.',
   addedAt: 1,
   lastSyncedAt: Date.now(),
   isBuiltIn: true,
@@ -53,9 +53,10 @@ export const MUDAI_OFFICIAL_PACKAGES: StoreCatalogPackage[] = [
     language: 'en',
     formats: 'Manhwa & Manga',
     category: 'multi',
-    description: 'All-in-one built-in Mudai catalog for manhwa and manga.',
-    version: '2.0.0',
-    tags: ['Mudai', 'Manhwa', 'Manga', 'Built-in'],
+    featured: true,
+    description: 'All-in-one unified catalog combining every manhwa, manhua, webtoon, and manga source.',
+    version: '2.7.0',
+    tags: ['All-in-One', 'Manhwa', 'Manga', 'HD'],
   },
   {
     id: 'mudai_manhwa',
@@ -66,9 +67,10 @@ export const MUDAI_OFFICIAL_PACKAGES: StoreCatalogPackage[] = [
     language: 'en',
     formats: 'Manhwa / Webtoon',
     category: 'manhwa',
-    description: 'Full-color vertical manhwa and webtoon catalog.',
-    version: '2.0.0',
-    tags: ['Mudai', 'Manhwa', 'Webtoon', 'Full Color'],
+    featured: true,
+    description: 'Blended full-color manhwa, webtoon, and manhua updates from all manhwa sources.',
+    version: '2.7.0',
+    tags: ['Manhwa', 'Webtoon', 'Manhua', 'Full Color'],
   },
   {
     id: 'mudai_manga',
@@ -79,9 +81,114 @@ export const MUDAI_OFFICIAL_PACKAGES: StoreCatalogPackage[] = [
     language: 'en',
     formats: 'Manga',
     category: 'manga',
-    description: 'Ongoing and classic manga catalog.',
-    version: '2.0.0',
-    tags: ['Mudai', 'Manga', 'Classic', 'Ongoing'],
+    featured: true,
+    description: 'Blended ongoing and classic manga catalog from chapter 1 to latest.',
+    version: '2.7.0',
+    tags: ['Manga', 'Classic', 'Ongoing'],
+  },
+  {
+    id: 'violet',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Violet Scans',
+    type: 'store_pkg',
+    endpointUrl: 'https://violetmanga.com',
+    language: 'en',
+    formats: 'Manhwa / Webtoon',
+    category: 'manhwa',
+    description: 'Fast, always up-to-date HD manhwa and webtoon releases.',
+    version: '2.7.0',
+    tags: ['Manhwa', 'HD', 'Fast Updates'],
+  },
+  {
+    id: 'asura',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Asura Scans',
+    type: 'asura',
+    endpointUrl: 'https://asurascans.com',
+    language: 'en',
+    formats: 'Manhwa / Webtoon',
+    category: 'manhwa',
+    description: 'Action, fantasy, regression, and murim manhwa releases.',
+    version: '2.7.0',
+    tags: ['Manhwa', 'Action', 'Fantasy'],
+  },
+  {
+    id: 'rizz',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Rizz Fables',
+    type: 'store_pkg',
+    endpointUrl: 'https://rizzfables.com',
+    language: 'en',
+    formats: 'Manhwa / Webtoon',
+    category: 'manhwa',
+    description: 'Fast-updated full-color action and murim manhwa.',
+    version: '2.7.0',
+    tags: ['Manhwa', 'Action', 'Murim'],
+  },
+  {
+    id: 'flame',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'Flame Comics',
+    type: 'store_pkg',
+    endpointUrl: 'https://flamecomics.xyz',
+    language: 'en',
+    formats: 'Manhwa / Manhua',
+    category: 'manhwa',
+    description: 'High-quality manhwa and fantasy webtoon chapters.',
+    version: '2.7.0',
+    tags: ['Manhwa', 'Webtoon', 'Fantasy'],
+  },
+  {
+    id: 'manhuaplus',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'ManhuaPlus',
+    type: 'store_pkg',
+    endpointUrl: 'https://manhuaplus.org',
+    language: 'en',
+    formats: 'Manhua / Manhwa',
+    category: 'manhwa',
+    description: 'Daily updated cultivation, action, and fantasy manhua & manhwa.',
+    version: '2.7.0',
+    tags: ['Manhua', 'Manhwa', 'Daily'],
+  },
+  {
+    id: 'weebcentral',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'WeebCentral',
+    type: 'store_pkg',
+    endpointUrl: 'https://weebcentral.com',
+    language: 'en',
+    formats: 'Manga & Manhwa',
+    category: 'multi',
+    description: 'Complete chapter 1 to latest archive across top manga and manhwa.',
+    version: '2.7.0',
+    tags: ['Manga', 'Manhwa', 'Complete'],
+  },
+  {
+    id: 'mangakatana',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'MangaKatana',
+    type: 'store_pkg',
+    endpointUrl: 'https://mangakatana.com',
+    language: 'en',
+    formats: 'Manga & Manhwa',
+    category: 'manga',
+    description: 'Fast manga and manhwa library with deep back-catalogs.',
+    version: '2.7.0',
+    tags: ['Manga', 'Manhwa', 'Archive'],
+  },
+  {
+    id: 'mangapill',
+    storeId: BUILTIN_MUDAI_STORE_ID,
+    name: 'MangaPill',
+    type: 'store_pkg',
+    endpointUrl: 'https://mangapill.com',
+    language: 'en',
+    formats: 'Manga',
+    category: 'manga',
+    description: 'Complete classic and ongoing manga chapters with clean scans.',
+    version: '2.7.0',
+    tags: ['Manga', 'Classic', 'Archive'],
   },
   {
     id: 'local',
@@ -93,67 +200,15 @@ export const MUDAI_OFFICIAL_PACKAGES: StoreCatalogPackage[] = [
     formats: 'CBZ / ZIP / Images',
     category: 'offline',
     description: 'Read offline chapters and comic archives saved on your device.',
-    version: '2.0.0',
+    version: '2.7.0',
     tags: ['Offline', 'CBZ', 'ZIP', 'Local'],
   },
 ];
 
 export const STORE_PACKAGES_CATALOG: StoreCatalogPackage[] = [...MUDAI_OFFICIAL_PACKAGES];
 
-export const DEFAULT_EXTENSIONS: SourceExtension[] = [
-  {
-    id: 'mudai_all',
-    name: 'Mudai',
-    type: 'store_pkg',
-    endpointUrl: 'https://mudai.app/sources/all',
-    language: 'en',
-    storeId: BUILTIN_MUDAI_STORE_ID,
-    version: '2.0.0',
-    description: 'All-in-one built-in Mudai catalog for manhwa and manga.',
-    enabled: true,
-    pinned: true,
-    addedAt: 1,
-  },
-  {
-    id: 'mudai_manhwa',
-    name: 'Mudai Manhwa',
-    type: 'store_pkg',
-    endpointUrl: 'https://mudai.app/sources/manhwa',
-    language: 'en',
-    storeId: BUILTIN_MUDAI_STORE_ID,
-    version: '2.0.0',
-    description: 'Full-color vertical manhwa and webtoon catalog.',
-    enabled: true,
-    pinned: true,
-    addedAt: 2,
-  },
-  {
-    id: 'mudai_manga',
-    name: 'Mudai Manga',
-    type: 'store_pkg',
-    endpointUrl: 'https://mudai.app/sources/manga',
-    language: 'en',
-    storeId: BUILTIN_MUDAI_STORE_ID,
-    version: '2.0.0',
-    description: 'Ongoing and classic manga catalog.',
-    enabled: true,
-    pinned: true,
-    addedAt: 3,
-  },
-  {
-    id: 'local',
-    name: 'Local Files',
-    type: 'local',
-    endpointUrl: 'local://device',
-    language: 'en',
-    storeId: BUILTIN_MUDAI_STORE_ID,
-    version: '2.0.0',
-    description: 'Read offline chapters and comic archives saved on your device.',
-    enabled: true,
-    pinned: false,
-    addedAt: 4,
-  },
-];
+// Fresh installs start clean with zero pre-installed sources; users install Mudai manually in Sources.
+export const DEFAULT_EXTENSIONS: SourceExtension[] = [];
 
 /**
  * Compares two dotted version strings (e.g. "1.4.52" vs "1.4.48").
@@ -181,6 +236,8 @@ function matchCatalogAdapter(
 interface MudaiNativeBridge {
   fetchUrl?: (url: string) => string;
   setReaderActive?: (active: boolean) => void;
+  setReaderHudVisible?: (visible: boolean) => void;
+  getDisplayRefreshRate?: () => number;
   clearCacheAndReload?: () => void;
   checkForUpdates?: () => void;
   getNativeVersion?: () => string;
@@ -1143,8 +1200,17 @@ export function dedupeChaptersForReader(
       if (chPreferred) byNumber.set(key, ch);
       continue;
     }
-    const chOfficial = chSc === 'official' || chSc === 'weebcentral' || chSc === 'asura scans';
-    const exOfficial = exSc === 'official' || exSc === 'weebcentral' || exSc === 'asura scans';
+    const priorityGroups = new Set([
+      'official',
+      'weebcentral',
+      'violet scans',
+      'asura scans',
+      'rizz fables',
+      'flame comics',
+      'manhuaplus',
+    ]);
+    const chOfficial = priorityGroups.has(chSc);
+    const exOfficial = priorityGroups.has(exSc);
     if (chOfficial !== exOfficial) {
       if (chOfficial) byNumber.set(key, ch);
       continue;
@@ -1309,11 +1375,15 @@ export const mangadexAdapter: SourceAdapter = {
 function isLivePrefixedId(id: string): boolean {
   return (
     id.startsWith('asura__') ||
+    id.startsWith('violet__') ||
+    id.startsWith('rizz__') ||
+    id.startsWith('mplus__') ||
     id.startsWith('comix__') ||
     id.startsWith('weeb__') ||
     id.startsWith('flame__') ||
     id.startsWith('mk__') ||
-    id.startsWith('pill__')
+    id.startsWith('pill__') ||
+    id.startsWith('mp__')
   );
 }
 
@@ -1338,10 +1408,14 @@ interface RemoteLiveSeriesItem {
 
 type LiveAdapterProvider =
   | 'asura'
+  | 'violet'
+  | 'rizz'
+  | 'manhuaplus'
   | 'comix'
   | 'weebcentral'
   | 'flame'
   | 'mangakatana'
+  | 'mangapill'
   | 'mudai_manhwa'
   | 'mudai_manga';
 
@@ -1498,7 +1572,7 @@ function createLiveProviderAdapter(config: {
   };
 }
 
-// 3. Real Asura Scans Adapter (https://api.asurascans.com — Complete Ch. 1..latest)
+// Built-in provider adapters
 export const asuraAdapter: SourceAdapter = createLiveProviderAdapter({
   id: 'asura',
   provider: 'asura',
@@ -1508,16 +1582,41 @@ export const asuraAdapter: SourceAdapter = createLiveProviderAdapter({
   fallbackPreset: {langs: ['ko'], orderKey: 'order[latestUploadedChapter]'},
 });
 
-// 4. Real Comix Adapter (https://comix.to — Complete Ch. 1..latest)
+export const violetAdapter: SourceAdapter = createLiveProviderAdapter({
+  id: 'violet',
+  provider: 'violet',
+  name: 'Violet Scans',
+  type: 'store_pkg',
+  formatLock: 'manhwa',
+  fallbackPreset: {langs: ['ko'], orderKey: 'order[latestUploadedChapter]'},
+});
+
+export const rizzAdapter: SourceAdapter = createLiveProviderAdapter({
+  id: 'rizz',
+  provider: 'rizz',
+  name: 'Rizz Fables',
+  type: 'store_pkg',
+  formatLock: 'manhwa',
+  fallbackPreset: {langs: ['ko'], orderKey: 'order[latestUploadedChapter]'},
+});
+
+export const manhuaplusAdapter: SourceAdapter = createLiveProviderAdapter({
+  id: 'manhuaplus',
+  provider: 'manhuaplus',
+  name: 'ManhuaPlus',
+  type: 'store_pkg',
+  formatLock: 'manhwa',
+  fallbackPreset: {langs: ['zh', 'ko'], orderKey: 'order[latestUploadedChapter]'},
+});
+
 export const comixAdapter: SourceAdapter = createLiveProviderAdapter({
   id: 'comix',
   provider: 'comix',
-  name: 'Comix',
+  name: 'Mudai',
   type: 'comix',
   fallbackPreset: {orderKey: 'order[rating]'},
 });
 
-// 4b. Real WeebCentral Adapter (https://weebcentral.com — Complete Official Ch. 1..latest)
 export const weebcentralAdapter: SourceAdapter = createLiveProviderAdapter({
   id: 'weebcentral',
   provider: 'weebcentral',
@@ -1526,7 +1625,6 @@ export const weebcentralAdapter: SourceAdapter = createLiveProviderAdapter({
   fallbackPreset: {orderKey: 'order[followedCount]'},
 });
 
-// 4c. Real Flame Comics Adapter (https://flamecomics.xyz — Complete Ch. 1..latest)
 export const flameAdapter: SourceAdapter = createLiveProviderAdapter({
   id: 'flame',
   provider: 'flame',
@@ -1536,13 +1634,21 @@ export const flameAdapter: SourceAdapter = createLiveProviderAdapter({
   fallbackPreset: {langs: ['ko'], orderKey: 'order[followedCount]'},
 });
 
-// 4d. Real MangaKatana Adapter (https://mangakatana.com — Complete Manga & Manhwa)
 export const mangakatanaAdapter: SourceAdapter = createLiveProviderAdapter({
   id: 'mangakatana',
   provider: 'mangakatana',
   name: 'MangaKatana',
   type: 'store_pkg',
   fallbackPreset: {orderKey: 'order[followedCount]'},
+});
+
+export const mangapillAdapter: SourceAdapter = createLiveProviderAdapter({
+  id: 'mangapill',
+  provider: 'mangapill',
+  name: 'MangaPill',
+  type: 'store_pkg',
+  formatLock: 'manga',
+  fallbackPreset: {langs: ['ja'], orderKey: 'order[followedCount]'},
 });
 
 // 4e. Built-in Mudai Catalog Adapters
@@ -1798,6 +1904,9 @@ function inferLiveProviderForExtension(ext: SourceExtension): {
   const text = `${ext.id} ${ext.name} ${ext.endpointUrl}`.toLowerCase();
   const pkgMeta = STORE_PACKAGES_CATALOG.find((p) => p.id === ext.id);
 
+  if (id === 'violet' || text.includes('violet')) return {provider: 'violet', formatLock: 'manhwa'};
+  if (id === 'rizz' || text.includes('rizz')) return {provider: 'rizz', formatLock: 'manhwa'};
+  if (id === 'manhuaplus' || text.includes('manhuaplus')) return {provider: 'manhuaplus', formatLock: 'manhwa'};
   if (id === 'asura' || text.includes('asura')) return {provider: 'asura', formatLock: 'manhwa'};
   if (id === 'flame' || text.includes('flame')) return {provider: 'flame', formatLock: 'manhwa'};
   if (id === 'weebcentral' || id === 'mangasee' || text.includes('weebcentral') || text.includes('mangasee') || text.includes('mangalife')) {
@@ -1857,11 +1966,15 @@ export function resolveAdapter(sourceId: string, extensions: SourceExtension[]):
   if (sourceId === 'mudai_all') return mudaiAllAdapter;
   if (sourceId === 'mudai_manhwa') return mudaiManhwaAdapter;
   if (sourceId === 'mudai_manga') return mudaiMangaAdapter;
+  if (sourceId === 'violet') return violetAdapter;
   if (sourceId === 'asura') return asuraAdapter;
+  if (sourceId === 'rizz') return rizzAdapter;
+  if (sourceId === 'manhuaplus') return manhuaplusAdapter;
   if (sourceId === 'comix') return comixAdapter;
   if (sourceId === 'weebcentral') return weebcentralAdapter;
   if (sourceId === 'flame') return flameAdapter;
   if (sourceId === 'mangakatana') return mangakatanaAdapter;
+  if (sourceId === 'mangapill') return mangapillAdapter;
   if (sourceId === 'mangadex') return mangadexAdapter;
   if (sourceId === 'local') return localPacksAdapter;
   const matched = extensions.find((e) => e.id === sourceId);
