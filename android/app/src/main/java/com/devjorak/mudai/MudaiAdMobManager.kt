@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.edit
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
@@ -92,7 +93,10 @@ object MudaiAdMobManager {
         val today = todayKey()
         val storedDay = prefs.getString(KEY_AD_DAY, null)
         if (storedDay != today) {
-            prefs.edit().putString(KEY_AD_DAY, today).putInt(KEY_AD_COUNT, 0).apply()
+            prefs.edit {
+                putString(KEY_AD_DAY, today)
+                putInt(KEY_AD_COUNT, 0)
+            }
             return 0
         }
         return prefs.getInt(KEY_AD_COUNT, 0)
@@ -106,7 +110,10 @@ object MudaiAdMobManager {
         val storedDay = prefs.getString(KEY_AD_DAY, null)
         val current = if (storedDay == today) prefs.getInt(KEY_AD_COUNT, 0) else 0
         val next = current + 1
-        prefs.edit().putString(KEY_AD_DAY, today).putInt(KEY_AD_COUNT, next).apply()
+        prefs.edit {
+            putString(KEY_AD_DAY, today)
+            putInt(KEY_AD_COUNT, next)
+        }
         return next
     }
 
@@ -118,14 +125,15 @@ object MudaiAdMobManager {
         if (prefs.getString(KEY_CAP_THANKED_DAY, null) == today) {
             return false
         }
-        prefs.edit().putString(KEY_CAP_THANKED_DAY, today).apply()
+        prefs.edit {
+            putString(KEY_CAP_THANKED_DAY, today)
+        }
         return true
     }
 
     private fun hasRemainingDailyQuota(): Boolean {
         val cap = currentDailyCap()
-        if (cap <= 0) return false
-        return getTodayShownCount() < cap
+        return cap > 0 && getTodayShownCount() < cap
     }
 
     fun initialize(
@@ -133,11 +141,12 @@ object MudaiAdMobManager {
         onCapReached: ((shown: Int, cap: Int, isGuest: Boolean) -> Unit)? = null
     ) {
         appContext = context.applicationContext
-        if (onCapReached != null) {
-            onDailyCapReached = onCapReached
-        }
+        onCapReached?.let { onDailyCapReached = it }
         if (!BuildConfig.ADMOB_ENABLED || !hasRemainingDailyQuota()) return
-        if (!initialized.compareAndSet(false, true)) return
+        if (!initialized.compareAndSet(false, true)) {
+            mainHandler.post { preloadInterstitial() }
+            return
+        }
 
         bgExecutor.execute {
             try {
@@ -157,7 +166,7 @@ object MudaiAdMobManager {
     }
 
     fun setAdPolicy(adFree: Boolean, isGuest: Boolean) {
-        isAdFree = adFree
+        isAdFree = adFree || MudaiPlayBillingManager.isAdFreeOwned()
         isGuestMode = isGuest
 
         if (!hasRemainingDailyQuota()) {
@@ -269,11 +278,7 @@ object MudaiAdMobManager {
                 object : InterstitialAdLoadCallback() {
                     override fun onAdLoaded(ad: InterstitialAd) {
                         loading.set(false)
-                        if (!hasRemainingDailyQuota()) {
-                            interstitialAd = null
-                        } else {
-                            interstitialAd = ad
-                        }
+                        interstitialAd = if (hasRemainingDailyQuota()) ad else null
                     }
 
                     override fun onAdFailedToLoad(loadAdError: LoadAdError) {

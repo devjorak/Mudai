@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.core.content.edit
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
@@ -66,6 +67,7 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
         if (billingClient == null) {
             billingClient = BillingClient.newBuilder(ctx)
                 .setListener(this)
+                .enableAutoServiceReconnection()
                 .enablePendingPurchases(
                     PendingPurchasesParams.newBuilder()
                         .enableOneTimeProducts()
@@ -91,6 +93,7 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
 
     fun isAvailable(): Boolean = billingClient != null
 
+    @Suppress("unused")
     fun isAdFreeOwned(): Boolean = ownedAdFree.get()
 
     fun getStateJson(): String {
@@ -296,8 +299,8 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
 
         client.queryProductDetailsAsync(params) { billingResult, queryProductDetailsResult ->
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                val productDetailsList = queryProductDetailsResult.productDetailsList.orEmpty()
-                val unfetchedList = queryProductDetailsResult.unfetchedProductList.orEmpty()
+                val productDetailsList = queryProductDetailsResult.productDetailsList
+                val unfetchedList = queryProductDetailsResult.unfetchedProductList
                 if (unfetchedList.isNotEmpty()) {
                     Log.w(
                         TAG,
@@ -439,12 +442,11 @@ object MudaiPlayBillingManager : PurchasesUpdatedListener {
     private fun markOwned(orderId: String?) {
         ownedAdFree.set(true)
         MudaiAdMobManager.setAdFree(true)
-        appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()?.apply {
+        appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit {
             putBoolean(KEY_OWNED_AD_FREE, true)
             if (!orderId.isNullOrBlank()) {
                 putString(KEY_ORDER_ID, orderId)
             }
-            apply()
         }
     }
 

@@ -6,7 +6,6 @@ import android.app.Dialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -46,6 +45,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.toColorInt
+import androidx.core.net.toUri
+import androidx.core.text.htmlEncode
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -87,7 +89,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var authPopupDialog: Dialog? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
-    private val appHost: String by lazy { Uri.parse(BuildConfig.MUDAI_APP_URL).host.orEmpty() }
+    private val appHost: String by lazy { BuildConfig.MUDAI_APP_URL.toUri().host.orEmpty() }
 
     @Volatile
     private var isReaderActive: Boolean = false
@@ -154,7 +156,10 @@ class MainActivity : AppCompatActivity() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
-            window.isStatusBarContrastEnforced = false
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                @Suppress("DEPRECATION")
+                window.isStatusBarContrastEnforced = false
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.attributes = window.attributes.apply {
@@ -305,7 +310,7 @@ class MainActivity : AppCompatActivity() {
             windowManager.defaultDisplay
         }
         if (direct != null) return direct
-        val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val dm = getSystemService(DISPLAY_SERVICE) as? DisplayManager
         return dm?.getDisplay(Display.DEFAULT_DISPLAY)
     }
 
@@ -405,7 +410,6 @@ class MainActivity : AppCompatActivity() {
         val settings = webView.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
-        settings.databaseEnabled = true
         settings.allowFileAccess = false
         settings.allowContentAccess = true
         settings.mediaPlaybackRequiresUserGesture = false
@@ -420,9 +424,7 @@ class MainActivity : AppCompatActivity() {
         webView.setInitialScale(0)
         settings.setSupportMultipleWindows(true)
         settings.javaScriptCanOpenWindowsAutomatically = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            settings.offscreenPreRaster = true
-        }
+        settings.offscreenPreRaster = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         val cleanUa = settings.userAgentString.replace("; wv", "")
         chromeUserAgent = cleanUa
@@ -533,7 +535,6 @@ class MainActivity : AppCompatActivity() {
                     )
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    settings.databaseEnabled = true
                     settings.javaScriptCanOpenWindowsAutomatically = true
                     settings.setSupportMultipleWindows(false)
                     settings.useWideViewPort = true
@@ -562,7 +563,7 @@ class MainActivity : AppCompatActivity() {
                 val topBar = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setBackgroundColor(Color.parseColor("#0B0C10"))
+                    setBackgroundColor("#0B0C10".toColorInt())
                     setPadding(dp(16), dp(10), dp(12), dp(10))
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -571,16 +572,16 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 val titleView = TextView(this@MainActivity).apply {
-                    text = "Sign in to Mudai"
-                    setTextColor(Color.parseColor("#F4F4F5"))
+                    setText(R.string.auth_dialog_title)
+                    setTextColor("#F4F4F5".toColorInt())
                     textSize = 15f
                     typeface = Typeface.DEFAULT_BOLD
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
 
                 val closeBtn = TextView(this@MainActivity).apply {
-                    text = "Close"
-                    setTextColor(Color.parseColor("#E4E4E7"))
+                    setText(R.string.auth_dialog_close)
+                    setTextColor("#E4E4E7".toColorInt())
                     textSize = 13f
                     typeface = Typeface.DEFAULT_BOLD
                     setPadding(dp(14), dp(8), dp(14), dp(8))
@@ -613,7 +614,7 @@ class MainActivity : AppCompatActivity() {
                     setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                         @Suppress("DEPRECATION")
-                        statusBarColor = Color.parseColor("#0B0C10")
+                        statusBarColor = "#0B0C10".toColorInt()
                         @Suppress("DEPRECATION")
                         navigationBarColor = Color.BLACK
                     }
@@ -661,7 +662,7 @@ class MainActivity : AppCompatActivity() {
                         if (request?.isForMainFrame == true) {
                             val rawDesc = error?.description?.toString()?.ifBlank { "Unable to load sign-in page." }
                                 ?: "Unable to load sign-in page."
-                            val safeErrDesc = android.text.TextUtils.htmlEncode(rawDesc)
+                            val safeErrDesc = rawDesc.htmlEncode()
                             val fallbackHtml = """
                                 <!doctype html><html><body style="margin:0;background:#000;color:#F4F4F5;font-family:-apple-system,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;box-sizing:border-box;">
                                   <div style="max-width:340px;text-align:center;background:#111217;border:1px solid rgba(255,255,255,0.12);border-radius:20px;padding:20px;">
@@ -1067,7 +1068,7 @@ class MainActivity : AppCompatActivity() {
         var conn: HttpURLConnection? = null
         return try {
             val imgAccept = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
-            var (opened, _) = openFollowedConnection(
+            val (opened, _) = openFollowedConnection(
                 rawUrl = rawUrl,
                 referer = rawRef,
                 accept = imgAccept,
@@ -1223,7 +1224,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isOnline(): Boolean {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val cm = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
         val network = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(network) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -1246,7 +1247,7 @@ class MainActivity : AppCompatActivity() {
             ).apply {
                 description = "Alerts when followed manga and manhwa release new chapters."
             }
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val manager = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager
             manager?.createNotificationChannel(channel)
         }
     }
@@ -1504,13 +1505,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkPlayStoreUpdates(forcePrompt: Boolean) {
+    private fun checkPlayStoreUpdates() {
         MudaiOtaUpdater.checkForOnlineUpdates(
             context = this,
-            forcePrompt = forcePrompt
+            forcePrompt = true
         )
     }
 
+    @Suppress("unused")
     inner class MudaiNativeBridge {
         @JavascriptInterface
         fun signInWithGoogle(serverClientId: String) {
@@ -1559,14 +1561,14 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun checkForUpdates() {
             runOnUiThread {
-                checkPlayStoreUpdates(forcePrompt = true)
+                checkPlayStoreUpdates()
             }
         }
 
         @JavascriptInterface
         fun openPlayStoreUpdates() {
             runOnUiThread {
-                checkPlayStoreUpdates(forcePrompt = true)
+                checkPlayStoreUpdates()
             }
         }
 
@@ -1688,15 +1690,19 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun showNativeNotification(title: String, body: String, tag: String): Boolean {
             if (currentNotificationStatus() != "granted") return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return false
+            }
             return try {
                 val launchIntent = Intent(this@MainActivity, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 }
-                val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                } else {
-                    PendingIntent.FLAG_UPDATE_CURRENT
-                }
+                val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 val pendingIntent = PendingIntent.getActivity(this@MainActivity, 0, launchIntent, pendingFlags)
                 val notification = NotificationCompat.Builder(this@MainActivity, NOTIFICATION_CHANNEL_ID)
                     .setSmallIcon(R.mipmap.ic_launcher)
@@ -1710,6 +1716,8 @@ class MainActivity : AppCompatActivity() {
                 val notifId = if (tag.isNotBlank()) tag.hashCode() else (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
                 NotificationManagerCompat.from(this@MainActivity).notify(notifId, notification)
                 true
+            } catch (_: SecurityException) {
+                false
             } catch (_: Exception) {
                 false
             }

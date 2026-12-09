@@ -234,7 +234,6 @@ interface MudaiNativeBridge {
   clearCacheAndReload?: () => void;
   checkForUpdates?: () => void;
   getNativeVersion?: () => string;
-  showUnityInterstitial?: () => void;
 }
 
 const MANGADEX_PUBLIC_API = 'https://api.mangadex.org';
