@@ -702,7 +702,7 @@ const ReaderShell: React.FC = () => {
         <OfflineIndicator onOpenDownloads={() => setActiveTab('downloads')} />
 
         {/* Full-Width Edge-to-Edge Apple-Grade Liquid Glass Top Header */}
-        <header className="mudai-top-bar-shell mudai-dock-top sticky top-0 z-30 w-full pt-safe">
+        <header className="mudai-top-bar-shell mudai-dock-top sticky top-0 z-30 w-full rounded-none pt-safe">
           <div className="mx-auto flex min-h-[68px] sm:min-h-[72px] w-full max-w-6xl items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-6 py-2">
             <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
               <motion.button
@@ -993,7 +993,7 @@ const ReaderShell: React.FC = () => {
         {/* Full-Width Filled 5-Tab Liquid Glass Bottom Dock (flush edge-to-edge, dead-center alignment) */}
         <nav
           aria-label="Primary navigation"
-          className="mudai-mobile-nav-shell mudai-dock-bottom fixed bottom-0 left-0 right-0 z-30 w-full pb-safe"
+          className="mudai-mobile-nav-shell mudai-dock-bottom fixed -bottom-[2px] -left-[2px] -right-[2px] z-30 rounded-none pb-safe-bleed"
         >
           <div className="mx-auto w-full max-w-4xl px-2.5 sm:px-6 py-2">
             <div className="grid grid-cols-5 h-[58px] sm:h-[62px] items-center gap-1">
@@ -1111,7 +1111,7 @@ const ReaderShell: React.FC = () => {
               <motion.div
                 key={`reader-${readerSession.series.id}-${readerSession.chapterId}`}
                 {...readerMotion}
-                className="fixed inset-0 z-50 overflow-hidden bg-black will-change-transform"
+                className="fixed inset-0 z-50 overflow-hidden bg-black"
               >
                 <ReaderView
                   series={readerSession.series}

@@ -36,8 +36,6 @@
 
   .mudai-hd-image {
     image-rendering: -webkit-optimize-contrast;
-    -webkit-backface-visibility: hidden;
-    backface-visibility: hidden;
   }
 
   button,
@@ -907,65 +905,55 @@ button.liquid-glass-subtle:hover:not(:disabled) .liquid-hover-glow-gold {
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.16) 0%, transparent 100%);
 }
 
-/* Precision Crystal Capsule Vertical Reader Scrollbar (zero backdrop-filter cost for 120fps scrubbing) */
+/* Ergonomic Crystal Capsule Vertical Reader Scrollbar (0 backdrop-filter cost for locked 120fps scrubbing) */
 .liquid-scroll-track {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(20, 20, 26, 0.72) 45%,
-    rgba(9, 9, 12, 0.86) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.20);
+  background: rgba(11, 11, 16, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.26),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.52),
-    0 10px 24px -6px rgba(0, 0, 0, 0.74);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+    0 10px 26px -6px rgba(0, 0, 0, 0.78),
+    0 0 0 0.5px rgba(0, 0, 0, 0.55);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 
 .liquid-scroll-track-active {
-  border-color: rgba(255, 255, 255, 0.36);
+  background: rgba(11, 11, 16, 0.94);
+  border-color: rgba(255, 255, 255, 0.42);
   box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.34),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.50),
-    0 10px 26px -6px rgba(0, 0, 0, 0.80),
-    0 0 16px -4px rgba(255, 255, 255, 0.22);
+    0 12px 28px -6px rgba(0, 0, 0, 0.84),
+    0 0 18px -4px rgba(255, 255, 255, 0.24);
 }
 
 .liquid-scroll-thumb {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.96) 0%,
-    rgba(228, 228, 231, 0.86) 100%
+    #ffffff 0%,
+    #e4e4e7 100%
   );
   border: none;
   box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 1),
-    0 2px 8px rgba(0, 0, 0, 0.52),
-    0 0 8px rgba(255, 255, 255, 0.20);
+    0 2px 6px rgba(0, 0, 0, 0.48),
+    0 0 8px rgba(255, 255, 255, 0.22);
 }
 
 .liquid-scroll-thumb-active {
   background: #ffffff;
   box-shadow:
-    0 2px 10px rgba(0, 0, 0, 0.58),
-    0 0 16px rgba(255, 255, 255, 0.52);
+    0 2px 10px rgba(0, 0, 0, 0.54),
+    0 0 16px rgba(255, 255, 255, 0.56);
 }
 
-/* Cohesive Liquid Glass Scrub Callout (tuned 12px GPU blur for instant tracking) */
-.liquid-scrub-callout {
+/* Crisp Zero-Blur High-Contrast Scrub Callout & Rail Counter Pill (zero per-frame WebView blur stalls) */
+.liquid-scrub-callout,
+.liquid-rail-badge {
   background: linear-gradient(
-    158deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(18, 18, 24, 0.78) 50%,
-    rgba(9, 9, 12, 0.88) 100%
+    165deg,
+    rgba(24, 24, 32, 0.95) 0%,
+    rgba(10, 10, 14, 0.96) 100%
   );
-  -webkit-backdrop-filter: blur(12px) saturate(160%);
-  backdrop-filter: blur(12px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.30),
-    0 12px 26px -8px rgba(0, 0, 0, 0.82);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 10px 24px -6px rgba(0, 0, 0, 0.85);
 }
 
 /* Precision Centered Liquid Glass Horizontal Slider */
@@ -1011,46 +999,83 @@ button.liquid-glass-subtle:hover:not(:disabled) .liquid-hover-glow-gold {
   padding-top: max(env(safe-area-inset-top, 0px), var(--mudai-safe-top, 0px));
 }
 
-.pt-safe-2 {
-  padding-top: calc(max(env(safe-area-inset-top, 0px), var(--mudai-safe-top, 0px)) + 8px);
+.pt-safe-bleed {
+  padding-top: calc(max(env(safe-area-inset-top, 0px), var(--mudai-safe-top, 0px)) + 2px);
 }
 
-/* Fullscreen reader HUD safe-area clearance (uses native Android system bar insets when revealed) */
-html.mudai-reader-fullscreen .pt-safe {
-  padding-top: max(8px, env(safe-area-inset-top, 0px), var(--mudai-safe-top, 0px));
+.pb-safe-bleed {
+  padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--mudai-safe-bottom, 0px)) + 2px);
 }
 
-html.mudai-reader-fullscreen .pb-safe {
-  padding-bottom: max(10px, env(safe-area-inset-bottom, 0px), var(--mudai-safe-bottom, 0px));
-}
-
-/* Full-width edge-to-edge Apple-grade docked Liquid Glass header & bottom navigation bar */
+/* Full-width translucent Apple Liquid Glass docked header & bottom bar — filled flush to the brim */
 .mudai-dock-top {
+  border-radius: 0;
+  overflow: clip;
+  isolation: isolate;
   background: linear-gradient(
     180deg,
-    rgba(10, 10, 14, 0.90) 0%,
-    rgba(15, 15, 21, 0.80) 100%
+    rgba(9, 9, 14, 0.84) 0%,
+    rgba(16, 16, 26, 0.64) 56%,
+    rgba(22, 22, 34, 0.56) 100%
   );
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  -webkit-backdrop-filter: blur(22px) saturate(195%) contrast(1.04);
+  backdrop-filter: blur(22px) saturate(195%) contrast(1.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow:
-    inset 0 -0.75px 0 0 rgba(255, 255, 255, 0.06),
-    0 10px 28px -12px rgba(0, 0, 0, 0.88);
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.10),
+    0 12px 30px -12px rgba(0, 0, 0, 0.84);
+}
+
+.mudai-top-bar-shell {
+  box-shadow:
+    0 -4px 0 4px #09090e,
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.10),
+    0 12px 30px -12px rgba(0, 0, 0, 0.84);
 }
 
 .mudai-dock-bottom {
+  border-radius: 0;
+  overflow: clip;
+  isolation: isolate;
   background: linear-gradient(
     180deg,
-    rgba(16, 16, 22, 0.88) 0%,
-    rgba(8, 8, 12, 0.95) 100%
+    rgba(22, 22, 34, 0.56) 0%,
+    rgba(16, 16, 26, 0.66) 44%,
+    rgba(9, 9, 14, 0.86) 100%
   );
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  backdrop-filter: blur(14px) saturate(175%);
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(22px) saturate(195%) contrast(1.04);
+  backdrop-filter: blur(22px) saturate(195%) contrast(1.04);
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
-    0 -10px 28px -12px rgba(0, 0, 0, 0.90);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+    0 -12px 30px -12px rgba(0, 0, 0, 0.88);
+}
+
+/* Eliminates Skia/Chromium rounded-corner edge conflation bleed while HUD docks are open,
+   keeping outer curved display edges 100% sealed while preserving real artwork refraction behind the glass */
+.mudai-reader-hud-mask {
+  --mudai-mask-top: calc(max(env(safe-area-inset-top, 0px), var(--mudai-safe-top, 0px)) + 20px);
+  --mudai-mask-top-fade: calc(max(env(safe-area-inset-top, 0px), var(--mudai-safe-top, 0px)) + 38px);
+  --mudai-mask-bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--mudai-safe-bottom, 0px)) + 20px);
+  --mudai-mask-bottom-fade: calc(max(env(safe-area-inset-bottom, 0px), var(--mudai-safe-bottom, 0px)) + 38px);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent var(--mudai-mask-top),
+    #000 var(--mudai-mask-top-fade),
+    #000 calc(100% - var(--mudai-mask-bottom-fade)),
+    transparent calc(100% - var(--mudai-mask-bottom)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent var(--mudai-mask-top),
+    #000 var(--mudai-mask-top-fade),
+    #000 calc(100% - var(--mudai-mask-bottom-fade)),
+    transparent calc(100% - var(--mudai-mask-bottom)),
+    transparent 100%
+  );
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -1336,9 +1361,9 @@ html.mudai-scrolling::-webkit-scrollbar-thumb:active {
   background:
     linear-gradient(
       158deg,
-      rgba(28, 28, 34, 0.82) 0%,
-      rgba(14, 14, 18, 0.90) 52%,
-      rgba(8, 8, 11, 0.94) 100%
+      rgba(26, 26, 34, 0.86) 0%,
+      rgba(13, 13, 18, 0.92) 52%,
+      rgba(8, 8, 12, 0.97) 100%
     ) padding-box,
     linear-gradient(
       130deg,
@@ -1729,10 +1754,11 @@ html.mudai-simple-mode .liquid-slider-track {
   box-shadow: none !important;
 }
 
-html.mudai-simple-mode .liquid-scrub-callout {
+html.mudai-simple-mode .liquid-scrub-callout,
+html.mudai-simple-mode .liquid-rail-badge {
   background: #131317 !important;
   background-image: none !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
   box-shadow: none !important;
 }
 
@@ -1754,8 +1780,8 @@ html.mudai-simple-mode .mudai-mobile-nav-shell button:active:not(:disabled) {
   opacity: 1 !important;
 }
 
-/* Full-width, crisp OLED docked top header & bottom nav bar in Smooth Mode */
-html.mudai-simple-mode .mudai-top-bar-shell {
+/* Full-width, crisp OLED docked top header & bottom bar in Smooth Mode */
+html.mudai-simple-mode .mudai-dock-top {
   background: #0B0B0E !important;
   background-image: none !important;
   -webkit-backdrop-filter: none !important;
@@ -1764,7 +1790,12 @@ html.mudai-simple-mode .mudai-top-bar-shell {
   box-shadow: none !important;
 }
 
-html.mudai-simple-mode .mudai-mobile-nav-shell {
+html.mudai-simple-mode .mudai-top-bar-shell {
+  box-shadow: 0 -4px 0 4px #0B0B0E !important;
+}
+
+html.mudai-simple-mode .mudai-mobile-nav-shell,
+html.mudai-simple-mode .mudai-dock-bottom {
   background: #0B0B0E !important;
   background-image: none !important;
   -webkit-backdrop-filter: none !important;
