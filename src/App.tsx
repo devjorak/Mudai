@@ -809,7 +809,7 @@ const ReaderShell: React.FC = () => {
                       className={`relative flex h-[44px] w-[44px] sm:h-[46px] sm:w-[46px] items-center justify-center rounded-full transition-colors ${
                         updatesActive
                           ? 'text-white'
-                          : 'text-[#A1A1AA] hover:bg-white/[0.08] hover:text-white'
+                          : 'liquid-hud-btn text-[#A1A1AA] hover:text-white'
                       }`}
                     >
                       {!simpleMode && navGlowBurst?.tab === 'updates' && (
@@ -868,7 +868,7 @@ const ReaderShell: React.FC = () => {
                       className={`relative flex h-[44px] w-[44px] sm:h-[46px] sm:w-[46px] items-center justify-center rounded-full transition-colors ${
                         settingsActive
                           ? 'text-white'
-                          : 'text-[#A1A1AA] hover:bg-white/[0.08] hover:text-white'
+                          : 'liquid-hud-btn text-[#A1A1AA] hover:text-white'
                       }`}
                     >
                       {!simpleMode && navGlowBurst?.tab === 'settings' && (

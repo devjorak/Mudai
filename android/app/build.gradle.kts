@@ -37,7 +37,7 @@ android {
         applicationId = "com.devjorak.mudai"
         minSdk = 24
         targetSdk = 36
-        versionCode = 5
+        versionCode = 6
         versionName = "1.0.0"
 
         manifestPlaceholders["admobAppId"] = admobAppId

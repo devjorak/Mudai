@@ -56,13 +56,6 @@ interface ReadingInsightsModalProps {
   onRateSeries?: (series: Series, rating: number) => void;
 }
 
-const SHELF_LABELS: Record<ShelfType, string> = {
-  reading: 'Reading',
-  completed: 'Completed',
-  plan_to_read: 'Plan to Read',
-  on_hold: 'On Hold',
-};
-
 function formatDuration(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
   if (safe === 0) return '0 min';
@@ -742,22 +735,20 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                               </span>
                             </div>
 
-                            <p className="mt-0.5 text-xs text-[#A1A1AA] truncate font-mono tabular-nums">
-                              {row.format === 'manhwa' ? 'Manhwa' : 'Manga'} · {row.chaptersRead} ch ·{' '}
-                              {row.pagesRead}p
-                              {row.secPerChapter > 0
-                                ? ` · ~${formatCompactDuration(row.secPerChapter)}/ch`
-                                : ''}
-                              {row.sharePct > 0 ? ` · ${row.sharePct}% of total` : ''}
-                              {row.rating > 0 ? ` · ★ ${row.rating}/10` : ''}
+                            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#A1A1AA] font-mono tabular-nums">
+                              <span>{row.chaptersRead} ch</span>
+                              <span>· {row.pagesRead} pg</span>
+                              {row.rating > 0 ? <span>· ★ {row.rating}</span> : null}
                             </p>
 
-                            {row.author && (
-                              <p className="mt-0.5 text-[11px] text-[#71717A] truncate">
-                                {row.author}
-                                {row.lastChapterNumber ? ` · Last read Ch. ${row.lastChapterNumber}` : ''}
-                              </p>
-                            )}
+                            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#71717A]">
+                              <span>{row.format === 'manhwa' ? 'Manhwa' : 'Manga'}</span>
+                              {row.lastChapterNumber ? (
+                                <span className="font-mono tabular-nums">
+                                  · Ch. {row.lastChapterNumber}
+                                </span>
+                              ) : null}
+                            </p>
 
                             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/8">
                               <div
@@ -775,7 +766,7 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                                 onQuickResume(row.libraryItem!);
                               }}
                               aria-label={`Continue reading ${row.displayTitle}`}
-                              className="liquid-glass-subtle flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-[#E4E4E7] hover:bg-white hover:text-black transition-colors"
+                              className="liquid-glass-subtle flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-[#E4E4E7]"
                             >
                               <Play className="h-4 w-4 fill-current" />
                             </button>
@@ -1269,14 +1260,14 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                               >
                                 {displayTitle}
                               </button>
-                              <p className="mt-0.5 truncate text-xs text-[#A1A1AA] font-mono tabular-nums">
-                                {SHELF_LABELS[item.shelf]} ·{' '}
-                                {item.format === 'manhwa' ? 'Manhwa' : 'Manga'} ·{' '}
-                                {item.lastChapterNumber
-                                  ? `Ch. ${item.lastChapterNumber}`
-                                  : 'Not started'}
-                                {item.totalChapters > 0 ? `/${item.totalChapters}` : ''}
-                                {hrs > 0 ? ` · ${formatDuration(hrs)}` : ''}
+                              <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#A1A1AA] font-mono tabular-nums">
+                                <span>
+                                  {item.lastChapterNumber
+                                    ? `Ch. ${item.lastChapterNumber}`
+                                    : 'Unread'}
+                                  {item.totalChapters > 0 ? `/${item.totalChapters}` : ''}
+                                </span>
+                                {hrs > 0 ? <span>· {formatDuration(hrs)}</span> : null}
                               </p>
                               {item.totalChapters > 0 && (
                                 <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/8">

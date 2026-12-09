@@ -32,4 +32,4 @@ To activate the in-app **Buy with Google Play / GPay** button:
   - Purchase history — Managed by Google Play Billing for supporter unlock.
   - Device or other IDs (Advertising ID) — Used by Google Mobile Ads (AdMob) for ad serving.
 - **Target SDK**: API 36 (Android 16) — set in `android/app/build.gradle.kts`.
-- **Version**: `versionCode = 5`, `versionName = "1.0.0"`.
+- **Version**: `versionCode = 6`, `versionName = "1.0.0"`.

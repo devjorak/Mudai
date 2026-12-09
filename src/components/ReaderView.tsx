@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
   Download,
   EyeOff,
   HardDrive,
@@ -35,6 +36,7 @@ import {
 } from 'lucide-react';
 import {useApp} from '../context/AppContext';
 import {LiquidSegmentedControl, LiquidSlider, LiquidSwitch} from './LiquidControls';
+import {copyTextToClipboard, NativeActionSheet, useLongPress} from './NativeCopySheet';
 import {triggerFeedback, useFeedbackPrefs} from '../services/feedbackService';
 import {notifyNativeChapterCompleted} from '../services/adMobBridge';
 import {getOfflineChapterPages} from '../services/offlineStore';
@@ -312,9 +314,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setMomentPins(getPageMoments(series.id));
   }, [series.id]);
 
+  const [titleMenuOpen, setTitleMenuOpen] = useState(false);
+  const readerTitleLongPress = useLongPress(() => setTitleMenuOpen(true));
+
   // Dual-page wide landscape spread detection + per-page retry states
   const [widePages, setWidePages] = useState<Record<number, boolean>>({});
   const [failedPages, setFailedPages] = useState<Record<number, boolean>>({});
+  const [firstPageReady, setFirstPageReady] = useState(false);
   const [pageRetryNonce, setPageRetryNonce] = useState<Record<number, number>>({});
   const [failoverLoading, setFailoverLoading] = useState(false);
   const [failoverSourceName, setFailoverSourceName] = useState<string | null>(null);
@@ -325,6 +331,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [loadedFromOffline, setLoadedFromOffline] = useState(false);
   const [currentPage, setCurrentPage] = useState(initialPage);
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  const failedPageCount = useMemo(
+    () => Object.values(failedPages).filter(Boolean).length,
+    [failedPages],
+  );
+  const showStripBookLoader =
+    pages.length > 0 && !firstPageReady && failedPageCount < pages.length;
 
   // Live reading pace tracker for dynamic chapter ETA (~3m left)
   const chapterOpenedAtRef = useRef(Date.now());
@@ -499,6 +512,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       setFailoverSourceName(null);
       setWidePages({});
       setFailedPages({});
+      setFirstPageReady(false);
       setPageRetryNonce({});
       setZoom(1);
       setPan({x: 0, y: 0});
@@ -669,6 +683,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             dataSaver: settings.dataSaver,
           });
           if (altPages.length > 0) {
+            setFirstPageReady(false);
+            setFailedPages({});
             setPages(altPages);
             setError(null);
             setLoadedFromOffline(false);
@@ -1214,7 +1230,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (activeGuide) setActiveGuide(null);
+        if (titleMenuOpen) setTitleMenuOpen(false);
+        else if (activeGuide) setActiveGuide(null);
         else if (chapterListOpen) setChapterListOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else onClose();
@@ -1299,6 +1316,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   }, [
     isStripMode,
     mode,
+    titleMenuOpen,
     activeGuide,
     settingsOpen,
     chapterListOpen,
@@ -1725,23 +1743,22 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
             <button
               type="button"
+              {...readerTitleLongPress.bind}
               onClick={() => {
+                if (readerTitleLongPress.consumeLongPress()) return;
                 setDrawerTab('chapters');
                 setChapterListOpen(true);
               }}
-              aria-label="Open chapter list"
-              className="liquid-hud-btn min-w-0 flex-1 max-w-full rounded-xl px-2 py-1 text-left group"
+              aria-label="Open chapter list (hold to copy title)"
+              className="liquid-hud-btn liquid-reader-title-btn min-w-0 flex-1 max-w-full rounded-2xl px-3 py-1.5 text-left group"
             >
-              <h2 className="truncate text-[13px] sm:text-sm font-semibold text-[#F4F4F5] leading-tight">
+              <h2 className="liquid-title-glow liquid-btn-glow truncate text-[13.5px] sm:text-[14.5px] font-semibold tracking-[-0.01em] text-white leading-snug">
                 {getDisplayTitle(series, settings.preferEnglishTitles)}
               </h2>
-              <p className="flex items-center gap-1 truncate text-[11px] sm:text-xs text-[#A1A1AA] leading-tight mt-0.5">
-                <span className="font-mono tabular-nums text-[#E4E4E7] shrink-0">
+              <p className="flex items-center gap-1.5 text-[11px] sm:text-xs text-[#A1A1AA] leading-tight mt-0.5">
+                <span className="font-mono tabular-nums font-medium text-[#E4E4E7] shrink-0">
                   Ch. {currentChapter?.number}
                 </span>
-                {currentChapter?.title && (
-                  <span className="hidden sm:inline truncate">· {currentChapter.title}</span>
-                )}
                 {incognito && (
                   <span className="inline-flex items-center gap-0.5 text-[#E4E4E7] shrink-0">
                     · <EyeOff className="h-3 w-3" />
@@ -1749,7 +1766,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 )}
                 {failoverSourceName && (
                   <span className="hidden md:inline text-[#E4E4E7] shrink-0">
-                    · via {failoverSourceName}
+                    · {failoverSourceName}
                   </span>
                 )}
                 {loadedFromOffline || isChapterOffline ? (
@@ -1758,10 +1775,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 {bgDownloadingNum ? (
                   <span className="inline-flex items-center gap-1 text-[#A1A1AA] shrink-0">
                     <Download className="h-3 w-3 animate-pulse" />
-                    <span>Saving Ch. {bgDownloadingNum}</span>
+                    <span>Ch. {bgDownloadingNum}</span>
                   </span>
                 ) : null}
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#71717A] group-hover:text-white transition-colors" />
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#8E93A6] group-hover:text-white transition-colors" />
               </p>
             </button>
           </div>
@@ -1829,9 +1846,18 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
       {/* Main Reader Viewport */}
       {loading ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-[#D4D4D8]" />
-          <p className="text-sm text-[#A1A1AA]">Loading high-resolution pages...</p>
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center select-none">
+          <div className="mudai-book-loader-emblem mudai-book-loader-pulse flex h-16 w-16 items-center justify-center rounded-2xl">
+            <BookOpen className="h-7 w-7 text-white drop-shadow-[0_0_12px_rgba(224,231,255,0.65)]" />
+          </div>
+          <div className="space-y-1">
+            <p className="liquid-title-glow text-sm font-semibold tracking-tight text-white">
+              Loading Chapter {currentChapter?.number ?? ''}
+            </p>
+            <p className="font-mono text-[11px] text-[#94A3B8]">
+              Preparing high-resolution pages...
+            </p>
+          </div>
         </div>
       ) : error ? (
         <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
@@ -1851,7 +1877,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 type="button"
                 disabled={failoverLoading}
                 onClick={() => void handleTryAnotherSource()}
-                className="liquid-glass-subtle inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-medium text-[#F4F4F5] hover:bg-white/[0.10] disabled:opacity-50 transition-colors"
+                className="liquid-glass-subtle inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-medium text-[#F4F4F5] disabled:opacity-50 transition-colors"
               >
                 <Repeat className={`h-4 w-4 ${failoverLoading ? 'animate-spin' : ''}`} />
                 <span>{failoverLoading ? 'Searching sources...' : 'Try Another Source'}</span>
@@ -1868,6 +1894,22 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         </div>
       ) : isStripMode ? (
         <div className="relative min-h-0 flex-1 overflow-hidden">
+          {showStripBookLoader && (
+            <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 px-6 text-center select-none">
+              <div className="mudai-book-loader-emblem mudai-book-loader-pulse flex h-16 w-16 items-center justify-center rounded-2xl">
+                <BookOpen className="h-7 w-7 text-white drop-shadow-[0_0_12px_rgba(224,231,255,0.65)]" />
+              </div>
+              <div className="space-y-1">
+                <p className="liquid-title-glow text-sm font-semibold tracking-tight text-white">
+                  Loading Chapter {currentChapter?.number ?? ''}
+                </p>
+                <p className="font-mono text-[11px] text-[#94A3B8]">
+                  Rendering {pages.length} high-resolution {pages.length === 1 ? 'page' : 'pages'}...
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className={`h-full w-full ${hudVisible ? 'mudai-reader-hud-mask' : ''}`}>
           <div
             ref={stripContainerRef}
@@ -1884,7 +1926,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             className={`h-full w-full overflow-y-auto overflow-x-auto ${canvasBgClass} overscroll-contain overscroll-x-contain no-scrollbar`}
           >
             <div
-              className="mx-auto flex flex-col items-center pt-0 pb-16"
+              className={`mx-auto flex flex-col items-center pt-0 pb-16 transition-opacity duration-200 ${
+                showStripBookLoader ? 'opacity-0' : 'opacity-100'
+              }`}
               style={{
                 width: `${Math.round(100 * zoom)}%`,
                 maxWidth: zoom === 1 ? '860px' : `${Math.round(860 * zoom)}px`,
@@ -1927,7 +1971,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                             setFailedPages((prev) => ({...prev, [idx]: false}));
                             setPageRetryNonce((prev) => ({...prev, [idx]: (prev[idx] || 0) + 1}));
                           }}
-                          className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-xs font-semibold text-white hover:bg-white/[0.12]"
+                          className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-xs font-semibold text-white"
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                           <span>Retry Page {idx + 1}</span>
@@ -1947,6 +1991,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         decoding="async"
                         draggable={false}
                         style={{filter: pageFilterCss}}
+                        onLoad={() => setFirstPageReady(true)}
                         onError={() =>
                           setFailedPages((prev) => ({...prev, [idx]: true}))
                         }
@@ -1957,49 +2002,51 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 );
               })}
 
-              {/* End-of-chapter 3D Liquid Glass transition card */}
-              <div
-                className="liquid-glass mt-10 w-[calc(100%-2rem)] max-w-md rounded-3xl px-5 py-7 text-center space-y-5"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div>
-                  <p className="font-mono text-xs text-[#A1A1AA] tabular-nums">
-                    End of Chapter {currentChapter?.number}
-                  </p>
-                  <p className="mt-1 text-base font-semibold text-[#F4F4F5]">
-                    {currentChapter?.title || 'Ready for the next chapter?'}
-                  </p>
-                </div>
+              {/* End-of-chapter 3D Liquid Glass transition card — only shown after pages actually render */}
+              {firstPageReady && pages.length > 0 && (
+                <div
+                  className="liquid-glass mt-10 w-[calc(100%-2rem)] max-w-md rounded-3xl px-5 py-7 text-center space-y-5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div>
+                    <p className="font-mono text-xs text-[#A1A1AA] tabular-nums">
+                      End of Chapter {currentChapter?.number}
+                    </p>
+                    <p className="mt-1 text-base font-semibold text-[#F4F4F5]">
+                      {currentChapter?.title || 'Ready for the next chapter?'}
+                    </p>
+                  </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-3">
-                  {hasPrevChapter && (
-                    <button
-                      type="button"
-                      onClick={() => switchChapter(currentChapterIndex - 1)}
-                      className="liquid-glass-subtle inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-[#F5F7FA] hover:bg-white/[0.10] transition-colors whitespace-nowrap"
-                    >
-                      Prev Chapter
-                    </button>
-                  )}
-                  {hasNextChapter ? (
-                    <button
-                      type="button"
-                      onClick={() => switchChapter(currentChapterIndex + 1)}
-                      className="liquid-glass-accent inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 text-sm font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
-                    >
-                      Next Chapter
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="liquid-glass-accent inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 text-sm font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
-                    >
-                      Finish Reading
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    {hasPrevChapter && (
+                      <button
+                        type="button"
+                        onClick={() => switchChapter(currentChapterIndex - 1)}
+                        className="liquid-glass-subtle inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-[#F5F7FA] transition-colors whitespace-nowrap"
+                      >
+                        Prev Chapter
+                      </button>
+                    )}
+                    {hasNextChapter ? (
+                      <button
+                        type="button"
+                        onClick={() => switchChapter(currentChapterIndex + 1)}
+                        className="liquid-glass-accent inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 text-sm font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
+                      >
+                        Next Chapter
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="liquid-glass-accent inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 text-sm font-semibold text-white transition-all active:scale-[0.98] whitespace-nowrap"
+                      >
+                        Finish Reading
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
           </div>
@@ -2233,6 +2280,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     draggable={false}
                     style={{filter: pageFilterCss}}
                     onLoad={(e) => {
+                      setFirstPageReady(true);
                       const img = e.currentTarget;
                       if (img.naturalWidth > 0 && img.naturalHeight > 0) {
                         const isWide = img.naturalWidth > img.naturalHeight * 1.12;
@@ -2433,10 +2481,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   <button
                     type="button"
                     onClick={handleTogglePinCurrentPage}
-                    className={`liquid-glass-subtle flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-colors ${
+                    className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-colors ${
                       isCurrentPagePinned
-                        ? 'border-white/35 bg-white/14 text-white'
-                        : 'text-[#D4D4D8] hover:text-white'
+                        ? 'liquid-chip-active'
+                        : 'liquid-glass-subtle text-[#D4D4D8] hover:text-white'
                     }`}
                   >
                     <Bookmark className={`h-3.5 w-3.5 shrink-0 ${isCurrentPagePinned ? 'fill-current' : ''}`} />
@@ -2446,10 +2494,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   <button
                     type="button"
                     onClick={() => void toggleFavorite(series)}
-                    className={`liquid-glass-subtle flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-colors ${
+                    className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-colors ${
                       isFavorited
-                        ? 'border-white/35 bg-white/14 text-white'
-                        : 'text-[#D4D4D8] hover:text-white'
+                        ? 'liquid-chip-active'
+                        : 'liquid-glass-subtle text-[#D4D4D8] hover:text-white'
                     }`}
                   >
                     <Heart className={`h-3.5 w-3.5 shrink-0 ${isFavorited ? 'fill-current' : ''}`} />
@@ -2593,12 +2641,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                           }}
                           className={`flex min-h-[54px] w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-all ${
                             isCurrent
-                              ? 'border-white/25 bg-white/[0.12] text-white shadow-[0_6px_20px_rgba(0,0,0,0.4)]'
-                              : 'border-transparent bg-white/[0.025] hover:border-white/12 hover:bg-white/[0.07]'
+                              ? 'liquid-chip-active text-white'
+                              : 'border-transparent bg-white/[0.025] hover:border-white/12 hover:bg-[#111320]/80'
                           }`}
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
                               <span
                                 className={`font-mono text-sm font-semibold tabular-nums shrink-0 ${
                                   isCurrent
@@ -2611,9 +2659,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                                 Ch. {ch.number}
                               </span>
                               {ch.title &&
-                                ch.title.toLowerCase() !== `chapter ${ch.number}`.toLowerCase() && (
+                                !new RegExp(`^(?:chapter|ch\\.?)\\s*${ch.number.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i').test(
+                                  ch.title.trim(),
+                                ) && (
                                   <span
-                                    className={`truncate text-xs sm:text-sm ${
+                                    className={`text-xs sm:text-sm leading-snug ${
                                       isCurrent
                                         ? 'text-[#E4E4E7]'
                                         : isRead
@@ -2625,10 +2675,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                                   </span>
                                 )}
                             </div>
-                            <p className="mt-0.5 truncate text-[11px] text-[#71717A]">
-                              {ch.scanlator || 'Chapter'}
-                              {isSavedOffline ? ' · Saved offline' : ''}
-                            </p>
+                            {(ch.scanlator || isSavedOffline) && (
+                              <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#71717A]">
+                                {ch.scanlator ? <span>{ch.scanlator}</span> : null}
+                                {ch.scanlator && isSavedOffline ? <span>·</span> : null}
+                                {isSavedOffline ? <span className="text-[#A1A1AA]">Offline</span> : null}
+                              </p>
+                            )}
                           </div>
 
                           <div className="shrink-0 flex items-center gap-1.5">
@@ -2774,8 +2827,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         onClick={() => updateProPrefs({colorFilter: val})}
                         className={`min-h-[36px] rounded-xl text-[11px] font-medium transition-colors ${
                           proPrefs.colorFilter === val
-                            ? 'bg-white/16 text-white ring-1 ring-white/25'
-                            : 'bg-white/[0.04] text-[#A1A1AA] hover:text-white'
+                            ? 'liquid-chip-active'
+                            : 'liquid-glass-subtle text-[#A1A1AA] hover:text-white'
                         }`}
                       >
                         {label}
@@ -2800,8 +2853,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                         onClick={() => updateProPrefs({canvasBg: val})}
                         className={`min-h-[36px] rounded-xl text-[11px] font-medium transition-colors ${
                           proPrefs.canvasBg === val
-                            ? 'bg-white/16 text-white ring-1 ring-white/25'
-                            : 'bg-white/[0.04] text-[#A1A1AA] hover:text-white'
+                            ? 'liquid-chip-active'
+                            : 'liquid-glass-subtle text-[#A1A1AA] hover:text-white'
                         }`}
                       >
                         {label}
@@ -3170,7 +3223,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     }}
                     className={`inline-flex min-h-[32px] items-center justify-center rounded-full px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       mode === 'rtl'
-                        ? 'bg-white/20 text-white shadow-[0_0_12px_rgba(255,255,255,0.2)]'
+                        ? 'liquid-chip-active'
                         : 'text-[#A1A1AA] hover:text-white'
                     }`}
                   >
@@ -3185,7 +3238,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     }}
                     className={`inline-flex min-h-[32px] items-center justify-center rounded-full px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       mode === 'ltr'
-                        ? 'bg-white/20 text-white shadow-[0_0_12px_rgba(255,255,255,0.2)]'
+                        ? 'liquid-chip-active'
                         : 'text-[#A1A1AA] hover:text-white'
                     }`}
                   >
@@ -3291,6 +3344,56 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </div>
         </div>
       </footer>
+
+      <NativeActionSheet
+        open={titleMenuOpen}
+        title={getDisplayTitle(series, settings.preferEnglishTitles)}
+        subtitle={currentChapter ? `Chapter ${currentChapter.number} · Page ${currentPage + 1}/${pages.length || 1}` : undefined}
+        onClose={() => setTitleMenuOpen(false)}
+        actions={[
+          {
+            id: 'copy-reader-title',
+            label: 'Copy Title',
+            sublabel: getDisplayTitle(series, settings.preferEnglishTitles),
+            icon: <Copy className="h-4 w-4" />,
+            onSelect: () => {
+              const titleText = getDisplayTitle(series, settings.preferEnglishTitles);
+              void copyTextToClipboard(titleText).then((ok) =>
+                notify(ok ? 'Title copied.' : 'Could not copy title.', ok ? 'success' : 'error'),
+              );
+            },
+          },
+          {
+            id: 'copy-reader-chapter',
+            label: 'Copy Chapter Info',
+            sublabel: `${getDisplayTitle(series, settings.preferEnglishTitles)} — Ch. ${currentChapter?.number ?? ''}`,
+            icon: <BookOpen className="h-4 w-4" />,
+            onSelect: () => {
+              const refText = `${getDisplayTitle(series, settings.preferEnglishTitles)} — Ch. ${currentChapter?.number ?? ''} (Pg ${currentPage + 1})`;
+              void copyTextToClipboard(refText).then((ok) =>
+                notify(ok ? 'Chapter info copied.' : 'Could not copy.', ok ? 'success' : 'error'),
+              );
+            },
+          },
+          {
+            id: 'pin-reader-page',
+            label: isCurrentPagePinned ? 'Remove Page Pin' : 'Pin Current Page',
+            sublabel: `Ch. ${currentChapter?.number ?? ''} · Page ${currentPage + 1}`,
+            icon: <Bookmark className={`h-4 w-4 ${isCurrentPagePinned ? 'fill-current' : ''}`} />,
+            onSelect: handleTogglePinCurrentPage,
+          },
+          {
+            id: 'open-chapters',
+            label: 'Open Chapters List',
+            sublabel: `${orderedChapters.length} chapters available`,
+            icon: <ChevronDown className="h-4 w-4" />,
+            onSelect: () => {
+              setDrawerTab('chapters');
+              setChapterListOpen(true);
+            },
+          },
+        ]}
+      />
     </div>
   );
 };

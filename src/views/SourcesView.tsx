@@ -1170,8 +1170,8 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
                         aria-label={ext.pinned ? `Unpin ${ext.name}` : `Pin ${ext.name}`}
                         className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition-colors ${
                           ext.pinned
-                            ? 'bg-white/16 text-white border border-white/25'
-                            : 'bg-white/[0.04] text-[#71717A] hover:text-white border border-white/8'
+                            ? 'liquid-chip-active'
+                            : 'liquid-glass-subtle text-[#71717A] hover:text-white'
                         }`}
                       >
                         <Pin className="h-4 w-4" />
@@ -1475,10 +1475,9 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
         )}
       </AnimatePresence>
 
-      {/* Floating Soft-White "+ Add" Button */}
+      {/* Floating Smoked Obsidian Crystal "+ Add" Button */}
       <motion.button
         type="button"
-        whileHover={{scale: 1.03}}
         whileTap={{scale: 0.95}}
         transition={SPRING_SNAPPY}
         onClick={() => {
@@ -1486,10 +1485,10 @@ export const SourcesView: React.FC<SourcesViewProps> = ({onSelectSeries, onBrows
           setJsonError(null);
           setAddModalOpen(true);
         }}
-        className="fixed bottom-24 right-4 z-30 inline-flex min-h-[52px] items-center gap-2 rounded-2xl bg-[#F7F6F2] px-5 text-sm font-semibold text-[#0F1117] shadow-[0_14px_34px_rgba(0,0,0,0.75)] ring-1 ring-white/40 hover:bg-white transition-colors"
+        className="liquid-glass-accent fixed bottom-24 right-4 z-30 inline-flex min-h-[52px] items-center gap-2 rounded-2xl px-5 text-sm font-semibold text-white"
       >
         <Plus className="h-4 w-4 stroke-[2.5]" />
-        <span>Add</span>
+        <span className="liquid-btn-glow">Add</span>
       </motion.button>
 
       {/* Animated Liquid Glass Add Extension Store / Custom Source Modal */}

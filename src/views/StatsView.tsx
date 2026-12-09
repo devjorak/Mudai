@@ -984,10 +984,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       </span>
                     </div>
 
-                    <p className="mt-0.5 truncate text-xs text-[#A1A1AA] font-mono tabular-nums">
-                      {row.format === 'manhwa' ? 'Manhwa' : 'Manga'} · {row.chaptersRead} ch ·{' '}
-                      {row.pagesRead} pages
-                      {row.rating > 0 ? ` · ★ ${row.rating}/10` : ''}
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#A1A1AA] font-mono tabular-nums">
+                      <span>{row.chaptersRead} ch</span>
+                      <span>· {row.pagesRead} pg</span>
+                      {row.rating > 0 ? <span>· ★ {row.rating}</span> : null}
                     </p>
 
                     <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/8">
@@ -1006,7 +1006,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       type="button"
                       onClick={() => onQuickResume(row.libraryItem!)}
                       aria-label={`Continue reading ${row.seriesTitle}`}
-                      className="liquid-glass-subtle flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl text-[#E4E4E7] hover:bg-white hover:text-black hover:border-white transition-colors"
+                      className="liquid-glass-subtle flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl text-[#E4E4E7]"
                     >
                       <Play className="h-4 w-4 fill-current" />
                     </button>

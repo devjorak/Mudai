@@ -342,16 +342,21 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease, onOpenSo
                     >
                       {rel.seriesTitle}
                     </p>
-                    <p className="mt-0.5 truncate text-xs text-[#A1A1AA]">
-                      <span className="font-mono text-[#E4E4E7] tabular-nums">
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-[#A1A1AA]">
+                      <span className="font-mono text-[#E4E4E7] tabular-nums shrink-0">
                         Ch. {rel.chapterNumber}
                       </span>
-                      {' · '}
-                      {rel.chapterTitle}
+                      {rel.chapterTitle &&
+                        !new RegExp(
+                          `^(?:chapter|ch\\.?)\\s*${rel.chapterNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
+                          'i',
+                        ).test(rel.chapterTitle.trim()) && (
+                          <span className="leading-snug">· {rel.chapterTitle}</span>
+                        )}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#71717A]">
                       {relativeTime(rel.publishedAt)}
-                      {!rel.seen ? ' · Unread release' : ''}
+                      {!rel.seen ? ' · New' : ''}
                     </p>
                   </div>
                 </div>
@@ -362,7 +367,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease, onOpenSo
                     markUpdateSeen(rel.id);
                     onOpenRelease(rel);
                   }}
-                  className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#F4F4F5] hover:bg-white/15 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                  className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
                   <span>Read</span>
@@ -412,7 +417,7 @@ export const UpdatesView: React.FC<UpdatesViewProps> = ({onOpenRelease, onOpenSo
                     aria-label={`Toggle alerts for ${getDisplayTitle(item, settings.preferEnglishTitles)}`}
                     className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition-colors ${
                       item.notificationsEnabled
-                        ? 'bg-white/14 text-white border border-white/25'
+                        ? 'liquid-chip-active'
                         : 'liquid-glass-subtle text-[#71717A] hover:text-white'
                     }`}
                   >

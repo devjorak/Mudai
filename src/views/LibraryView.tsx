@@ -844,7 +844,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   className={`flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border px-3.5 text-sm font-semibold transition-colors ${
                     actionItem.isFavorite
                       ? 'border-rose-400/40 bg-rose-500/18 text-rose-200'
-                      : 'liquid-glass-subtle text-[#F4F4F5] hover:bg-white/[0.08]'
+                      : 'liquid-glass-subtle text-[#F4F4F5]'
                   }`}
                 >
                   <Heart
@@ -861,7 +861,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     setSelectMode(true);
                     setSelectedIds(new Set([id]));
                   }}
-                  className="liquid-glass-subtle flex min-h-[50px] items-center justify-center gap-2 rounded-2xl px-3.5 text-sm font-semibold text-[#F4F4F5] hover:bg-white/[0.08]"
+                  className="liquid-glass-subtle flex min-h-[50px] items-center justify-center gap-2 rounded-2xl px-3.5 text-sm font-semibold text-[#F4F4F5]"
                 >
                   <CheckSquare className="h-4 w-4" />
                   <span>Select Multiple</span>
@@ -882,10 +882,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           void setSeriesShelf(libraryItemToSeries(actionItem), shelfOpt.id);
                           setActionItemId(null);
                         }}
-                        className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                        className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
                           isCurrent
-                            ? 'border-white/40 bg-white/16 text-white'
-                            : 'border-white/10 bg-white/[0.04] text-[#CBD5E1] hover:bg-white/[0.08] hover:text-white'
+                            ? 'liquid-chip-active'
+                            : 'liquid-glass-subtle text-[#CBD5E1] hover:text-white'
                         }`}
                       >
                         {isCurrent && <Check className="h-3.5 w-3.5" />}

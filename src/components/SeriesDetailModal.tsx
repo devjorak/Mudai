@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {AnimatePresence, motion} from 'motion/react';
 import {
   ArrowDownToLine,
@@ -10,23 +11,25 @@ import {
   CalendarClock,
   Check,
   CheckCheck,
+  Copy,
   Download,
   Eye,
   EyeOff,
   FileText,
   Filter,
   Heart,
+  Image as ImageIcon,
   Languages,
   Play,
   Repeat,
   Search,
+  Share2,
   Star,
   Trash2,
   X,
 } from 'lucide-react';
 import {useApp} from '../context/AppContext';
 import {createMacAppMotion, MAC_BACKDROP_TRANSITION} from '../services/macMotion';
-import {formatBytes} from '../services/offlineStore';
 import {
   formatReleasePredictionLabel,
   getBookmarkedChapters,
@@ -46,6 +49,13 @@ import {
 } from '../services/sourceRegistry';
 import type {Chapter, Series, ShelfType} from '../types/reader';
 import {CoverImage} from './CoverImage';
+import {
+  copyTextToClipboard,
+  NativeActionSheet,
+  shareSeriesText,
+  useLongPress,
+  type NativeSheetAction,
+} from './NativeCopySheet';
 
 interface SeriesDetailModalProps {
   series: Series;
@@ -136,6 +146,10 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
   const [selectedScanlator, setSelectedScanlator] = useState<string | null>(null);
   const [showBlockedHere, setShowBlockedHere] = useState(false);
   const [showScanlatorManager, setShowScanlatorManager] = useState(false);
+  const [copyMenuOpen, setCopyMenuOpen] = useState(false);
+  const [hdCoverOpen, setHdCoverOpen] = useState(false);
+
+  const titleLongPress = useLongPress(() => setCopyMenuOpen(true));
 
   useEffect(() => {
     setSeriesNoteState(getSeriesNote(series.id));
@@ -143,6 +157,8 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
     setPageMoments(getPageMoments(series.id));
     setNotesOpen(false);
     setMigrateOpen(false);
+    setCopyMenuOpen(false);
+    setHdCoverOpen(false);
     setMigrationCandidates([]);
   }, [series.id]);
 
@@ -636,18 +652,35 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
         {/* Scrollable Content (min-h-0 guarantees smooth scroll all the way down to Chapter 1) */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 pb-12 sm:px-7">
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-[176px_1fr]">
-            <CoverImage
-              src={series.coverUrl}
-              alt={displayTitle}
-              priority
-              className="aspect-[3/4] w-36 sm:w-44 rounded-2xl border border-white/12 shadow-[0_18px_36px_rgba(0,0,0,0.75)] mx-auto sm:mx-0"
-            />
+            <button
+              type="button"
+              onClick={() => setHdCoverOpen(true)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setCopyMenuOpen(true);
+              }}
+              aria-label={`View full-size cover for ${displayTitle}`}
+              className="group relative aspect-[3/4] w-36 sm:w-44 rounded-2xl border border-white/12 shadow-[0_18px_36px_rgba(0,0,0,0.75)] mx-auto sm:mx-0 overflow-hidden cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            >
+              <CoverImage
+                src={series.coverUrl}
+                alt={displayTitle}
+                priority
+                className="h-full w-full"
+              />
+            </button>
 
             <div className="flex flex-col">
-              <h2 className="text-2xl font-bold tracking-tight text-[#F5F7FA]">{displayTitle}</h2>
-              {secondaryTitle && (
-                <p className="mt-1 text-xs text-[#64748B]">{secondaryTitle}</p>
-              )}
+              <div
+                {...titleLongPress.bind}
+                aria-label={`${displayTitle} — hold to copy or share`}
+                className="cursor-pointer rounded-xl -mx-1.5 px-1.5 py-0.5 transition-colors active:bg-white/[0.05]"
+              >
+                <h2 className="text-2xl font-bold tracking-tight text-[#F5F7FA]">{displayTitle}</h2>
+                {secondaryTitle && (
+                  <p className="mt-1 text-xs text-[#64748B]">{secondaryTitle}</p>
+                )}
+              </div>
               <p className="mt-1.5 text-sm text-[#94A3B8]">
                 {series.author}
                 {series.artist && series.artist !== series.author ? ` · Art: ${series.artist}` : ''}
@@ -666,7 +699,12 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                 </p>
               )}
 
-              <p className="mt-4 text-sm leading-relaxed text-[#CBD5E1]">{series.synopsis}</p>
+              <p
+                {...titleLongPress.bind}
+                className="mt-4 text-sm leading-relaxed text-[#CBD5E1]"
+              >
+                {series.synopsis}
+              </p>
 
               {/* Primary & Utility Actions */}
               <div className="mt-5 flex flex-wrap items-center gap-2.5">
@@ -1028,10 +1066,10 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowScanlatorManager((v) => !v)}
-                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap ${
                       showScanlatorManager || selectedScanlator || hiddenByBlockCount > 0
-                        ? 'border-white/25 bg-white/14 text-white'
-                        : 'border-white/12 bg-white/[0.04] text-[#D4D4D8] hover:text-white'
+                        ? 'liquid-chip-active'
+                        : 'liquid-glass-subtle text-[#D4D4D8] hover:text-white'
                     }`}
                   >
                     <Filter className="h-3.5 w-3.5" />
@@ -1047,7 +1085,7 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                   <button
                     type="button"
                     onClick={handleJumpToChapterOne}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3 text-xs font-medium text-[#D4D4D8] hover:text-white transition-colors whitespace-nowrap"
+                    className="liquid-glass-subtle inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#D4D4D8] hover:text-white transition-colors whitespace-nowrap"
                   >
                     <ArrowDownToLine className="h-3.5 w-3.5 text-[#E4E4E7]" />
                     <span>Ch. {earliestChapter.number}</span>
@@ -1067,10 +1105,10 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                         setShowBatchMenu((v) => !v);
                       }
                     }}
-                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-medium disabled:opacity-40 transition-colors whitespace-nowrap ${
+                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium disabled:opacity-40 transition-colors whitespace-nowrap ${
                       downloadingAll
-                        ? 'border-white/30 bg-white/15 text-white hover:bg-white/25'
-                        : 'border-white/12 bg-white/[0.04] text-[#F4F4F5] hover:bg-white/[0.09]'
+                        ? 'liquid-chip-active'
+                        : 'liquid-glass-subtle text-[#F4F4F5]'
                     }`}
                   >
                     <Download className="h-3.5 w-3.5 text-[#E4E4E7]" />
@@ -1383,8 +1421,8 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                               title={group.isBlocked ? 'Restore group' : 'Filter out group'}
                               className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl px-2.5 text-[11px] font-medium transition-colors ${
                                 group.isBlocked
-                                  ? 'bg-white/16 text-white'
-                                  : 'bg-white/[0.05] text-[#A1A1AA] hover:text-white'
+                                  ? 'liquid-chip-active'
+                                  : 'liquid-glass-subtle text-[#A1A1AA] hover:text-white'
                               }`}
                             >
                               <EyeOff className="h-3 w-3" />
@@ -1503,12 +1541,12 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                       }
                       className="liquid-hover-group flex min-w-0 flex-1 flex-col text-left py-1 group transition-transform duration-200 ease-out hover:translate-x-1"
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         {isBookmarked && (
-                          <Bookmark className="h-3.5 w-3.5 shrink-0 fill-white text-white" />
+                          <Bookmark className="h-3.5 w-3.5 shrink-0 fill-white text-white self-center" />
                         )}
                         <span
-                          className={`liquid-hover-glow font-mono text-sm font-semibold tabular-nums ${
+                          className={`liquid-hover-glow font-mono text-sm font-semibold tabular-nums shrink-0 ${
                             isCurrent
                               ? 'text-white'
                               : isRead
@@ -1518,26 +1556,39 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
                         >
                           Ch. {ch.number}
                         </span>
-                        <span
-                          className={`truncate text-sm ${
-                            isRead ? 'text-[#71717A]' : 'text-[#D4D4D8]'
-                          }`}
-                        >
-                          {ch.title}
-                        </span>
+                        {ch.title &&
+                          !new RegExp(
+                            `^(?:chapter|ch\\.?)\\s*${ch.number.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
+                            'i',
+                          ).test(ch.title.trim()) && (
+                            <span
+                              className={`text-xs sm:text-sm leading-snug ${
+                                isRead ? 'text-[#71717A]' : 'text-[#D4D4D8]'
+                              }`}
+                            >
+                              {ch.title}
+                            </span>
+                          )}
                       </div>
-                      <p className="mt-0.5 truncate text-xs text-[#71717A]">
-                        {new Date(ch.publishedAt).toLocaleDateString(undefined, {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
-                        {ch.pageCount ? ` · ${ch.pageCount} pages` : ''}
-                        {ch.scanlator ? ` · ${ch.scanlator}` : ''}
-                        {offlineMeta ? ` · Offline (${formatBytes(offlineMeta.byteSize)})` : ''}
-                        {isCurrent && libEntry?.totalPages
-                          ? ` · Page ${libEntry.lastPage + 1}/${libEntry.totalPages}`
-                          : ''}
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#71717A] font-mono tabular-nums">
+                        <span>
+                          {(() => {
+                            const dt = new Date(ch.publishedAt);
+                            const sameYear = dt.getFullYear() === new Date().getFullYear();
+                            return dt.toLocaleDateString(undefined, {
+                              month: 'short',
+                              day: 'numeric',
+                              ...(sameYear ? {} : {year: 'numeric'}),
+                            });
+                          })()}
+                        </span>
+                        {ch.pageCount ? <span>· {ch.pageCount} pg</span> : null}
+                        {offlineMeta ? <span className="text-[#A1A1AA]">· Offline</span> : null}
+                        {isCurrent && libEntry?.totalPages ? (
+                          <span className="text-[#D4D4D8]">
+                            · Pg {libEntry.lastPage + 1}/{libEntry.totalPages}
+                          </span>
+                        ) : null}
                       </p>
                     </button>
 
@@ -1617,6 +1668,145 @@ export const SeriesDetailModal: React.FC<SeriesDetailModalProps> = ({
           )}
         </div>
       </motion.div>
+
+      <NativeActionSheet
+        open={copyMenuOpen}
+        title={displayTitle}
+        subtitle="Hold actions"
+        onClose={() => setCopyMenuOpen(false)}
+        actions={(() => {
+          const list: NativeSheetAction[] = [
+            {
+              id: 'copy-title',
+              label: 'Copy Title',
+              sublabel: displayTitle,
+              icon: <Copy className="h-4 w-4" />,
+              onSelect: () => {
+                void copyTextToClipboard(displayTitle).then((ok) =>
+                  notify(ok ? 'Title copied.' : 'Could not copy title.', ok ? 'success' : 'error'),
+                );
+              },
+            },
+          ];
+          if (secondaryTitle) {
+            list.push({
+              id: 'copy-alt-title',
+              label: 'Copy Alt / Native Title',
+              sublabel: secondaryTitle,
+              icon: <Languages className="h-4 w-4" />,
+              onSelect: () => {
+                void copyTextToClipboard(secondaryTitle).then((ok) =>
+                  notify(ok ? 'Alternative title copied.' : 'Could not copy title.', ok ? 'success' : 'error'),
+                );
+              },
+            });
+          }
+          if (series.author && series.author !== 'Unknown') {
+            list.push({
+              id: 'copy-author',
+              label: 'Copy Author',
+              sublabel: series.author,
+              icon: <FileText className="h-4 w-4" />,
+              onSelect: () => {
+                void copyTextToClipboard(series.author).then((ok) =>
+                  notify(ok ? 'Author copied.' : 'Could not copy author.', ok ? 'success' : 'error'),
+                );
+              },
+            });
+          }
+          if (series.synopsis) {
+            list.push({
+              id: 'copy-synopsis',
+              label: 'Copy Synopsis',
+              sublabel: series.synopsis.slice(0, 64),
+              icon: <Copy className="h-4 w-4" />,
+              onSelect: () => {
+                void copyTextToClipboard(series.synopsis).then((ok) =>
+                  notify(ok ? 'Synopsis copied.' : 'Could not copy synopsis.', ok ? 'success' : 'error'),
+                );
+              },
+            });
+          }
+          list.push(
+            {
+              id: 'share-series',
+              label: 'Share Series',
+              sublabel: `${sourceName} · ${series.genres.slice(0, 2).join(', ') || 'Manga'}`,
+              icon: <Share2 className="h-4 w-4" />,
+              onSelect: () => {
+                const sharePayload = secondaryTitle
+                  ? `${displayTitle} (${secondaryTitle})`
+                  : displayTitle;
+                void shareSeriesText(displayTitle, sharePayload).then((res) => {
+                  if (res === 'copied') notify('Series info copied to share.', 'success');
+                });
+              },
+            },
+            {
+              id: 'view-hd-cover',
+              label: 'View HD Cover',
+              sublabel: 'Full-screen cover preview',
+              icon: <ImageIcon className="h-4 w-4" />,
+              onSelect: () => setHdCoverOpen(true),
+            },
+          );
+          return list;
+        })()}
+      />
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {hdCoverOpen && (
+              <motion.div
+                initial={{opacity: 0}}
+                animate={{opacity: 1}}
+                exit={{opacity: 0}}
+                transition={{duration: 0.16}}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setHdCoverOpen(false);
+                }}
+                role="dialog"
+                aria-modal="true"
+                aria-label={`${displayTitle} HD Cover`}
+                className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-black/92 px-5 pt-16 pb-8"
+              >
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setHdCoverOpen(false);
+                  }}
+                  aria-label="Close HD cover"
+                  className="liquid-glass-subtle fixed top-[calc(max(env(safe-area-inset-top,0px),var(--mudai-safe-top,0px))+14px)] right-4 z-[130] flex h-11 w-11 items-center justify-center rounded-full text-white"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+                <motion.div
+                  initial={{opacity: 0, scale: 0.94}}
+                  animate={{opacity: 1, scale: 1}}
+                  exit={{opacity: 0, scale: 0.94}}
+                  transition={{duration: 0.18, ease: EASE_FLOW}}
+                  onClick={(e) => e.stopPropagation()}
+                  className="max-h-[80dvh] max-w-[92vw] overflow-hidden rounded-2xl border border-white/15 shadow-[0_24px_60px_rgba(0,0,0,0.92)]"
+                >
+                  <img
+                    src={series.coverUrl}
+                    alt={displayTitle}
+                    referrerPolicy="no-referrer"
+                    draggable={false}
+                    className="mudai-hd-image block max-h-[80dvh] max-w-[92vw] object-contain"
+                  />
+                </motion.div>
+                <p className="mt-3 max-w-sm line-clamp-2 text-center text-xs font-medium text-[#A1A1AA]">
+                  {displayTitle}
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
+        )}
     </motion.div>
   );
 };
