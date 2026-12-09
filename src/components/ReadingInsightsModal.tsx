@@ -736,7 +736,7 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                             </div>
 
                             <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#A1A1AA] font-mono tabular-nums">
-                              <span>{row.chaptersRead} ch</span>
+                              <span>Ch. {row.chaptersRead}</span>
                               <span>· {row.pagesRead} pg</span>
                               {row.rating > 0 ? <span>· ★ {row.rating}</span> : null}
                             </p>
@@ -824,7 +824,7 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                         {formatDuration(weeklyAnalytics.avgPerDaySeconds)}
                       </p>
                       <p className="mt-0.5 font-mono text-[10px] text-[#71717A] tabular-nums">
-                        {weeklyAnalytics.periodChapters} ch · {weeklyAnalytics.periodPages} pages
+                        Ch. {weeklyAnalytics.periodChapters} · {weeklyAnalytics.periodPages} pg
                       </p>
                     </div>
                     <div>
@@ -942,8 +942,8 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                           </span>
                         </div>
                         <span className="font-mono text-xs text-[#D4D4D8] tabular-nums">
-                          {formatDuration(activeDayDetail.seconds)} · {activeDayDetail.chapters} ch ·{' '}
-                          {activeDayDetail.pages} pages
+                          {formatDuration(activeDayDetail.seconds)} · Ch. {activeDayDetail.chapters} ·{' '}
+                          {activeDayDetail.pages} pg
                         </span>
                       </div>
 
@@ -971,7 +971,7 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                                     {entry.displayTitle}
                                   </p>
                                   <p className="font-mono text-[11px] text-[#A1A1AA] tabular-nums">
-                                    {entry.chapters} ch · {entry.pages} pages
+                                    Ch. {entry.chapters} · {entry.pages} pg
                                   </p>
                                 </div>
                               </div>
@@ -1069,7 +1069,7 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                                 <p className="text-[11px] text-[#A1A1AA] truncate">
                                   {topTitle
                                     ? `${topTitle}${day.titleList.length > 1 ? ` +${day.titleList.length - 1} more` : ''}`
-                                    : `${day.chapters} ch · ${day.pages} pages`}
+                                    : `Ch. ${day.chapters} · ${day.pages} pg`}
                                 </p>
                               </div>
                               <div className="text-right shrink-0 font-mono tabular-nums">
@@ -1077,7 +1077,7 @@ export const ReadingInsightsModal: React.FC<ReadingInsightsModalProps> = ({
                                   {formatDuration(day.seconds)}
                                 </p>
                                 <p className="text-[10px] text-[#71717A]">
-                                  {day.chapters} ch · {day.pages}p
+                                  Ch. {day.chapters} · {day.pages} pg
                                 </p>
                               </div>
                             </button>

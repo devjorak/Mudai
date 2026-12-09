@@ -338,8 +338,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         : ''}
                     </span>
                     <span className="font-mono tabular-nums whitespace-nowrap text-[#9CA3AF]">
-                      {continueItem.readChapterIds.length}/
-                      {Math.max(continueItem.totalChapters, continueItem.readChapterIds.length)} ch
+                      Ch. {continueItem.readChapterIds.length}/
+                      {Math.max(continueItem.totalChapters, continueItem.readChapterIds.length)}
                     </span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-white/12">

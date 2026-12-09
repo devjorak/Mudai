@@ -2329,7 +2329,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       {/* Whisper-quiet corner readout when HUD is hidden (includes live ETA + Incognito mark) */}
       {!loading && !error && pages.length > 0 && !hudVisible && !sideScrubbing && comfort.alwaysShowPage && (
         <div className="pointer-events-none select-none absolute bottom-2.5 left-3.5 z-20 font-mono text-[10px] tracking-wide text-white/45 tabular-nums [text-shadow:0_1px_4px_rgba(0,0,0,0.95)]">
-          ch. {currentChapter?.number} · {isDualPairActive ? `${currentPage + 1}-${currentPage + 2}` : currentPage + 1}/{pages.length}
+          Ch. {currentChapter?.number} · {isDualPairActive ? `${currentPage + 1}-${currentPage + 2}` : currentPage + 1}/{pages.length}
           {remainingEtaLabel ? ` · ${remainingEtaLabel}` : ''}
           {incognito ? ' · incognito' : ''}
         </div>

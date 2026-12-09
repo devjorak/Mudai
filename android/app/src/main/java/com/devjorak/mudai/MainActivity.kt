@@ -78,6 +78,8 @@ class MainActivity : AppCompatActivity() {
         private const val LOCAL_HOST = "appassets.androidplatform.net"
         private const val MANGADEX_API_BASE = "https://api.mangadex.org"
         private const val NOTIFICATION_CHANNEL_ID = "mudai_chapter_releases"
+        private const val BUNDLE_CACHE_PREFS = "mudai_bundle_prefs"
+        private const val KEY_LAST_INDEX_SHA256 = "last_index_sha256"
         private const val MAX_IMAGE_BYTES = 18 * 1024 * 1024
         private const val MAX_FETCH_BYTES = 6 * 1024 * 1024
         private const val MAX_REDIRECTS = 5
@@ -251,10 +253,44 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        if (savedInstanceState != null) {
+        val bundleUpdated = invalidateStaleWebViewCacheIfNeeded()
+
+        if (savedInstanceState != null && !bundleUpdated) {
             webView.restoreState(savedInstanceState)
         } else {
             webView.loadUrl(BuildConfig.MUDAI_APP_URL)
+        }
+    }
+
+    /**
+     * Detects when the packaged assets/www/index.html changes (even across same-versionCode
+     * closed-testing reinstalls in Android Studio) and flushes WebView HTTP cache so the device
+     * always boots the exact latest web bundle.
+     */
+    private fun invalidateStaleWebViewCacheIfNeeded(): Boolean {
+        return try {
+            val digestBytes = assets.open("www/index.html").use { stream ->
+                val md = MessageDigest.getInstance("SHA-256")
+                val buffer = ByteArray(4096)
+                while (true) {
+                    val read = stream.read(buffer)
+                    if (read <= 0) break
+                    md.update(buffer, 0, read)
+                }
+                md.digest()
+            }
+            val currentHash = digestBytes.joinToString("") { "%02x".format(it) }
+            val prefs = getSharedPreferences(BUNDLE_CACHE_PREFS, MODE_PRIVATE)
+            val previousHash = prefs.getString(KEY_LAST_INDEX_SHA256, null)
+            if (previousHash != currentHash) {
+                webView.clearCache(true)
+                prefs.edit().putString(KEY_LAST_INDEX_SHA256, currentHash).apply()
+                true
+            } else {
+                false
+            }
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -950,7 +986,7 @@ class MainActivity : AppCompatActivity() {
             val cacheControl = if (resolvedPath.startsWith("assets/")) {
                 "public, max-age=31536000, immutable"
             } else {
-                "no-cache"
+                "no-store, no-cache, must-revalidate"
             }
             val headers = mapOf(
                 "Access-Control-Allow-Origin" to "*",

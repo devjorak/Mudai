@@ -985,7 +985,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     </div>
 
                     <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#A1A1AA] font-mono tabular-nums">
-                      <span>{row.chaptersRead} ch</span>
+                      <span>Ch. {row.chaptersRead}</span>
                       <span>· {row.pagesRead} pg</span>
                       {row.rating > 0 ? <span>· ★ {row.rating}</span> : null}
                     </p>
@@ -1345,7 +1345,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     )}
                   </p>
                   <p className="font-mono text-xs text-[#71717A] tabular-nums">
-                    Ch. {ch.chapterNumber} · {ch.pageCount} pages · {formatBytes(ch.byteSize)}
+                    Ch. {ch.chapterNumber} · {ch.pageCount} pg · {formatBytes(ch.byteSize)}
                   </p>
                 </div>
                 <button

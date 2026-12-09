@@ -127,41 +127,57 @@ android {
 }
 
 val syncMudaiWebAssets by tasks.registering {
-    description = "Syncs the compiled Mudai web bundle into Android assets/www before APK/AAB build."
+    description = "Syncs the newest verified compiled Mudai web bundle into Android assets/www before APK/AAB build."
+    outputs.upToDateWhen { false }
     doLast {
         val repoRoot = rootProject.projectDir.parentFile
         val distDir = file("${repoRoot}/dist")
         val docsDir = file("${repoRoot}/docs")
         val targetWww = file("src/main/assets/www")
+        val entryScriptRegex = Regex("""src=["']\.?/?assets/([^"']+\.js)["']""")
 
         fun hasValidBundle(dir: File): Boolean {
             val indexFile = File(dir, "index.html")
             val assetsDir = File(dir, "assets")
-            val hasJs = assetsDir.isDirectory && (assetsDir.listFiles()?.any { it.extension == "js" } == true)
-            return indexFile.isFile && indexFile.length() > 200L && hasJs
+            if (!indexFile.isFile || indexFile.length() <= 200L || !assetsDir.isDirectory) {
+                return false
+            }
+            val html = runCatching { indexFile.readText(Charsets.UTF_8) }.getOrNull().orEmpty()
+            val entryMatch = entryScriptRegex.find(html)
+            if (entryMatch != null) {
+                val entryJs = File(assetsDir, entryMatch.groupValues[1])
+                return entryJs.isFile && entryJs.length() > 0L
+            }
+            return assetsDir.listFiles()?.any { it.extension == "js" } == true
         }
 
-        val sourceDir = when {
-            hasValidBundle(distDir) -> distDir
-            hasValidBundle(docsDir) -> docsDir
-            else -> null
-        }
+        val targetValid = hasValidBundle(targetWww)
+        val targetModified = if (targetValid) File(targetWww, "index.html").lastModified() else 0L
 
-        if (sourceDir != null) {
+        val newestExternal = listOf(distDir, docsDir)
+            .filter { hasValidBundle(it) }
+            .maxByOrNull { File(it, "index.html").lastModified() }
+
+        val shouldSyncFromExternal = newestExternal != null && (
+            !targetValid ||
+                File(newestExternal, "index.html").lastModified() > targetModified
+            )
+
+        if (shouldSyncFromExternal && newestExternal != null) {
             delete(targetWww)
             targetWww.mkdirs()
             copy {
-                from(sourceDir) {
+                from(newestExternal) {
                     exclude("assets/aistudio/**")
                 }
                 into(targetWww)
             }
-            logger.lifecycle("Mudai: Synced standalone web assets from ${sourceDir.name}/ into assets/www/")
-        } else if (hasValidBundle(targetWww)) {
-            logger.lifecycle("Mudai: Using pre-bundled standalone assets/www/")
+            logger.lifecycle("Mudai: Synced standalone web assets from ${newestExternal.name}/ into assets/www/")
+        } else if (targetValid) {
+            logger.lifecycle("Mudai: Using up-to-date standalone assets/www/")
         } else {
             logger.warn(
-                "Mudai: assets/www/index.html is missing and neither dist/ nor docs/ was found. " +
+                "Mudai: assets/www/index.html is missing or incomplete and neither dist/ nor docs/ had a valid bundle. " +
                     "Run `npm run build` in the repository root first."
             )
         }
