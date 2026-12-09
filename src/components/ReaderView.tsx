@@ -1910,7 +1910,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           )}
 
-          <div className={`h-full w-full ${hudVisible ? 'mudai-reader-hud-mask' : ''}`}>
+          <div className="h-full w-full">
           <div
             ref={stripContainerRef}
             onScroll={handleStripScroll}
@@ -2192,7 +2192,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         </div>
       ) : (
         /* Paged Swipe Mode (RTL Manga / LTR Comic + Full Uncropped Original Page + Dual-Page Spreads) */
-        <div className={`relative flex-1 min-h-0 h-full w-full overflow-hidden ${hudVisible ? 'mudai-reader-hud-mask' : ''}`}>
+        <div className="relative flex-1 min-h-0 h-full w-full overflow-hidden">
         <div
           ref={pagedStageRef}
           onClick={handleStageClick}

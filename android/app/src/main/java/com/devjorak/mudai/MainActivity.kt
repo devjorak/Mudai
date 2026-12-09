@@ -103,6 +103,17 @@ class MainActivity : AppCompatActivity() {
     private var lastSystemBarBottomPx: Int = 0
     private var lastImeBottomPx: Int = 0
     private var lastBackPressAt: Long = 0L
+    private var displayListenerRegistered: Boolean = false
+
+    private val highRefreshDisplayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (!isFinishing && !isDestroyed) {
+                runOnUiThread { applyNativeMaxRefreshRate() }
+            }
+        }
+    }
 
     @Volatile
     private var chromeUserAgent: String =
@@ -180,6 +191,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         rootContainer = FrameLayout(this).apply {
+            setLayerType(View.LAYER_TYPE_NONE, null)
             setBackgroundColor(Color.BLACK)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -206,9 +218,13 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+            }
         }
         rootContainer.addView(webView)
         setContentView(rootContainer)
+        registerDisplayRefreshListener()
 
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, windowInsets ->
             val sysBars = windowInsets.getInsetsIgnoringVisibility(
@@ -294,6 +310,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyNativeMaxRefreshRate()
+    }
+
     override fun onResume() {
         super.onResume()
         applyNativeMaxRefreshRate()
@@ -317,6 +338,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        unregisterDisplayRefreshListener()
         MudaiAdMobManager.destroy()
         MudaiPlayBillingManager.destroy()
         authPopupDialog?.dismiss()
@@ -334,9 +356,31 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun registerDisplayRefreshListener() {
+        if (displayListenerRegistered) return
+        try {
+            val dm = getSystemService(DISPLAY_SERVICE) as? DisplayManager ?: return
+            dm.registerDisplayListener(highRefreshDisplayListener, null)
+            displayListenerRegistered = true
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun unregisterDisplayRefreshListener() {
+        if (!displayListenerRegistered) return
+        try {
+            val dm = getSystemService(DISPLAY_SERVICE) as? DisplayManager ?: return
+            dm.unregisterDisplayListener(highRefreshDisplayListener)
+        } catch (_: Throwable) {
+        } finally {
+            displayListenerRegistered = false
+        }
+    }
+
     /**
      * Unlocks the phone's highest supported display refresh rate (90Hz / 120Hz / 144Hz+)
-     * at the display's active physical resolution so scrolling and animations match native Hz.
+     * at the display's active physical resolution and votes for high frame rate on Android 15/16 ARR
+     * so GPU compositing, scrolling, and Liquid Glass animations stay locked to native max Hz.
      */
     private fun resolveActiveDisplay(): Display? {
         val direct = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -354,6 +398,10 @@ class MainActivity : AppCompatActivity() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 window.frameRateBoostOnTouchEnabled = true
+                window.decorView.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+                if (::webView.isInitialized) {
+                    webView.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+                }
             }
             val activeDisplay = resolveActiveDisplay() ?: return
             val currentMode = activeDisplay.mode
